@@ -304,7 +304,8 @@ export interface Artifact {
   createdAt: ISODate;
 }
 
-export type RewardTier = 'small' | 'medium' | 'large' | 'exceptional';
+/** 'none': tasks owners create for themselves carry no share reward (D46). */
+export type RewardTier = 'none' | 'small' | 'medium' | 'large' | 'exceptional';
 export type HumanTaskState = 'open' | 'claimed' | 'submitted' | 'verified' | 'rejected' | 'cancelled';
 
 export interface HumanTask {

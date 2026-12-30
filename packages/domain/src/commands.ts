@@ -22,7 +22,8 @@ export type Command =
   | { type: 'CancelProposal'; proposalId: string; reason: string }
   | { type: 'CommentOnProposal'; proposalId: string; body: string }
   | { type: 'Tick' }
-  | { type: 'PublishHumanTask'; task: TaskDraft; tier: Exclude<RewardTier, 'exceptional'> }
+  /** Owner-created tasks carry no share reward (D46). Rewards come from worker requests or an approved Rewarded task proposal. */
+  | { type: 'PublishHumanTask'; task: TaskDraft; tier?: RewardTier }
   | { type: 'ClaimHumanTask'; taskId: string }
   | { type: 'SubmitEvidence'; taskId: string; evidence: string }
   | { type: 'SubmitProfileTask'; taskId: string; profile: FounderProfile }
@@ -108,7 +109,10 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'CancelProposal': cancelProposal(s, cmd.proposalId, cmd.reason, ctx); break;
     case 'CommentOnProposal': comment(s, cmd.proposalId, cmd.body, ctx); break;
     case 'Tick': tick(s, ctx); break;
-    case 'PublishHumanTask': publishHumanTask(s, cmd.task, cmd.tier, null, ctx); break;
+    case 'PublishHumanTask':
+      if (cmd.tier && cmd.tier !== 'none') fail('forbidden', 'Tasks you create carry no share reward. To offer one, propose a Rewarded task for the owners to vote on.');
+      publishHumanTask(s, cmd.task, 'none', null, ctx);
+      break;
     case 'ClaimHumanTask': claimTask(s, cmd.taskId, ctx); break;
     case 'SubmitEvidence': submitEvidence(s, cmd.taskId, cmd.evidence, ctx); break;
     case 'SubmitProfileTask': submitProfileTask(s, cmd.taskId, cmd.profile, ctx); break;
@@ -183,7 +187,8 @@ function completeSetup(s: OrgState, cmd: Extract<Command, { type: 'CompleteSetup
   s.rewardReserve = { capUnits: DEFAULT_RULES.rewardReserveCapTenths, reservedUnits: 0, issuedUnits: 0 };
   const ev = audit(s, ctx, 'charter_activated', 'organization', s.organization.id, `Charter activated for ${name}: 10,000 credits treasury (500-credit founding allowance), 1,000 shares to ${founderName}`);
   unlock(s, ctx, 'founder', ev);
-  // Founder decision D32: the founder profile is the first human task, not a setup step.
+  // D47: the profile is filled in during setup. The profile task (D32) remains only for setups without one.
+  if (Object.values(profile).some(v => v)) return;
   const units = tierUnits(DEFAULT_RULES, 'small');
   const taskId = ctx.newId();
   s.rewardReserve.reservedUnits += units;
@@ -540,12 +545,15 @@ function applyAction(s: OrgState, p: Proposal, ctx: CommandContext) {
       audit(s, ctx, 'founding_decided', 'founding', a.value.key, `Founding decision: ${FOUNDING_TITLES[a.value.key]} = ${describeFoundingValue(a.value)}`, 'system');
       if (!wasComplete && foundingComplete(s)) {
         audit(s, ctx, 'founding_complete', 'founding', null, 'Founding track complete. Workers can start venture work.', 'system');
-        const org = s.organization!;
-        if (org.idea && !s.ideas.some(i => i.source === 'human' && i.problem === org.idea)) {
-          addIdea(s, { name: 'Our starting idea', customer: 'To be refined', problem: org.idea, hypothesis: 'To be refined by the workers\u2019 check', founderFit: '', howToTest: '' }, 'human', ctx);
+        const v = activeVenture(s);
+        if (v) {
+          const bar = s.founding.decided.validation_bar?.value;
+          if (bar && bar.key === 'validation_bar') {
+            if (!v.successCriteria) v.successCriteria = `${bar.confirmations} of ${bar.conversations} real conversations confirm the problem${bar.commitments ? ` and ${bar.commitments} commit` : ''}`;
+            if (!v.stopCriteria) v.stopCriteria = `Fewer than ${bar.confirmations} of ${bar.conversations} confirm the problem`;
+          }
+          enqueueRun(s, ctx, 'execute', 'Founding track complete', null);
         }
-        const profileDone = s.humanTasks.some(t => t.special === 'founder_profile' && (t.state === 'submitted' || t.state === 'verified'));
-        if (profileDone && !activeVenture(s)) enqueueRun(s, ctx, 'discover', 'Founding track complete', null);
       }
       break;
     }
@@ -612,7 +620,7 @@ function cleanTask(t: TaskDraft): TaskDraft {
 
 function publishHumanTask(s: OrgState, draft: TaskDraft, tier: RewardTier, exception: { proposalId: string; units: number } | null, ctx: CommandContext) {
   if (tier === 'exceptional' && !exception) fail('forbidden', 'Exceptional rewards need an approved Reward exception proposal.');
-  if (!['small', 'medium', 'large', 'exceptional'].includes(tier)) fail('invalid_input', 'Choose a reward tier.');
+  if (!['none', 'small', 'medium', 'large', 'exceptional'].includes(tier)) fail('invalid_input', 'Choose a reward tier.');
   const task = cleanTask(draft);
   const units = exception ? exception.units : tierUnits(currentCharter(s).rules, tier);
   if (reserveRemaining(s) < units) fail('reserve_exhausted', `The reward reserve has ${formatShares(reserveRemaining(s))} shares left, not enough for this ${formatShares(units)} shares reward.`);
@@ -623,7 +631,7 @@ function publishHumanTask(s: OrgState, draft: TaskDraft, tier: RewardTier, excep
     assigneeId: null, evidence: null, revisionNote: null, reviewerId: null, selfVerified: false,
     sourceProposalId: exception?.proposalId ?? null, special: null, createdAt: ctx.now, verifiedAt: null,
   });
-  audit(s, ctx, 'human_task_published', 'human_task', id, `Human task published: ${task.title} (${formatShares(units)} shares)`, exception ? 'system' : 'human');
+  audit(s, ctx, 'human_task_published', 'human_task', id, `Human task published: ${task.title}${units ? ` (${formatShares(units)} shares)` : ' (no reward)'}`, exception ? 'system' : 'human');
 }
 
 function claimTask(s: OrgState, id: string, ctx: CommandContext) {
@@ -652,12 +660,7 @@ function submitProfileTask(s: OrgState, id: string, profile: FounderProfile, ctx
   t.evidence = profileText(s.profile);
   t.state = 'submitted';
   audit(s, ctx, 'evidence_submitted', 'human_task', t.id, 'Founder profile submitted');
-  const own = s.organization!.startPath === 'own_idea';
-  if (!foundingComplete(s)) {
-    if (!s.agentRuns.some(r => r.purpose === 'founding_advice')) enqueueRun(s, ctx, 'founding_advice', 'Founder profile submitted', t.id);
-  } else if (!own && !s.agentRuns.some(r => r.purpose === 'discover')) {
-    enqueueRun(s, ctx, 'discover', 'Founder profile submitted', t.id);
-  }
+  // D47: nothing starts automatically. The owners ask the workers for ideas or add their own.
 }
 
 function verifyTask(s: OrgState, id: string, ctx: CommandContext) {
@@ -665,14 +668,16 @@ function verifyTask(s: OrgState, id: string, ctx: CommandContext) {
   if (t.state !== 'submitted') fail('invalid_state', t.state === 'verified' ? 'This task is already verified.' : 'There is no submitted evidence to verify.');
   const key = `human_task:${t.id}:reward`;
   if (s.shareJournal.some(e => e.key === key)) fail('invalid_state', 'This reward was already issued.');
+  // D46: with more than one owner, nobody verifies their own work (the founder profile is onboarding and exempt).
+  if (s.members.length > 1 && t.assigneeId === ctx.actorId && t.special !== 'founder_profile') fail('forbidden', 'Another owner has to verify a task you did yourself.');
   t.state = 'verified'; t.reviewerId = ctx.actorId; t.selfVerified = t.reviewerId === t.assigneeId; t.verifiedAt = ctx.now;
   s.rewardReserve.reservedUnits -= t.rewardUnits;
   s.rewardReserve.issuedUnits += t.rewardUnits;
-  s.shareJournal.push({ id: ctx.newId(), memberId: t.assigneeId!, unitsDelta: t.rewardUnits, sourceType: 'human_task', sourceId: t.id, reason: `Verified: ${t.title}`, reviewerId: ctx.actorId, key, at: ctx.now });
+  if (t.rewardUnits > 0) s.shareJournal.push({ id: ctx.newId(), memberId: t.assigneeId!, unitsDelta: t.rewardUnits, sourceType: 'human_task', sourceId: t.id, reason: `Verified: ${t.title}`, reviewerId: ctx.actorId, key, at: ctx.now });
   const isProfile = t.special === 'founder_profile';
   // The profile task is onboarding, not demand evidence, and not real-world field work.
   if (!isProfile) s.findings.push({ id: ctx.newId(), ventureId: t.ventureId, label: 'founder_evidence', statement: `${t.title}: ${t.evidence}`, sourceUrl: null, humanTaskId: t.id, createdAt: ctx.now });
-  const ev = audit(s, ctx, 'human_task_verified', 'human_task', t.id, `Verified${t.selfVerified ? ' (self-verified)' : ''}: ${t.title}; ${formatShares(t.rewardUnits)} shares issued`);
+  const ev = audit(s, ctx, 'human_task_verified', 'human_task', t.id, `Verified${t.selfVerified ? ' (self-verified)' : ''}: ${t.title}${t.rewardUnits ? `; ${formatShares(t.rewardUnits)} shares issued` : ''}`);
   if (!isProfile) {
     unlock(s, ctx, 'field_work', ev);
     enqueueRun(s, ctx, 'incorporate_evidence', `Human task verified: ${t.title}`, t.id);
@@ -690,6 +695,7 @@ function requestRevision(s: OrgState, id: string, note: string, ctx: CommandCont
 function rejectTask(s: OrgState, id: string, note: string, ctx: CommandContext) {
   const t = getTask(s, id);
   if (t.state !== 'submitted') fail('invalid_state', 'Only submitted evidence can be rejected.');
+  if (t.special === 'founder_profile') fail('invalid_input', 'A founder profile can\u2019t be rejected. Send it back for changes, or edit it any time in Settings.');
   t.revisionNote = text(note, 'Reason', { required: true, max: 2000 });
   t.state = 'rejected'; t.reviewerId = ctx.actorId;
   s.rewardReserve.reservedUnits -= t.rewardUnits;
@@ -779,8 +785,9 @@ function pickReservation(s: OrgState, purpose: AgentPurpose): string | null {
 }
 
 function enqueueRun(s: OrgState, ctx: CommandContext, purpose: AgentPurpose, trigger: string, triggerRef: string | null, retryOf: string | null = null) {
-  // Founding gate (D40): until all founding decisions are made, only founding advice may run.
-  if (purpose !== 'founding_advice' && !foundingComplete(s)) return;
+  // Founding gate (D40, reordered D47): before the founding decisions are made, workers may only
+  // find and check ideas and give founding advice. Venture work waits for all four decisions.
+  if (!OPERATIONS_PURPOSES.includes(purpose) && !foundingComplete(s)) return;
   const ventureId = OPERATIONS_PURPOSES.includes(purpose) ? null : activeVenture(s)?.id ?? null;
   if (s.agentRuns.some(r => r.state === 'queued' && r.purpose === purpose && r.ventureId === ventureId)) return;
   const run: AgentRun = {
@@ -810,14 +817,14 @@ function requestNextStep(s: OrgState, ctx: CommandContext) {
 
 function requestFoundingAdvice(s: OrgState, ctx: CommandContext) {
   if (s.agentRuns.some(r => (r.state === 'queued' || r.state === 'running') && r.purpose === 'founding_advice')) fail('invalid_state', 'Workers are already preparing recommendations.');
-  if (!s.humanTasks.some(t => t.special === 'founder_profile' && (t.state === 'submitted' || t.state === 'verified'))) fail('invalid_state', 'Submit your founder profile first; recommendations are based on it.');
+  if (!s.profile || !Object.values(s.profile).some(v => v)) fail('invalid_state', 'Fill in your founder profile first; recommendations are based on it.');
   enqueueRun(s, ctx, 'founding_advice', 'You asked for founding recommendations', null);
 }
 
 function startRun(s: OrgState, id: string, ctx: CommandContext) {
   const r = getRun(s, id);
   if (r.state !== 'queued') fail('invalid_state', 'Only queued runs can start.');
-  if (r.purpose !== 'founding_advice' && !foundingComplete(s)) {
+  if (!OPERATIONS_PURPOSES.includes(r.purpose) && !foundingComplete(s)) {
     // Queued before the gate existed: close it out instead of leaving it stuck in the queue.
     r.state = 'blocked'; r.outcome = 'blocked'; r.endedAt = ctx.now; r.blocker = 'Waiting for the founding decisions.'; r.summary = 'Not started: the founding decisions come first.';
     return;
@@ -935,7 +942,7 @@ function cancelRun(s: OrgState, id: string, ctx: CommandContext) {
 function retryRun(s: OrgState, id: string, ctx: CommandContext) {
   const r = getRun(s, id);
   if (!['interrupted', 'failed', 'blocked', 'cancelled'].includes(r.state)) fail('invalid_state', 'Only stopped runs can be retried.');
-  if (r.purpose !== 'founding_advice' && !foundingComplete(s)) fail('invalid_state', 'Finish the founding decisions first.');
+  if (!OPERATIONS_PURPOSES.includes(r.purpose) && !foundingComplete(s)) fail('invalid_state', 'Finish the founding decisions first.');
   if (s.agentRuns.some(x => x.state === 'queued' && x.purpose === r.purpose)) fail('invalid_state', 'A run for this is already queued.');
   enqueueRun(s, ctx, r.purpose, `Retry: ${r.trigger}`, r.triggerRef, r.id);
 }
@@ -970,7 +977,6 @@ function cleanCheck(verdict: IdeaVerdict, notes: string, citations: string[], ru
 }
 
 function addIdea(s: OrgState, d: IdeaDraft, source: 'human' | 'agent', ctx: CommandContext): Idea {
-  if (!foundingComplete(s)) fail('invalid_state', 'Finish the founding decisions first. They define which ideas fit.');
   const draft = cleanIdea(d);
   if (s.ideas.filter(i => i.state === 'candidate').length >= 20) fail('invalid_state', 'The idea pool is full (20). Withdraw some ideas first.');
   const idea: Idea = { id: ctx.newId(), ...draft, source, authorId: source === 'agent' ? 'agent' : ctx.actorId, state: 'candidate', check: null, ventureId: null, createdAt: ctx.now };
@@ -989,7 +995,6 @@ function withdrawIdea(s: OrgState, id: string, ctx: CommandContext) {
 }
 
 function requestMoreIdeas(s: OrgState, ctx: CommandContext) {
-  if (!foundingComplete(s)) fail('invalid_state', 'Finish the founding decisions first.');
   if (activeVenture(s)) fail('invalid_state', 'A venture is already active. Pivot or stop it to choose a new one.');
   if (s.agentRuns.some(r => (r.state === 'queued' || r.state === 'running') && r.purpose === 'discover')) fail('invalid_state', 'Workers are already looking for ideas.');
   enqueueRun(s, ctx, 'discover', 'You asked for more ideas', null);
@@ -1008,7 +1013,6 @@ function newBallot(s: OrgState, ctx: CommandContext, round: 1 | 2, candidateIds:
 }
 
 function openIdeaBallot(s: OrgState, budget: number, deadlineHours: number | null | undefined, ctx: CommandContext) {
-  if (!foundingComplete(s)) fail('invalid_state', 'Finish the founding decisions first.');
   if (activeVenture(s)) fail('venture_already_active', 'A venture is already active.');
   if (s.ideaBallots.some(b => b.status === 'OPEN')) fail('invalid_state', 'An idea vote is already open.');
   const candidates = s.ideas.filter(i => i.state === 'candidate').map(i => i.id);
@@ -1094,5 +1098,7 @@ function resolveIdeaBallot(s: OrgState, b: IdeaBallot, ctx: CommandContext, atDe
   idea.state = 'chosen'; idea.ventureId = ventureId;
   b.status = 'DECIDED'; b.winnerId = idea.id;
   audit(s, ctx, 'idea_vote_resolved', 'idea_ballot', b.id, `Idea vote #${b.number}: “${idea.name}” chosen as the venture`, 'system');
-  enqueueRun(s, ctx, 'execute', `“${idea.name}” chosen by vote`, b.id);
+  // D47: the founding decisions come after the idea vote. Venture work starts once they are made.
+  if (foundingComplete(s)) enqueueRun(s, ctx, 'execute', `“${idea.name}” chosen by vote`, b.id);
+  else if (!s.agentRuns.some(r => r.purpose === 'founding_advice' && (r.state === 'queued' || r.state === 'running'))) enqueueRun(s, ctx, 'founding_advice', `“${idea.name}” chosen by vote`, b.id);
 }

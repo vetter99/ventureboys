@@ -1,6 +1,6 @@
 import {
   AgentOutput, AgentPurpose, AgentRun, OrgState, ProposalAction, STAGE_LABELS, VentureStage, activeVenture,
-  FOUNDING_TITLES, BUSINESS_PRINCIPLES, creditSummary, currentCharter, describeFoundingValue, outstanding, purposeText,
+  FOUNDING_TITLES, BUSINESS_PRINCIPLES, DEFAULT_CRITERIA, creditSummary, currentCharter, describeFoundingValue, outstanding, purposeText,
 } from '@cw/domain';
 import { ToolDef } from './model';
 
@@ -24,7 +24,7 @@ Side business principles. These are guardrails for everything you propose:
 ${PRINCIPLES_TEXT}`;
 
 const PURPOSE_INSTRUCTIONS: Record<AgentPurpose, string> = {
-  founding_advice: 'The founders are making four founding decisions before any venture work starts. Based ONLY on the founder profile below (no venture ideas yet), call recommend_founding exactly once for EACH decision: mission (one of for_profit, philanthropy, hybrid, experimental), focus_areas (1-3 specific areas where the founder has lived problems or reachable people), selection_criteria (3-6 short must-haves for any idea), and validation_bar (conversations, confirmations and commitments, e.g. 10, 5 and 2; commitments = people who try a manual version, pre-order or pay). Follow the side business principles: focus areas are problems and communities the founder knows from the inside that can be served online, not industries; criteria favor online delivery with no in-person work, paying customers within weeks, low cost and a few hours a week. Give a one-or-two sentence rationale tied to the profile for each. The founders decide; you only advise. Then finish.',
+  founding_advice: 'The founders chose their venture by vote and are now making four founding decisions before venture work starts. Based on the founder profile and the ACTIVE VENTURE below, call recommend_founding exactly once for EACH decision: mission (one of for_profit, philanthropy, hybrid, experimental), focus_areas (1-3 specific problems or communities, centered on the chosen venture\u2019s customers, that the founder knows or can reach), selection_criteria (3-6 short must-haves for any idea), and validation_bar (conversations, confirmations and commitments, e.g. 10, 5 and 2; commitments = people who try a manual version, pre-order or pay). Follow the side business principles: focus areas are problems and communities the founder knows from the inside that can be served online, not industries; criteria favor online delivery with no in-person work, paying customers within weeks, low cost and a few hours a week. Give a one-or-two sentence rationale tied to the profile for each. The founders decide; you only advise. Then finish.',
   discover: 'Find 2-3 narrow side-business ideas that fit the founding decisions and the founder profile, can be delivered entirely online with technology, and are not already in the idea pool. Research each briefly on the web. For each one call suggest_idea with a specific customer, the problem, the idea stated as a testable hypothesis, why these founders, how to test it quickly (e.g. offer the service by hand to 3 customers, reached online), plus your honest check against the founders\u2019 selection criteria (verdict strong/mixed/weak, notes, citations of URLs you read). Then finish.',
   check_ideas: 'Check each idea listed under UNCHECKED IDEAS against the founding decisions, selection criteria and side business principles. Mark down ideas that need in-person work, big upfront cost or many hours a week. Do a little web research where useful. For each, call check_idea with its id, an honest verdict (strong, mixed or weak), short notes (what fits, what is risky, what to test first) and citations of URLs you read. Then finish.',
   validate_idea: 'Check the founders\u2019 own idea (in the idea pool) with check_idea, then suggest up to 2 alternative ideas with suggest_idea that fit the founding decisions better if you find any. Then finish.',
@@ -49,7 +49,7 @@ function foundingText(s: OrgState): string {
   const d = s.founding?.decided ?? {};
   const keys = Object.keys(FOUNDING_TITLES) as (keyof typeof FOUNDING_TITLES)[];
   const decided = keys.filter(k => d[k]);
-  if (!decided.length) return 'FOUNDING DECISIONS: none decided yet.';
+  if (!decided.length) return `FOUNDING DECISIONS: none decided yet (the owners make them after choosing a venture). Until then, judge ideas by the side business principles and these default criteria:\n${DEFAULT_CRITERIA.map(c => `- ${c}`).join('\n')}`;
   return `FOUNDING DECISIONS (binding; stay within them):\n${keys.map(k => `- ${FOUNDING_TITLES[k]}: ${d[k] ? describeFoundingValue(d[k]!.value) : 'not decided yet'}`).join('\n')}`;
 }
 

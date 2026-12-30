@@ -1,164 +1,190 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import {
-  DEFAULT_CRITERIA, FOUNDING_DECISIONS, BUSINESS_PRINCIPLES, FOUNDING_KEYS, FoundingKey, FoundingValue, MISSION_OPTIONS, Mission, describeFoundingValue,
+  DEFAULT_CRITERIA, FOUNDING_DECISIONS, FounderProfile, VoteChoice, BUSINESS_PRINCIPLES, FOUNDING_KEYS, FOUNDING_TITLES, FoundingKey, FoundingValue, MISSION_OPTIONS, Mission, describeFoundingValue,
 } from '@cw/domain';
 import { Store } from '../../core/store';
 import { SHARED_PIPES } from '../../core/format';
+import { FOUNDER_DEFAULTS, PROFILE_FIELDS } from '../../core/founder-defaults';
+import { IdeaPool } from '../venture/idea-pool';
 
-interface JourneyStep { title: string; state: 'done' | 'current' | 'upcoming'; progress?: string; detail: string; cta?: string; link?: string; query?: Record<string, string> }
+interface JourneyStep { title: string; state: 'done' | 'current' | 'upcoming'; progress?: string }
+type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
 
-/** The fixed founding track (D40): four decisions, voted on, before workers start venture work. */
+/**
+ * Getting started: one guided page for everything before the first venture (profile, the fixed
+ * founding track of D40, idea pool and idea vote). The rest of the app stays locked until then.
+ * The fixed founding track (D40): four decisions, voted on, before workers start venture work. */
 @Component({
   selector: 'app-founding',
-  imports: [FormsModule, RouterLink, ...SHARED_PIPES],
+  imports: [FormsModule, RouterLink, IdeaPool, ...SHARED_PIPES],
   template: `
     <div class="page" style="max-width:860px">
       <header class="stack tight">
-        <h1>Founding decisions</h1>
-        <p class="sub">Four decisions that set the direction before any venture work starts. Each is decided by vote. Workers recommend; you decide.</p>
+        <h1>Getting started</h1>
+        <p class="sub">A few steps to choose your first venture. The rest of the app opens once you do.</p>
       </header>
 
-      @if (!ventureChosen()) {
-        <section class="card journey" aria-labelledby="gs">
-          <div class="row between">
-            <h2 id="gs" class="small muted">Getting started</h2>
-            <span class="faint small">{{ stepsDone() }} of {{ journey().length }} done</span>
-          </div>
-          <ol class="timeline">
-            @for (st of journey(); track st.title; let i = $index) {
-              <li [class.done]="st.state === 'done'" [class.current]="st.state === 'current'" [attr.aria-current]="st.state === 'current' ? 'step' : null">
-                <span class="dot" aria-hidden="true">{{ st.state === 'done' ? '✓' : i + 1 }}</span>
-                <span class="t">{{ st.title }}</span>
-                @if (st.progress) { <span class="p faint small">{{ st.progress }}</span> }
-              </li>
-            }
-            <li class="finale" [class.done]="ventureChosen()">
-              <span class="dot" aria-hidden="true">★</span>
-              <span class="t">Venture opens</span>
-            </li>
-          </ol>
-          @if (currentStep(); as cs) {
-            <div class="row between now">
-              <span><strong>Now:</strong> {{ cs.detail }}</span>
-              @if (cs.link) { <a class="btn small primary" [routerLink]="cs.link" [queryParams]="cs.query ?? null">{{ cs.cta }}</a> }
-            </div>
-          }
-          <p class="faint small">Once a venture is chosen, the rest opens up: workers research it, ask you for human tasks like customer calls, and bring you proposals to vote on.</p>
-        </section>
-      }
-
-      <details class="card principles">
-        <summary><strong>How we pursue ideas</strong> <span class="faint small">· side business principles every worker follows</span></summary>
-        <ul class="small">
-          @for (pr of principles; track pr.title) { <li><strong>{{ pr.title }}.</strong> {{ pr.text }} <span class="faint">({{ pr.source }})</span></li> }
-        </ul>
-      </details>
-
-      <ol class="track" aria-label="Founding track">
-        @for (d of defs; track d.key; let i = $index) {
-          <li>
-            <button class="step" [class.current]="current() === d.key" [class.done]="!!decided()[d.key]" (click)="current.set(d.key)" [attr.aria-current]="current() === d.key ? 'step' : null">
-              <span class="n">{{ decided()[d.key] ? '✓' : i + 1 }}</span>{{ d.title }}
-            </button>
-          </li>
-        }
-      </ol>
-
-      @if (allDone()) {
-        <p class="notice info"><span>✓</span><span>The founding track is complete. Workers are working inside these decisions. To change one later, choose it above and put a new choice to a vote.</span></p>
-      } @else {
-        <div class="row small">
-          @if (adviceBusy()) {
-            <span class="faint">Workers: {{ store.runningRun()?.purpose === 'founding_advice' ? (store.activity() || 'preparing recommendations…') : 'recommendations queued' }}</span>
-          } @else {
-            <span class="faint">{{ adviceCount() ? 'Workers have recommended ' + adviceCount() + ' of 4.' : 'No worker recommendations yet.' }}</span>
-            <button class="small" (click)="askAdvice()" [disabled]="store.busy()">{{ adviceCount() ? 'Ask again' : 'Ask workers for recommendations' }}</button>
-          }
+      <section class="card journey" aria-label="Progress">
+        <div class="row between">
+          <h2 class="small muted">Your progress</h2>
+          <span class="faint small">{{ stepsDone() }} of {{ journey().length }} done</span>
         </div>
-      }
+        <ol class="timeline">
+          @for (st of journey(); track st.title; let i = $index) {
+            <li [class.done]="st.state === 'done'" [class.current]="st.state === 'current'" [attr.aria-current]="st.state === 'current' ? 'step' : null">
+              <span class="dot" aria-hidden="true">{{ st.state === 'done' ? '✓' : i + 1 }}</span>
+              <span class="t">{{ st.title }}</span>
+              @if (st.progress) { <span class="p faint small">{{ st.progress }}</span> }
+            </li>
+          }
+          <li class="finale" [class.done]="stage() === 'open'">
+            <span class="dot" aria-hidden="true">★</span>
+            <span class="t">Venture opens</span>
+          </li>
+        </ol>
+      </section>
 
-      @if (def(); as d) {
+      @if (stage() === 'open') {
+        <section class="card accent stack" aria-labelledby="opened">
+          <h2 id="opened">Your venture is open: {{ store.activeVenture()?.name }}</h2>
+          <p class="muted">Your founding decisions are made and the rest of the app is unlocked. The workers are starting research, and they'll ask you for human tasks like customer calls and bring you proposals to vote on.</p>
+          <div class="row"><a class="btn primary" routerLink="/">Go to the dashboard</a><a class="btn" routerLink="/venture">See the venture</a></div>
+        </section>
+      } @else if (stage() === 'profile') {
+        <section class="card stack" aria-labelledby="profile-h">
+          <span class="faint small">Step 1 · Founder profile</span>
+          <h2 id="profile-h">Tell the workers about yourself</h2>
+          <p class="muted">Their advice and ideas build on this. The problems you have run into matter most. You can change it any time in Settings.</p>
+          <div class="notice warn small"><span>⚠</span><span>The workers' <strong>web searches and page visits leave this computer</strong>. Don't include secrets, bank details or other people's personal information.</span></div>
+          <div class="form-grid">
+            @for (f of profileFields; track f.key) {
+              <label class="field" [class.full]="f.full"><span>{{ f.label }} <span class="field-hint">{{ f.hint }}</span></span>
+                <textarea [(ngModel)]="profileDraft[f.key]" [name]="'pf-' + f.key" rows="3" maxlength="2000"></textarea></label>
+            }
+          </div>
+          <div class="row end"><button class="primary" (click)="saveProfile()" [disabled]="store.busy()">Save and continue</button></div>
+        </section>
+      } @else if (stage() === 'founding') {
         <section class="card stack" aria-labelledby="q">
           <div class="row between">
-            <span class="faint small">Decision {{ index() + 1 }} of 4 · {{ d.title }}</span>
-            @if (decided()[d.key]; as dec) { <span class="chip good">Decided</span> }
-            @else if (pending(d.key); as p) { <a class="chip info" [routerLink]="['/proposals', p.id]">{{ p.status === 'OPEN' ? 'Vote open' : 'Draft' }}</a> }
+            <span class="faint small">Step 4 · Founding decision {{ index() + 1 }} of 4 · for {{ store.activeVenture()?.name }}</span>
+            @if (decided()[current()]) { <span class="chip good">Decided</span> }
           </div>
-          <h2 id="q">{{ d.question }}</h2>
-          <p class="muted">{{ d.why }}</p>
-          <ul class="practice small">@for (pr of d.practice; track pr) { <li>{{ pr }}</li> }</ul>
+          @if (!allDone() && !reviewing()) { <p class="muted small">You picked your venture. Four quick decisions set how the workers pursue it. Workers recommend each one; you decide.</p> }
+          <ol class="track" aria-label="Founding decisions">
+            @for (fd of defs; track fd.key; let i = $index) {
+              <li>
+                <button class="step" [class.current]="current() === fd.key" [class.done]="!!decided()[fd.key]" (click)="pick(fd.key)" [attr.aria-current]="current() === fd.key ? 'step' : null">
+                  <span class="n">{{ decided()[fd.key] ? '✓' : i + 1 }}</span>{{ fd.title }}
+                </button>
+              </li>
+            }
+          </ol>
+          @if (def(); as d) {
+            <h2 id="q">{{ d.question }}</h2>
+            <p class="muted">{{ d.why }}</p>
+            <ul class="practice small">@for (pr of d.practice; track pr) { <li>{{ pr }}</li> }</ul>
 
-          @if (decided()[d.key]; as dec) {
-            <p class="current-value"><span class="faint small">Current decision</span><br />{{ describe(dec.value) }}</p>
-          }
+            @if (decided()[d.key]; as dec) {
+              <p class="current-value"><span class="faint small">Current decision</span><br />{{ describe(dec.value) }}</p>
+            }
 
-          @if (advice()[d.key]; as a) {
-            <div class="advice">
-              <div class="row between"><strong class="small">Workers recommend</strong><button class="small" (click)="useAdvice(d.key)">Use this</button></div>
-              <p>{{ describe(a.value) }}</p>
-              @if (a.rationale) { <p class="muted small">{{ a.rationale }}</p> }
+            @if (advice()[d.key]; as a) {
+              <div class="advice">
+                <div class="row between"><strong class="small">Workers recommend</strong><button class="small" (click)="useAdvice(d.key)">Use this</button></div>
+                <p>{{ describe(a.value) }}</p>
+                @if (a.rationale) { <p class="muted small">{{ a.rationale }}</p> }
+              </div>
+            }
+
+            @switch (d.key) {
+              @case ('mission') {
+                <div class="stack tight" role="radiogroup" aria-label="Mission">
+                  @for (m of missions; track m.value) {
+                    <label class="choice"><input type="radio" name="mission" [value]="m.value" [(ngModel)]="form.mission" />
+                      <div><strong>{{ m.label }}</strong><div class="faint small">{{ m.description }}</div></div></label>
+                  }
+                </div>
+              }
+              @case ('focus_areas') {
+                <div class="stack tight">
+                  @for (a of form.areas; track $index; let i = $index) {
+                    <div class="row">
+                      <label class="field grow"><span class="small">Problem or community {{ i + 1 }}</span>
+                        <input type="text" [(ngModel)]="form.areas[i]" [name]="'area' + i" maxlength="120" [placeholder]="i === 0 ? 'e.g. Local businesses with outdated websites' : ''" /></label>
+                      @if (form.areas.length > 1) { <button class="ghost small" style="align-self:end" (click)="removeArea(i)" [attr.aria-label]="'Remove area ' + (i + 1)">✕</button> }
+                    </div>
+                  }
+                  @if (form.areas.length < 5) { <div><button class="small" (click)="addArea()">+ Add area</button></div> }
+                </div>
+              }
+              @case ('selection_criteria') {
+                <div class="stack tight">
+                  @for (c of criteriaOptions(); track c) {
+                    <label class="checkbox"><input type="checkbox" [checked]="form.criteria.includes(c)" (change)="toggleCriterion(c)" /><span>{{ c }}</span></label>
+                  }
+                  <div class="row"><input type="text" [(ngModel)]="customCriterion" name="customCriterion" maxlength="200" placeholder="Add your own must-have" style="flex:1" /><button class="small" (click)="addCriterion()">Add</button></div>
+                </div>
+              }
+              @case ('validation_bar') {
+                <div class="row">
+                  <label class="field"><span class="small">Real conversations</span><input type="number" [(ngModel)]="form.conversations" name="conv" min="3" max="100" style="width:8rem" /></label>
+                  <label class="field"><span class="small">confirming the problem</span><input type="number" [(ngModel)]="form.confirmations" name="conf" min="1" style="width:8rem" /></label>
+                  <label class="field"><span class="small">making a real commitment</span><input type="number" [(ngModel)]="form.commitments" name="commit" min="0" style="width:8rem" /></label>
+                </div>
+                <p class="faint small">A commitment is someone who pays a deposit, pre-orders or becomes your first client. Compliments don't count.</p>
+                <p class="faint small">This becomes the default continue/stop rule for every venture.</p>
+              }
+            }
+
+            <div class="additions">
+              <span class="small"><strong>Your own additions</strong> <span class="faint">· anything else every worker should know about this</span></span>
+              @for (x of additions[d.key]; track $index; let i = $index) {
+                <div class="row addition"><span class="grow">{{ x }}</span><button class="ghost small" (click)="removeAddition(d.key, i)" aria-label="Remove">✕</button></div>
+              }
+              <div class="row"><input type="text" [(ngModel)]="newAddition" name="newAddition" maxlength="300" placeholder="e.g. Nothing that needs us on site or on calls during work hours" style="flex:1" (keydown.enter)="addAddition(d.key)" /><button class="small" (click)="addAddition(d.key)">+ Add</button></div>
             </div>
-          }
 
-          @switch (d.key) {
-            @case ('mission') {
-              <div class="stack tight" role="radiogroup" aria-label="Mission">
-                @for (m of missions; track m.value) {
-                  <label class="choice"><input type="radio" name="mission" [value]="m.value" [(ngModel)]="form.mission" />
-                    <div><strong>{{ m.label }}</strong><div class="faint small">{{ m.description }}</div></div></label>
-                }
-              </div>
-            }
-            @case ('focus_areas') {
-              <div class="stack tight">
-                @for (a of form.areas; track $index; let i = $index) {
-                  <div class="row">
-                    <label class="field grow"><span class="small">Problem or community {{ i + 1 }}</span>
-                      <input type="text" [(ngModel)]="form.areas[i]" [name]="'area' + i" maxlength="120" [placeholder]="i === 0 ? 'e.g. Organizing our rec-league games' : ''" /></label>
-                    @if (form.areas.length > 1) { <button class="ghost small" style="align-self:end" (click)="removeArea(i)" [attr.aria-label]="'Remove area ' + (i + 1)">✕</button> }
-                  </div>
-                }
-                @if (form.areas.length < 5) { <div><button class="small" (click)="addArea()">+ Add area</button></div> }
-              </div>
-            }
-            @case ('selection_criteria') {
-              <div class="stack tight">
-                @for (c of criteriaOptions(); track c) {
-                  <label class="checkbox"><input type="checkbox" [checked]="form.criteria.includes(c)" (change)="toggleCriterion(c)" /><span>{{ c }}</span></label>
-                }
-                <div class="row"><input type="text" [(ngModel)]="customCriterion" name="customCriterion" maxlength="200" placeholder="Add your own must-have" style="flex:1" /><button class="small" (click)="addCriterion()">Add</button></div>
-              </div>
-            }
-            @case ('validation_bar') {
-              <div class="row">
-                <label class="field"><span class="small">Real conversations</span><input type="number" [(ngModel)]="form.conversations" name="conv" min="3" max="100" style="width:8rem" /></label>
-                <label class="field"><span class="small">confirming the problem</span><input type="number" [(ngModel)]="form.confirmations" name="conf" min="1" style="width:8rem" /></label>
-                <label class="field"><span class="small">making a real commitment</span><input type="number" [(ngModel)]="form.commitments" name="commit" min="0" style="width:8rem" /></label>
-              </div>
-              <p class="faint small">A commitment is someone who tries a manual version, pre-orders or pays. Compliments don't count.</p>
-              <p class="faint small">This becomes the default continue/stop rule for every venture.</p>
-            }
-          }
 
-          <div class="additions">
-            <span class="small"><strong>Your own additions</strong> <span class="faint">· anything else every worker should know about this</span></span>
-            @for (x of additions[d.key]; track $index; let i = $index) {
-              <div class="row addition"><span class="grow">{{ x }}</span><button class="ghost small" (click)="removeAddition(d.key, i)" aria-label="Remove">✕</button></div>
-            }
-            <div class="row"><input type="text" [(ngModel)]="newAddition" name="newAddition" maxlength="300" placeholder="e.g. We won't build anything that needs league referees to change how they work" style="flex:1" (keydown.enter)="addAddition(d.key)" /><button class="small" (click)="addAddition(d.key)">+ Add</button></div>
-          </div>
+            <div class="row small">
+              @if (adviceBusy()) {
+                <span class="faint">Workers: {{ store.runningRun()?.purpose === 'founding_advice' ? (store.activity() || 'preparing recommendations…') : 'recommendations queued' }}</span>
+              } @else if (!advice()[d.key]) {
+                <button class="small" (click)="askAdvice()" [disabled]="store.busy()">Ask workers for a recommendation</button>
+              }
+            </div>
 
-          <div class="row end">
-            @if (pending(d.key); as p) {
-              <a class="btn primary" [routerLink]="['/proposals', p.id]">Go to the vote</a>
+            @if (pendingVote(d.key); as p) {
+              <div class="vote-box stack tight">
+                <strong>Vote open: {{ describe(p.action.kind === 'FOUNDING_DECISION' ? p.action.value : decided()[d.key]!.value) }}</strong>
+                <span class="faint small">{{ votesFor(p.id) }} of {{ p.snapshot?.weights?.length ?? 1 }} owners voted{{ myVote(p.id) ? ' · you voted ' + myVote(p.id) : '' }}</span>
+                <div class="row">
+                  <button class="good small" (click)="vote(p.id, 'approve')" [disabled]="store.busy()">Approve</button>
+                  <button class="small" (click)="vote(p.id, 'reject')" [disabled]="store.busy()">Reject</button>
+                  <span class="grow"></span>
+                  <button class="ghost small" (click)="cancelVote(p.id)" [disabled]="store.busy()">Withdraw this choice</button>
+                </div>
+              </div>
             } @else {
-              <button class="primary" (click)="propose(d.key)" [disabled]="store.busy()">{{ decided()[d.key] ? 'Propose a change' : 'Put to a vote' }}</button>
+              <div class="row end">
+                @if (decided()[d.key] && reviewing()) { <button class="ghost" (click)="reviewing.set(null)">Back</button> }
+                <button class="primary" (click)="decide(d.key)" [disabled]="store.busy()">{{ decided()[d.key] ? 'Vote to change it' : soloOwner() ? 'Decide' : 'Vote for this' }}</button>
+              </div>
+              <p class="faint small" style="text-align:right">{{ soloOwner() ? 'You are the only owner, so your vote decides it.' : 'The other owners vote too. It is decided when enough share weight approves.' }}</p>
             }
-          </div>
+          }
         </section>
+      } @else {
+        <section class="stack tight">
+          <span class="faint small">{{ stage() === 'vote' ? 'Step 3 · Vote on an idea' : 'Step 2 · Gather ideas' }}</span>
+          <h2>{{ stage() === 'vote' ? 'Pick the idea to pursue' : 'Gather ideas for your first vote' }}</h2>
+          <p class="muted">{{ stage() === 'vote' ? 'Approve every idea you would be happy with. The winner becomes your venture.' : 'Ask the workers for ideas that fit your profile, or add your own. Workers check every idea. When you like the list, open the idea vote.' }}</p>
+        </section>
+        <app-idea-pool />
       }
+
     </div>
   `,
   styles: `
@@ -186,6 +212,7 @@ interface JourneyStep { title: string; state: 'done' | 'current' | 'upcoming'; p
       .timeline li { flex-direction: row; text-align: left; gap: .6rem; padding: 0; }
       .timeline li::before { display: none; }
     }
+    .vote-box { padding: .8rem .9rem; border-radius: var(--radius-sm); border: 1px solid var(--info); background: var(--info-soft); }
     .practice { margin: 0; padding-left: 1.1rem; color: var(--text-2); display: flex; flex-direction: column; gap: .25rem; }
     .advice { border: 1px dashed color-mix(in srgb, var(--accent) 50%, var(--border)); border-radius: var(--radius-sm); padding: .7rem .85rem; background: var(--accent-soft); display: flex; flex-direction: column; gap: .3rem; }
     .principles summary { cursor: pointer; }
@@ -197,7 +224,6 @@ interface JourneyStep { title: string; state: 'done' | 'current' | 'upcoming'; p
 })
 export class FoundingPage implements OnInit {
   protected store = inject(Store);
-  private router = inject(Router);
   protected defs = FOUNDING_DECISIONS;
   protected missions = MISSION_OPTIONS;
   protected describe = describeFoundingValue;
@@ -230,29 +256,105 @@ export class FoundingPage implements OnInit {
   protected askAdvice() { void this.store.dispatch({ type: 'RequestFoundingAdvice' }, 'Workers are preparing recommendations. They appear here as they arrive.'); }
   protected criteriaOptions = computed(() => [...DEFAULT_CRITERIA, ...this.extraCriteria()]);
 
-  // ---- Getting started timeline: everything before the first venture opens.
+  // ---- Getting started flow
   protected ventureChosen = computed(() => this.store.state().ventures.length > 0);
+  private profileTask = computed(() => this.store.state().humanTasks.find(t => t.special === 'founder_profile' && t.state === 'claimed') ?? null);
+  // The profile counts once it has content, however its task ended up (it can also be edited in Settings).
+  private profileDone = computed(() => !this.profileTask() && Object.values(this.store.state().profile ?? {}).some(v => !!v));
+  private openBallot = computed(() => (this.store.state().ideaBallots ?? []).find(b => b.status === 'OPEN') ?? null);
+  protected soloOwner = computed(() => this.store.state().members.length <= 1);
+  /** A decided founding decision the owners chose to look at again. */
+  protected reviewing = signal<FoundingKey | null>(null);
+
+  // D47 order: profile (in setup) → idea pool → idea vote → founding decisions → venture opens.
+  protected stage = computed<Stage>(() => {
+    if (!this.profileDone()) return 'profile';
+    if (!this.ventureChosen()) return this.openBallot() ? 'vote' : 'ideas';
+    if (this.reviewing() || !this.allDone()) return 'founding';
+    return 'open';
+  });
+
   protected journey = computed<JourneyStep[]>(() => {
-    const s = this.store.state();
-    const profileDone = s.humanTasks.some(t => t.special === 'founder_profile' && (t.state === 'submitted' || t.state === 'verified'));
     const decidedCount = FOUNDING_KEYS.filter(k => !!this.decided()[k]).length;
-    const ideas = (s.ideas ?? []).filter(i => i.state === 'candidate').length;
-    const ballot = (s.ideaBallots ?? []).find(b => b.status === 'OPEN');
+    const ideas = (this.store.state().ideas ?? []).filter(i => i.state === 'candidate').length;
     const venture = this.ventureChosen();
-    const done = [true, profileDone, decidedCount === 4, venture || !!ballot, venture];
+    const done = [this.profileDone(), venture || !!this.openBallot(), venture, venture && decidedCount === 4];
     const firstOpen = done.indexOf(false);
     const state = (i: number): JourneyStep['state'] => (done[i] ? 'done' : i === firstOpen ? 'current' : 'upcoming');
-    const voted = ballot?.ballots.some(x => x.memberId === this.store.founder()?.id);
     return [
-      { title: 'Set up', state: state(0), detail: '' },
-      { title: 'Founder profile', state: state(1), detail: 'Tell the workers about yourself so their advice fits you.', cta: 'Complete profile', link: '/tasks', query: { tab: 'progress' } },
-      { title: 'Founding decisions', state: state(2), progress: `${decidedCount} of 4`, detail: `Decide ${4 - decidedCount} more founding decision${4 - decidedCount === 1 ? '' : 's'} below. Workers can recommend each one.` },
-      { title: 'Fill the idea pool', state: state(3), progress: ideas ? `${ideas} idea${ideas === 1 ? '' : 's'}` : undefined, detail: ideas ? `${ideas} idea${ideas === 1 ? '' : 's'} in the pool. Add more or open the idea vote when you like the list.` : 'Workers suggest ideas that fit your decisions. You can add your own too.', cta: 'Open idea pool', link: '/venture' },
-      { title: 'Vote on an idea', state: state(4), detail: voted ? 'You voted. Waiting on the other owners.' : 'Approve every idea you would be happy to pursue. The winner becomes your venture.', cta: voted ? 'View vote' : 'Vote', link: '/venture' },
+      { title: 'Set up and profile', state: state(0) },
+      { title: 'Gather ideas', state: state(1), progress: !venture && ideas ? `${ideas} idea${ideas === 1 ? '' : 's'}` : undefined },
+      { title: 'Vote on an idea', state: state(2) },
+      { title: 'Founding decisions', state: state(3), progress: venture ? `${decidedCount} of 4` : undefined },
     ];
   });
   protected stepsDone = computed(() => this.journey().filter(s => s.state === 'done').length);
-  protected currentStep = computed(() => this.journey().find(s => s.state === 'current') ?? null);
+
+
+  constructor() {
+    // Move on to the next open decision once the current one is decided.
+    effect(() => {
+      const decided = this.decided();
+      if (this.reviewing()) return;
+      const cur = this.current();
+      if (decided[cur]) { const next = FOUNDING_KEYS.find(k => !decided[k]); if (next) this.current.set(next); }
+    });
+  }
+
+  protected pick(key: FoundingKey) {
+    this.current.set(key);
+    this.reviewing.set(this.allDone() || this.decided()[key] ? key : null);
+  }
+
+  // ---- profile (step 2)
+  protected profileDraft: FounderProfile = this.initialProfile();
+  protected profileFields = PROFILE_FIELDS;
+  private initialProfile(): FounderProfile {
+    const saved = this.store.state().profile;
+    const out = { ...FOUNDER_DEFAULTS };
+    if (saved) for (const k of Object.keys(out) as (keyof FounderProfile)[]) if (saved[k]) out[k] = saved[k];
+    return out;
+  }
+  protected async saveProfile() {
+    const t = this.profileTask();
+    if (!t) { await this.store.dispatch({ type: 'UpdateProfile', profile: this.profileDraft }, 'Profile saved.'); return; }
+    const ok = await this.store.dispatch({ type: 'SubmitProfileTask', taskId: t.id, profile: this.profileDraft }, 'Profile saved. Workers are preparing recommendations for your founding decisions.');
+    // Solo, there is no one else to review it; record it as self-verified and issue the reward.
+    if (ok && this.soloOwner()) await this.store.dispatch({ type: 'VerifyHumanTask', taskId: t.id });
+  }
+
+  // ---- votes on founding decisions, in place
+  protected pendingVote(key: FoundingKey) {
+    const p = this.pending(key);
+    return p && p.status === 'OPEN' ? p : null;
+  }
+  protected votesFor = (id: string) => this.store.state().votes.filter(v => v.proposalId === id).length;
+  protected myVote = (id: string) => this.store.state().votes.find(v => v.proposalId === id && v.memberId === this.store.founder()?.id)?.choice ?? null;
+  protected async vote(id: string, choice: VoteChoice) {
+    if (await this.store.dispatch({ type: 'CastVote', proposalId: id, choice, feedback: null }, choice === 'approve' ? 'Vote cast.' : 'Rejected.')) this.reviewing.set(null);
+  }
+  protected cancelVote(id: string) { void this.store.dispatch({ type: 'CancelProposal', proposalId: id, reason: 'Withdrawn by the proposer' }, 'Choice withdrawn.'); }
+
+  protected async decide(key: FoundingKey) {
+    const value = this.valueFor(key);
+    const d = FOUNDING_DECISIONS.find(x => x.key === key)!;
+    const before = this.store.state().nextProposalNumber;
+    const advice = this.advice()[key];
+    const ok = await this.store.dispatch({
+      type: 'CreateProposal', source: 'human', openNow: true,
+      input: {
+        title: `Founding: ${d.title}`,
+        summary: `${d.question} Proposed: ${describeFoundingValue(value)}.`,
+        rationale: advice ? `Workers recommended: ${describeFoundingValue(advice.value)}. ${advice.rationale}` : '',
+        action: { kind: 'FOUNDING_DECISION', value }, citations: [], risks: '', successCriteria: '', stopCriteria: '',
+      },
+    });
+    const p = ok ? this.store.state().proposals.find(x => x.number === before) : null;
+    if (!p) return;
+    // Proposing a choice is voting for it; solo, that decides it right away.
+    await this.store.dispatch({ type: 'CastVote', proposalId: p.id, choice: 'approve', feedback: null }, this.soloOwner() ? `${d.title} decided.` : 'Your vote is in. Waiting on the other owners.');
+    this.reviewing.set(null);
+  }
 
   ngOnInit() {
     const firstOpen = FOUNDING_KEYS.find(k => !this.decided()[k]);
@@ -310,26 +412,6 @@ export class FoundingPage implements OnInit {
       case 'focus_areas': return { key, areas: this.form.areas.map(a => a.trim()).filter(Boolean), additions };
       case 'selection_criteria': return { key, criteria: [...this.form.criteria], additions };
       case 'validation_bar': return { key, conversations: Number(this.form.conversations), confirmations: Number(this.form.confirmations), commitments: Number(this.form.commitments), additions };
-    }
-  }
-
-  protected async propose(key: FoundingKey) {
-    const value = this.valueFor(key);
-    const d = FOUNDING_DECISIONS.find(x => x.key === key)!;
-    const before = this.store.state().nextProposalNumber;
-    const advice = this.advice()[key];
-    const ok = await this.store.dispatch({
-      type: 'CreateProposal', source: 'human', openNow: true,
-      input: {
-        title: `Founding: ${d.title}`,
-        summary: `${d.question} Proposed: ${describeFoundingValue(value)}.`,
-        rationale: advice ? `Workers recommended: ${describeFoundingValue(advice.value)}. ${advice.rationale}` : '',
-        action: { kind: 'FOUNDING_DECISION', value }, citations: [], risks: '', successCriteria: '', stopCriteria: '',
-      },
-    }, 'Founding decision put to a vote.');
-    if (ok) {
-      const p = this.store.state().proposals.find(x => x.number === before);
-      if (p) await this.router.navigate(['/proposals', p.id]);
     }
   }
 }

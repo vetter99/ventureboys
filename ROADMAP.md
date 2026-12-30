@@ -54,12 +54,22 @@ Only after the solo tool proves useful:
 - equal initial share split
 - concurrent voting
 - revisiting the threshold model for casual groups (G2)
-- conflict-of-interest rules for rewards (G6)
+- conflict-of-interest rules for rewards (G6), including **[FUTURE] a per-person reward cap** (for example no one earns more than a third of the reward reserve), D46
 - notifications
 - a scheduled agent cadence (T2)
 - reviewer separation for human tasks
 
 No cash trading or crypto. Solo remains supported.
+
+### [FUTURE] Join with a code, D45
+
+One person creates the organization and goes through setup. Everyone else joins it instead of creating their own:
+- The creator gets a short, simple **join code** (for example `VB-7K2Q`) or an invite link to share with friends.
+- A friend opens the app, chooses **Join an organization**, enters the code, and fills in their name and founder profile. That is the whole join flow.
+- Joining adds them as a member with shares. How many shares new members get is a founding-era decision (equal split, or set by vote), not automatic.
+- Codes can expire and be regenerated, and the creator (or a vote) can remove a member.
+- Members who join during getting started take part in the founding decisions and the idea vote. Each owner's profile feeds the workers' advice.
+- Needs Phase 3 hosting and authentication first: today the app runs on one computer.
 
 ## Phase 4: Expanded agent capability
 

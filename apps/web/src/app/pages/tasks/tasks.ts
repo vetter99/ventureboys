@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { FounderProfile, HumanTask, RewardTier, TIER_LABELS } from '@cw/domain';
+import { FounderProfile, HumanTask } from '@cw/domain';
 import { FOUNDER_DEFAULTS } from '../../core/founder-defaults';
 import { Store } from '../../core/store';
 import { SHARED_PIPES, TERMS } from '../../core/format';
@@ -38,14 +38,7 @@ type TaskTab = 'open' | 'progress' | 'done';
               <label class="field"><span>Title</span><input type="text" [(ngModel)]="nt.title" name="nttitle" maxlength="140" placeholder="e.g. Interview 3 freelance designers about invoicing" /></label>
               <label class="field"><span>Instructions</span><textarea [(ngModel)]="nt.instructions" name="ntinst" rows="3"></textarea></label>
               <label class="field"><span>Evidence required</span><textarea [(ngModel)]="nt.evidence" name="ntev" rows="2" placeholder="e.g. A summary of each conversation: their current process, the pain, what they'd pay"></textarea></label>
-              <div class="field"><span><strong>Reward</strong></span>
-                <div class="row">
-                  @for (t of tiers; track t) {
-                    <label class="choice" style="padding:.5rem .7rem"><input type="radio" name="tier" [value]="t" [(ngModel)]="nt.tier" /><span>{{ tierLabels[t] }} · {{ tierUnits(t) | sh }}</span></label>
-                  }
-                </div>
-                <span class="field-hint">Exceptional rewards need a <a routerLink="/proposals/new" [queryParams]="{ kind: 'REWARD_EXCEPTION' }">Reward exception proposal</a>. The reward is set aside from the reserve now and issued only when the evidence is verified.</span>
-              </div>
+              <p class="notice info small"><span>ℹ</span><span>Tasks you create for yourself <strong>&nbsp;don't pay shares</strong>. Rewards come from tasks the workers request, or from a <a routerLink="/proposals/new" [queryParams]="{ kind: 'REWARD_EXCEPTION' }">Rewarded task proposal</a> the owners approve.</span></p>
               <div class="row end"><button class="primary" (click)="publish()" [disabled]="store.busy()">Publish human task</button></div>
             </div>
           }
@@ -60,7 +53,7 @@ type TaskTab = 'open' | 'progress' | 'done';
             <article class="card stack" [attr.aria-labelledby]="'t-' + t.id">
               <div class="row between">
                 <h3 [id]="'t-' + t.id">{{ t.title }}</h3>
-                <div class="row small"><span class="chip accent">{{ t.rewardUnits | sh }}</span><span class="chip" [class.good]="t.state === 'verified'" [class.bad]="t.state === 'rejected'" [class.info]="t.state === 'submitted'">{{ stateText(t) }}</span></div>
+                <div class="row small"><span class="chip" [class.accent]="t.rewardUnits > 0">{{ t.rewardUnits ? (t.rewardUnits | sh) : 'No reward' }}</span><span class="chip" [class.good]="t.state === 'verified'" [class.bad]="t.state === 'rejected'" [class.info]="t.state === 'submitted'">{{ stateText(t) }}</span></div>
               </div>
               <dl class="facts small">
                 <dt>Instructions</dt><dd>{{ t.instructions }}</dd>
@@ -94,11 +87,15 @@ type TaskTab = 'open' | 'progress' | 'done';
                   }
                 }
                 @case ('submitted') {
-                  <p class="notice small">Solo mode: you're verifying your own work. That's recorded as <strong>&nbsp;self-verified</strong>. With friends, someone else will review.</p>
+                  @if (cannotSelfVerify(t)) {
+                    <p class="notice small">Waiting for another owner to verify your evidence. Nobody verifies their own work once there's more than one owner.</p>
+                  } @else {
+                  @if (t.assigneeId === store.founder()?.id) { <p class="notice small">Solo mode: you're verifying your own work. That's recorded as <strong>&nbsp;self-verified</strong>. Once friends join, someone else has to verify it.</p> }
                   <label class="field"><span class="small">Note <span class="field-hint">required to send back or reject</span></span><textarea [(ngModel)]="notes[t.id]" [name]="'note' + t.id" rows="2"></textarea></label>
-                  <div class="row"><button class="good small" (click)="verify(t)">Verify &amp; issue {{ t.rewardUnits | sh }}</button>
+                  <div class="row"><button class="good small" (click)="verify(t)">{{ t.rewardUnits ? 'Verify & issue ' + (t.rewardUnits | sh) : 'Verify' }}</button>
                     <button class="small" (click)="revise(t)">Request revision</button>
-                    <button class="danger small" (click)="reject(t)">Reject</button></div>
+                    @if (t.special !== 'founder_profile') { <button class="danger small" (click)="reject(t)">Reject</button> }</div>
+                  }
                 }
               }
             </article>
@@ -148,8 +145,8 @@ type TaskTab = 'open' | 'progress' | 'done';
 export class TasksPage implements OnInit {
   protected terms = TERMS;
   protected store = inject(Store);
-  protected tierLabels = TIER_LABELS;
-  protected tiers: Exclude<RewardTier, 'exceptional'>[] = ['small', 'medium', 'large'];
+  /** D46: with more than one owner, nobody verifies their own task (the profile is exempt). */
+  protected cannotSelfVerify = (t: HumanTask) => this.store.state().members.length > 1 && t.assigneeId === this.store.founder()?.id && t.special !== 'founder_profile';
   protected tabs: { key: TaskTab; label: string }[] = [
     { key: 'open', label: 'Open' }, { key: 'progress', label: 'In progress' }, { key: 'done', label: 'Done' },
   ];
@@ -167,7 +164,7 @@ export class TasksPage implements OnInit {
   protected creating = signal(false);
   protected asking = signal(false);
 
-  protected nt = { title: '', instructions: '', evidence: '', tier: 'medium' as Exclude<RewardTier, 'exceptional'> };
+  protected nt = { title: '', instructions: '', evidence: '' };
   protected nq = { prompt: '', options: '' };
   protected evidence: Record<string, string> = {};
   protected notes: Record<string, string> = {};
@@ -206,17 +203,13 @@ export class TasksPage implements OnInit {
   protected openQuestions = computed(() => this.store.state().questions.filter(q => q.state === 'open'));
   protected answered = computed(() => this.store.state().questions.filter(q => q.state !== 'open').reverse());
 
-  protected tierUnits(t: RewardTier) {
-    return this.store.charter()!.rules.rewardTiersTenths[t];
-  }
-
   protected stateText(t: HumanTask) {
     return { open: 'Open', claimed: 'Claimed', submitted: 'Evidence submitted', verified: 'Verified', rejected: 'Rejected', cancelled: 'Cancelled' }[t.state];
   }
 
   protected claim(t: HumanTask) { void this.store.dispatch({ type: 'ClaimHumanTask', taskId: t.id }, 'Task claimed.'); }
   protected cancelTask(t: HumanTask) { void this.store.dispatch({ type: 'CancelHumanTask', taskId: t.id }, 'Task cancelled; reward returned to the reserve.'); }
-  protected verify(t: HumanTask) { void this.store.dispatch({ type: 'VerifyHumanTask', taskId: t.id }, `Verified. ${t.rewardUnits / 10} ${t.rewardUnits === 10 ? 'share' : 'shares'} issued.`); }
+  protected verify(t: HumanTask) { void this.store.dispatch({ type: 'VerifyHumanTask', taskId: t.id }, t.rewardUnits ? `Verified. ${t.rewardUnits / 10} ${t.rewardUnits === 10 ? 'share' : 'shares'} issued.` : 'Verified.'); }
   protected async revise(t: HumanTask) {
     if (await this.store.dispatch({ type: 'RequestRevision', taskId: t.id, note: this.notes[t.id] ?? '' }, 'Sent back for revision.')) delete this.notes[t.id];
   }
@@ -226,8 +219,8 @@ export class TasksPage implements OnInit {
   protected dismissQuestion(id: string) { void this.store.dispatch({ type: 'DismissQuestion', questionId: id }, 'Question dismissed.'); }
 
   protected async publish() {
-    const ok = await this.store.dispatch({ type: 'PublishHumanTask', tier: this.nt.tier, task: { title: this.nt.title, instructions: this.nt.instructions, evidenceRequirements: this.nt.evidence } }, 'Human task published.');
-    if (ok) { this.nt = { title: '', instructions: '', evidence: '', tier: 'medium' }; this.creating.set(false); this.tab.set('open'); }
+    const ok = await this.store.dispatch({ type: 'PublishHumanTask', task: { title: this.nt.title, instructions: this.nt.instructions, evidenceRequirements: this.nt.evidence } }, 'Human task published.');
+    if (ok) { this.nt = { title: '', instructions: '', evidence: '' }; this.creating.set(false); this.tab.set('open'); }
   }
 
   protected async submit(t: HumanTask) {

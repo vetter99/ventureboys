@@ -1,13 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { DEFAULT_RULES, FOUNDING_ALLOWANCE, INITIAL_CREDITS, StartPath, describeFraction } from '@cw/domain';
+import { DEFAULT_RULES, FounderProfile, INITIAL_CREDITS, describeFraction } from '@cw/domain';
 import { Store } from '../../core/store';
-import { DEFAULT_FOUNDER_NAME, DEFAULT_ORG_NAME } from '../../core/founder-defaults';
+import { DEFAULT_FOUNDER_NAME, DEFAULT_ORG_NAME, FOUNDER_DEFAULTS, PROFILE_FIELDS } from '../../core/founder-defaults';
 import { TERMS } from '../../core/format';
 import { Tip } from '../../core/tip';
 
-const STEPS = ['Organization', 'Rules', 'How to start'];
+const STEPS = ['Organization', 'Rules', 'Your profile'];
 
 @Component({
   selector: 'app-setup',
@@ -39,13 +39,12 @@ const STEPS = ['Organization', 'Rules', 'How to start'];
               <label class="field"><span>Your name</span>
                 <input type="text" [(ngModel)]="founderName" name="founderName" maxlength="60" placeholder="How you'll appear in votes and history" />
               </label>
-              <p class="faint small">Your mission, focus areas, idea criteria and validation bar are decided next, by vote, as your founding decisions.</p>
+              <p class="faint small">Next you gather ideas and vote on one. Then you make four founding decisions (mission, focus, idea criteria, validation bar) before the venture work starts.</p>
             </div>
           }
           @case (1) {
             <div class="stack">
               <h2>Rules and economy</h2>
-              <p class="muted">These defaults start your charter. After setup, changing them takes a charter change proposal.</p>
               <dl class="facts">
                 <dt>Treasury</dt><dd>{{ initialCredits.toLocaleString('en-US') }} credits: the workers' budget. Every worker action costs credits from a budget you approve.</dd>
                 <dt>Shares</dt><dd>1,000 shares, all yours. Shares set voting weight. Up to {{ rules.rewardReserveCapTenths / 10 }} more shares are reserved for verified human tasks.</dd>
@@ -53,34 +52,22 @@ const STEPS = ['Organization', 'Rules', 'How to start'];
                 <dt>Charter changes <app-tip label="charter changes" [text]="terms.constitutional" /></dt><dd>Pass with {{ constitutional }}.</dd>
                 <dt>Quorum <app-tip label="quorum" [text]="terms.quorum" /></dt><dd>{{ rules.quorum.num }}/{{ rules.quorum.den }} of all share weight must vote (approve, reject or abstain).</dd>
                 <dt>Vote deadline</dt><dd>{{ rules.defaultDeadlineHours }} hours by default. As the only shareholder, your vote resolves a proposal immediately.</dd>
-                <dt>Human task rewards</dt><dd>Small {{ rules.rewardTiersTenths.small / 10 }} · Medium {{ rules.rewardTiersTenths.medium / 10 }} · Large {{ rules.rewardTiersTenths.large / 10 }} shares; Exceptional {{ rules.rewardTiersTenths.exceptional / 10 }} shares by proposal.</dd>
+                <dt>Human task rewards</dt><dd>Tasks the workers request pay Small {{ rules.rewardTiersTenths.small / 10 }} · Medium {{ rules.rewardTiersTenths.medium / 10 }} · Large {{ rules.rewardTiersTenths.large / 10 }} shares. Tasks you create pay nothing unless the owners approve a reward.</dd>
               </dl>
-              <div class="notice"><span>✓</span><span>Your first human task, <strong>Complete your founder profile</strong> ({{ rules.rewardTiersTenths.small / 10 }} shares), is created as soon as you finish setup.</span></div>
-              <div class="notice info"><span>ℹ</span><span>Credits and shares are <strong>virtual</strong>: no cash value, not transferable, and shares are not equity in any real business.</span></div>
-              <label class="checkbox">
-                <input type="checkbox" [(ngModel)]="allowanceOk" name="allowanceOk" />
-                <span>Reserve a <strong>{{ allowance }}-credit founding allowance</strong> for the workers' first discovery and drafting work.</span>
-              </label>
+              <p class="faint small">These defaults start your charter. After setup, changing them takes a charter change proposal.</p>
             </div>
           }
           @case (2) {
             <div class="stack">
-              <h2>How do you want to start?</h2>
-              <label class="choice">
-                <input type="radio" name="startPath" value="discover" [(ngModel)]="startPath" />
-                <div><strong>Find opportunities for me</strong>
-                  <div class="faint small">The workers research your profile and the web, then draft 2–3 venture proposals. It starts as soon as you submit your founder profile.</div></div>
-              </label>
-              <label class="choice">
-                <input type="radio" name="startPath" value="own_idea" [(ngModel)]="startPath" />
-                <div><strong>I have an idea</strong>
-                  <div class="faint small">The workers research your idea and draft a validation proposal for it.</div></div>
-              </label>
-              @if (startPath === 'own_idea') {
-                <label class="field"><span>Your idea</span>
-                  <textarea [(ngModel)]="idea" name="idea" maxlength="2000" rows="4" placeholder="Who has what problem, and what you'd build"></textarea>
-                </label>
-              }
+              <h2>Your founder profile</h2>
+              <p class="muted">The workers build their ideas and advice on this. The problems you have run into matter most. You can change it any time in Settings.</p>
+              <div class="notice warn small"><span>⚠</span><span>The workers' <strong>web searches and page visits leave this computer</strong>. Don't include secrets, bank details or other people's personal information.</span></div>
+              <div class="form-grid">
+                @for (f of profileFields; track f.key) {
+                  <label class="field" [class.full]="f.full"><span>{{ f.label }} <span class="field-hint">{{ f.hint }}</span></span>
+                    <textarea [(ngModel)]="profile[f.key]" [name]="'pf-' + f.key" rows="3" maxlength="2000"></textarea></label>
+                }
+              </div>
             </div>
           }
         }
@@ -118,13 +105,11 @@ export class SetupPage {
   protected ordinary = describeFraction(DEFAULT_RULES.ordinaryThreshold);
   protected constitutional = describeFraction(DEFAULT_RULES.constitutionalThreshold);
   protected initialCredits = INITIAL_CREDITS;
-  protected allowance = FOUNDING_ALLOWANCE;
 
   protected orgName = DEFAULT_ORG_NAME;
   protected founderName = DEFAULT_FOUNDER_NAME;
-  protected allowanceOk = true;
-  protected startPath: StartPath = 'discover';
-  protected idea = '';
+  protected profile: FounderProfile = { ...FOUNDER_DEFAULTS };
+  protected profileFields = PROFILE_FIELDS;
   protected next() {
     const msg = this.validate(this.step());
     this.error.set(msg);
@@ -138,8 +123,7 @@ export class SetupPage {
 
   private validate(step: number): string | null {
     if (step === 0 && (!this.orgName.trim() || !this.founderName.trim())) return 'Enter an organization name and your name.';
-    if (step === 1 && !this.allowanceOk) return 'The founding allowance is needed so the workers can do their first discovery work. Confirm it to continue.';
-    if (step === 2 && this.startPath === 'own_idea' && !this.idea.trim()) return 'Describe your idea, or choose "Find opportunities for me".';
+    if (step === 2 && !this.profile.problems.trim() && !this.profile.skills.trim()) return 'Add at least your skills or a problem you have run into. The workers build on it.';
     return null;
   }
 
@@ -150,8 +134,8 @@ export class SetupPage {
     }
     const ok = await this.store.dispatch({
       type: 'CompleteSetup', orgName: this.orgName, founderName: this.founderName,
-      startPath: this.startPath, idea: this.startPath === 'own_idea' ? this.idea : null,
-    }, 'Charter activated. Your first human task is waiting: complete your founder profile.');
+      profile: this.profile, startPath: 'discover', idea: null,
+    }, 'Charter activated. Next: gather ideas for your first vote.');
     if (ok) await this.router.navigateByUrl('/');
   }
 }

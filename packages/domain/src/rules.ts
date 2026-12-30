@@ -158,7 +158,7 @@ export function reserveRemaining(state: OrgState): number {
 }
 
 export function tierUnits(rules: CharterRules, tier: RewardTier): number {
-  return rules.rewardTiersTenths[tier];
+  return tier === 'none' ? 0 : rules.rewardTiersTenths[tier];
 }
 
 export function formatShares(units: number): string {

@@ -19,14 +19,19 @@ import { SHARED_PIPES, TERMS } from '../core/format';
           </div>
         </div>
         <nav aria-label="Main">
+          @if (store.gettingStarted()) {
+            <a routerLink="/founding" routerLinkActive="active">Getting started</a>
+            <p class="locked-note faint small">Opens once your venture is set up</p>
+            <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Dashboard</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+            <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Proposals</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+            <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Venture</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+            <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Tasks</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+            <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Finances</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+            <a routerLink="/settings" routerLinkActive="active">Settings</a>
+          } @else {
           <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Dashboard
             @if (store.decisionCount()) { <span class="count" [attr.aria-label]="store.decisionCount() + ' decisions waiting'">{{ store.decisionCount() }}</span> }
           </a>
-          @if (!store.foundingComplete() || !store.state().ventures.length) {
-            <a routerLink="/founding" routerLinkActive="active">Founding
-              @if (store.foundingLeft().length) { <span class="count" [attr.aria-label]="store.foundingLeft().length + ' founding decisions left'">{{ store.foundingLeft().length }}</span> }
-            </a>
-          }
           <a routerLink="/proposals" routerLinkActive="active">Proposals
             @if (proposalCount()) { <span class="count">{{ proposalCount() }}</span> }
           </a>
@@ -58,10 +63,11 @@ import { SHARED_PIPES, TERMS } from '../core/format';
             }
           </div>
           <a routerLink="/settings" routerLinkActive="active">Settings</a>
+          }
         </nav>
-        <p class="disclaimer faint small">Credits and shares are virtual. No cash value; shares are not equity.</p>
       </aside>
       <div class="content">
+        @if (!store.gettingStarted()) {
         <header class="topbar">
           @if (store.activeVenture(); as v) { <a class="chip" routerLink="/venture">{{ v.name }}</a> }
           <span class="grow"></span>
@@ -74,6 +80,7 @@ import { SHARED_PIPES, TERMS } from '../core/format';
             <app-tip align="end" label="your shares" [text]="terms.shares + ' ' + terms.sharePct" />
           </span>
         </header>
+        }
         <main id="main" tabindex="-1"><router-outlet /></main>
       </div>
     </div>
@@ -101,7 +108,8 @@ import { SHARED_PIPES, TERMS } from '../core/format';
     .metric-link { display: inline-flex; gap: .4rem; align-items: baseline; color: inherit; border-radius: 6px; padding: .1rem .3rem; }
     .metric-link:hover { background: var(--surface-2); text-decoration: none; }
     .metric { align-items: center !important; gap: .25rem !important; }
-    .disclaimer { margin-top: auto; padding: 0 .4rem; }
+    .locked { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem .65rem; border-radius: 6px; color: var(--text-3); cursor: not-allowed; opacity: .75; }
+    .locked-note { margin: .7rem .65rem .1rem; font-size: .75rem; }
     .topbar { display: flex; align-items: center; gap: .75rem; padding: .7rem 2rem; border-bottom: 1px solid var(--border); background: var(--bg); position: sticky; top: 0; z-index: 10; flex-wrap: wrap; }
     .metric { display: inline-flex; gap: .4rem; align-items: baseline; }
     main:focus { outline: none; }
@@ -109,8 +117,7 @@ import { SHARED_PIPES, TERMS } from '../core/format';
       .layout { grid-template-columns: 1fr; }
       .sidebar { position: static; height: auto; }
       nav { flex-direction: row; flex-wrap: wrap; }
-      .disclaimer { margin-top: 0; }
-      .topbar { padding: .6rem 1rem; }
+        .topbar { padding: .6rem 1rem; }
     }
   `,
 })

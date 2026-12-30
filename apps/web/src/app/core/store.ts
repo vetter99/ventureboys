@@ -56,6 +56,8 @@ export class Store {
 
   readonly foundingLeft = computed(() => FOUNDING_KEYS.filter(k => !this.state().founding?.decided?.[k]));
   readonly foundingComplete = computed(() => this.foundingLeft().length === 0);
+  /** Until the first venture is chosen and the founding decisions are made, only getting started and Settings are open. */
+  readonly gettingStarted = computed(() => !!this.org() && (this.state().ventures.length === 0 || !this.foundingComplete()));
   readonly runs = computed(() => this.state().agentRuns ?? []);
   readonly runningRun = computed(() => this.runs().find(r => r.state === 'running') ?? null);
   readonly queuedRuns = computed(() => this.runs().filter(r => r.state === 'queued'));

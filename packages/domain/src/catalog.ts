@@ -34,7 +34,7 @@ export const ACTION_LABELS: Record<ActionKind, string> = {
   CREATE_VENTURE: 'Create venture',
   AUTHORIZE_BUDGET: 'Authorize budget',
   CHANGE_VENTURE_STAGE: 'Change venture stage',
-  REWARD_EXCEPTION: 'Reward exception',
+  REWARD_EXCEPTION: 'Rewarded task',
   AMEND_CHARTER: 'Amend charter',
   FOUNDING_DECISION: 'Founding decision',
   RECORD_DECISION: 'Record decision',
@@ -44,17 +44,18 @@ export const ACTION_HELP: Record<ActionKind, string> = {
   CREATE_VENTURE: 'Start a new venture and reserve its research budget. Only one venture can be active at a time.',
   AUTHORIZE_BUDGET: 'Reserve more credits for the active venture or for operations.',
   CHANGE_VENTURE_STAGE: 'Move the venture to another stage, pivot its hypothesis, pause, stop or complete it.',
-  REWARD_EXCEPTION: 'Publish a human task with an exceptional share reward.',
+  REWARD_EXCEPTION: 'Publish a human task that pays a share reward. Tasks you create yourself pay nothing; a reward needs the owners\u2019 approval.',
   AMEND_CHARTER: 'Change governance rules, rewards or worker limits. Needs the higher constitutional threshold.',
   FOUNDING_DECISION: 'One of the four founding decisions. Made on the Founding page.',
   RECORD_DECISION: 'Record a decision. Nothing executes automatically.',
 };
 
 export const TIER_LABELS: Record<RewardTier, string> = {
+  none: 'No reward',
   small: 'Small',
   medium: 'Medium',
   large: 'Large',
-  exceptional: 'Exceptional',
+  exceptional: 'Approved by vote',
 };
 
 /** Plain-language statement of what an approval does — and what it does not. */

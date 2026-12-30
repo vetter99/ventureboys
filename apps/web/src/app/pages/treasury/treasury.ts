@@ -15,7 +15,6 @@ import { SHARED_PIPES, TERMS } from '../../core/format';
           <p class="sub">Two separate ledgers. Credits pay for worker activity; shares set voting weight.</p>
         </div>
       </div>
-      <p class="notice info"><span>ℹ</span><span>Credits and shares are <strong>virtual</strong>. No cash value, no conversion, no transfers, and shares are not equity in any real business. There are no financial integrations.</span></p>
 
       <div class="tabs" role="tablist" aria-label="Finances sections">
         <a role="tab" routerLink="/finances/treasury" [attr.aria-selected]="tab() === 'treasury'">Treasury <span class="faint">{{ c().available | cr }}</span></a>
