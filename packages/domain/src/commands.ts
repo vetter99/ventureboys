@@ -41,7 +41,7 @@ export type Command =
   | { type: 'RequestNextStep' }
   | { type: 'RequestFoundingAdvice' }
   | { type: 'AddIdea'; idea: IdeaDraft }
-  | { type: 'WithdrawIdea'; ideaId: string }
+  | { type: 'WithdrawIdea'; ideaId: string; reason?: string | null }
   | { type: 'RequestMoreIdeas' }
   | { type: 'OpenIdeaBallot'; budget: number; deadlineHours?: number | null }
   | { type: 'CastIdeaBallot'; ballotId: string; ideaIds: string[] }
@@ -129,7 +129,7 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'RequestNextStep': requestNextStep(s, ctx); break;
     case 'RequestFoundingAdvice': requestFoundingAdvice(s, ctx); break;
     case 'AddIdea': addIdea(s, cmd.idea, 'human', ctx); break;
-    case 'WithdrawIdea': withdrawIdea(s, cmd.ideaId, ctx); break;
+    case 'WithdrawIdea': withdrawIdea(s, cmd.ideaId, cmd.reason ?? null, ctx); break;
     case 'RequestMoreIdeas': requestMoreIdeas(s, ctx); break;
     case 'OpenIdeaBallot': openIdeaBallot(s, cmd.budget, cmd.deadlineHours, ctx); break;
     case 'CastIdeaBallot': castIdeaBallot(s, cmd.ballotId, cmd.ideaIds, ctx); break;
@@ -986,12 +986,14 @@ function addIdea(s: OrgState, d: IdeaDraft, source: 'human' | 'agent', ctx: Comm
   return idea;
 }
 
-function withdrawIdea(s: OrgState, id: string, ctx: CommandContext) {
+function withdrawIdea(s: OrgState, id: string, reason: string | null, ctx: CommandContext) {
   const idea = s.ideas.find(i => i.id === id) ?? fail('not_found', 'Idea not found.');
   if (idea.state !== 'candidate') fail('invalid_state', 'Only candidate ideas can be withdrawn.');
   if (s.ideaBallots.some(b => b.status === 'OPEN' && b.candidateIds.includes(id))) fail('invalid_state', 'This idea is on an open ballot. Cancel the vote first.');
-  idea.state = 'withdrawn';
-  audit(s, ctx, 'idea_withdrawn', 'idea', idea.id, `Idea withdrawn: ${idea.name}`);
+  // D48: a reason is required for worker ideas so the next search can learn from it.
+  const why = text(reason ?? '', 'Reason', { required: idea.source === 'agent', max: 500 });
+  idea.state = 'withdrawn'; idea.withdrawnReason = why || null; idea.withdrawnAt = ctx.now;
+  audit(s, ctx, 'idea_withdrawn', 'idea', idea.id, `Idea withdrawn: ${idea.name}${why ? ` (${why})` : ''}`);
 }
 
 function requestMoreIdeas(s: OrgState, ctx: CommandContext) {

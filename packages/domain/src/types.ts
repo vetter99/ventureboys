@@ -121,6 +121,9 @@ export interface Idea extends IdeaDraft {
   check: IdeaCheck | null;
   ventureId: string | null;
   createdAt: ISODate;
+  /** Why the owners withdrew it. Workers read these to look for better ideas (D48). */
+  withdrawnReason?: string | null;
+  withdrawnAt?: ISODate | null;
 }
 
 /** Approval vote over the idea pool; round 2 is a pick-one runoff between tied ideas (D43). */

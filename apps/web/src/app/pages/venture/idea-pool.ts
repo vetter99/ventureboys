@@ -73,7 +73,15 @@ import { SHARED_PIPES, safeUrl } from '../../core/format';
             <div class="check small"><strong>Workers' check:</strong> {{ i.check.notes }}
               @for (c of i.check.citations; track c) { @if (link(c); as url) { <a [href]="url" target="_blank" rel="noopener noreferrer" class="cite">{{ c }}</a> } }</div>
           }
-          <div class="row end"><button class="ghost small" (click)="withdraw(i.id)">Withdraw</button></div>
+          @if (withdrawing() === i.id) {
+            <div class="stack tight withdraw">
+              <label class="field"><span class="small">Why withdraw it? <span class="field-hint">{{ i.source === 'agent' ? 'Required. The workers use this to find better ideas next time.' : 'Optional. The workers use this to find better ideas.' }}</span></span>
+                <input type="text" [(ngModel)]="withdrawReason" [name]="'wr-' + i.id" maxlength="500" placeholder="e.g. Needs in-person sales; too crowded; we don't know these customers" (keydown.enter)="withdraw(i)" /></label>
+              <div class="row end"><button class="ghost small" (click)="withdrawing.set(null)">Cancel</button><button class="small danger" (click)="withdraw(i)" [disabled]="store.busy() || (i.source === 'agent' && !withdrawReason.trim())">Withdraw idea</button></div>
+            </div>
+          } @else {
+            <div class="row end"><button class="ghost small" (click)="startWithdraw(i.id)">Withdraw</button></div>
+          }
         </article>
       } @empty {
         <section class="card"><div class="empty"><p>No ideas yet. Ask the workers for ideas, or add your own.</p></div></section>
@@ -107,6 +115,7 @@ import { SHARED_PIPES, safeUrl } from '../../core/format';
     :host { display: flex; flex-direction: column; gap: 1rem; }
     .idea h3 { font-size: 1.05rem; }
     .check { padding: .6rem .8rem; border-radius: var(--radius-sm); background: var(--surface-2); display: flex; flex-direction: column; gap: .25rem; }
+    .withdraw { border-top: 1px solid var(--border); padding-top: .7rem; }
     .cite { word-break: break-all; }
   `,
 })
@@ -132,7 +141,13 @@ export class IdeaPool {
       this.adding.set(false);
     }
   }
-  protected withdraw(id: string) { void this.store.dispatch({ type: 'WithdrawIdea', ideaId: id }, 'Idea withdrawn.'); }
+  protected withdrawing = signal<string | null>(null);
+  protected withdrawReason = '';
+  protected startWithdraw(id: string) { this.withdrawReason = ''; this.withdrawing.set(id); }
+  protected async withdraw(i: { id: string; source: string }) {
+    if (i.source === 'agent' && !this.withdrawReason.trim()) return;
+    if (await this.store.dispatch({ type: 'WithdrawIdea', ideaId: i.id, reason: this.withdrawReason.trim() || null }, 'Idea withdrawn. The workers will take your reason into account.')) this.withdrawing.set(null);
+  }
   protected moreIdeas() { void this.store.dispatch({ type: 'RequestMoreIdeas' }, 'Workers are looking for more ideas.'); }
   protected openBallot_() { void this.store.dispatch({ type: 'OpenIdeaBallot', budget: Number(this.ballotBudget) }, 'Idea vote opened.'); }
   protected async castBallot(id: string) {

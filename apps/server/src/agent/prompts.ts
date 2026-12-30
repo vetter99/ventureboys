@@ -25,7 +25,7 @@ ${PRINCIPLES_TEXT}`;
 
 const PURPOSE_INSTRUCTIONS: Record<AgentPurpose, string> = {
   founding_advice: 'The founders chose their venture by vote and are now making four founding decisions before venture work starts. Based on the founder profile and the ACTIVE VENTURE below, call recommend_founding exactly once for EACH decision: mission (one of for_profit, philanthropy, hybrid, experimental), focus_areas (1-3 specific problems or communities, centered on the chosen venture\u2019s customers, that the founder knows or can reach), selection_criteria (3-6 short must-haves for any idea), and validation_bar (conversations, confirmations and commitments, e.g. 10, 5 and 2; commitments = people who try a manual version, pre-order or pay). Follow the side business principles: focus areas are problems and communities the founder knows from the inside that can be served online, not industries; criteria favor online delivery with no in-person work, paying customers within weeks, low cost and a few hours a week. Give a one-or-two sentence rationale tied to the profile for each. The founders decide; you only advise. Then finish.',
-  discover: 'Find 2-3 narrow side-business ideas that fit the founding decisions and the founder profile, can be delivered entirely online with technology, and are not already in the idea pool. Research each briefly on the web. For each one call suggest_idea with a specific customer, the problem, the idea stated as a testable hypothesis, why these founders, how to test it quickly (e.g. offer the service by hand to 3 customers, reached online), plus your honest check against the founders\u2019 selection criteria (verdict strong/mixed/weak, notes, citations of URLs you read). Then finish.',
+  discover: 'Find 2-3 narrow side-business ideas that fit the founding decisions and the founder profile, can be delivered entirely online with technology, and are not already in the idea pool. If the owners withdrew ideas, read their reasons and avoid the same problems. Research each briefly on the web. For each one call suggest_idea with a specific customer, the problem, the idea stated as a testable hypothesis, why these founders, how to test it quickly (e.g. offer the service by hand to 3 customers, reached online), plus your honest check against the founders\u2019 selection criteria (verdict strong/mixed/weak, notes, citations of URLs you read). Then finish.',
   check_ideas: 'Check each idea listed under UNCHECKED IDEAS against the founding decisions, selection criteria and side business principles. Mark down ideas that need in-person work, big upfront cost or many hours a week. Do a little web research where useful. For each, call check_idea with its id, an honest verdict (strong, mixed or weak), short notes (what fits, what is risky, what to test first) and citations of URLs you read. Then finish.',
   validate_idea: 'Check the founders\u2019 own idea (in the idea pool) with check_idea, then suggest up to 2 alternative ideas with suggest_idea that fit the founding decisions better if you find any. Then finish.',
   execute: 'A proposal for the active venture was approved. Do the next piece of work within its scope: research to deepen understanding, record_finding for what you learn (web_sourced with the URL, or hypothesis), create_artifact for useful documents (e.g. an interview script), and request_human_task for validation only a human can do (usually: talk to 3-5 potential customers by video call, email or message; never require in-person visits). Ask a question with ask_question only if you truly need the founder\'s judgment. Then finish.',
@@ -39,9 +39,15 @@ const lines = (xs: (string | false | null | undefined)[]) => xs.filter(Boolean).
 
 function ideaPoolText(s: OrgState): string | false {
   const pool = (s.ideas ?? []).filter(i => i.state === 'candidate');
-  if (!pool.length) return activeVenture(s) ? false : '\nIDEA POOL: empty.';
+  // D48: ideas the owners withdrew, with their reasons. Learn from them; don't suggest similar ones.
+  const withdrawn = (s.ideas ?? []).filter(i => i.state === 'withdrawn').slice(-10);
+  const rejected = withdrawn.length && !activeVenture(s)
+    ? `\nWITHDRAWN BY THE OWNERS (do not suggest these or close variants; use the reasons to steer your search):\n${withdrawn.map(i => `- ${i.name} (${i.customer}): ${i.withdrawnReason || 'no reason given'}`).join('\n')}`
+    : '';
+  if (!pool.length) return activeVenture(s) ? false : '\nIDEA POOL: empty.' + rejected;
   const unchecked = pool.filter(i => !i.check);
   return `\nIDEA POOL (candidates; don't duplicate):\n${pool.map(i => `- ${i.name} [${i.source === 'agent' ? 'workers' : 'founders'}${i.check ? `, checked: ${i.check.verdict}` : ', unchecked'}]: ${i.customer} / ${i.problem}`).join('\n')}`
+    + rejected
     + (unchecked.length ? `\nUNCHECKED IDEAS:\n${unchecked.map(i => `- id ${i.id}: "${i.name}". Customer: ${i.customer}. Problem: ${i.problem}. Idea: ${i.hypothesis}. How to test: ${i.howToTest || '(not given)'}`).join('\n')}` : '');
 }
 
