@@ -1,0 +1,161 @@
+# Specification Review & Decision Log
+
+**Started:** 2026-12-29 · **Status:** Review complete. **Founder approved Phase 1a development on 2026-12-29.**
+
+This file tracks the pre-build review of the Commonwealth spec bundle: what we found, what we decided and what's still open. When a decision is made, it goes into the log below and into the spec file it affects.
+
+**Labels used across the spec files**
+- **[CONFIRMED]**: the founder has decided this explicitly.
+- **[ASSUMPTION]**: a working assumption we are building on. It still needs a playtest or a decision to confirm it.
+- **[RECOMMENDATION]**: the reviewer's suggestion. Not yet adopted.
+- **[FUTURE]**: out of scope for the first prototype. Recorded so the design leaves room for it.
+
+---
+
+## 1. Overall assessment
+
+The bundle is careful and safe, and its rules hold together. Governance math, ledger invariants, guardrails and the audit trail are specified better than in most early projects. The weak points are in **product and game design**, not engineering:
+
+1. **The solo loop has almost no real decisions or stakes.** The founder holds 100% of shares, so every vote passes with one click. Credits are plentiful (10,000 CR against 500 CR experiments). The clock is player-controlled. There's no failure state and only one scripted scenario. Governance, which is the most fully specified system, has no gameplay effect in solo.
+2. **The prototype hasn't settled whether it's a game or a tool.** Onboarding collects *real* founder skills, problems and customer access. Meanwhile the agents are *scripted* and the evidence is *synthetic*. A deterministic script can't turn free-text founder answers into proposals that feel relevant, yet ROADMAP Phase 2 measures exactly that. Missions ask the founder to "interview customers" and then self-verify placeholder text for a reward that has no effect in solo.
+3. **The MVP is too big for a vertical slice.** It covers 9 screens, full quorum/timer/constitutional governance, two ledgers, a reward reserve, 7 venture stages, 5 agent roles with chat, a model-policy wizard, achievements, charter amendments, demo reset, accessibility and mobile. Most of that complexity can't be seen in solo play.
+
+None of these are fatal. The domain core (governance, ledgers, policy gate, audit) is the right foundation whichever way the open questions are answered.
+
+---
+
+## 2. Findings
+
+Severity: **High** means it shapes the first prototype. **Med** means it should be settled before building that area. **Low** is cleanup or a note.
+
+### Product & engagement
+| # | Sev | Finding | Recommendation |
+|---|---|---|---|
+| P1 | High | Solo voting is a confirm button. Shares, vote weight, quorum and participation rewards all have no effect with one member. | Keep the governance engine (it's needed for multiplayer and is tested with 4-member fixtures). Make solo decisions *interesting* through trade-offs, not ceremony. |
+| P2 | High | No scarcity, risk or failure. 10,000 CR covers about 20 experiments, and nothing pressures the founder to choose. | Add a stakes mechanic (e.g. runway/burn, limited agent capacity, opportunities that expire). |
+| P3 | High | "Agents respond to the founder profile" isn't defined for a deterministic simulator. Scripted proposals will feel generic. | Decide game vs tool (Q1.1). A real LLM drafting adapter may be needed *before* the playtest, not in Phase 4. |
+| P4 | High | Free-text chat with scripted agents will feel broken, because canned replies don't match arbitrary input. | Use a real LLM for chat, or replace chat with structured "directives" in sim mode. |
+| P5 | High | What the human actually does in a mission isn't defined (a real-world action, or in-game?). Self-verified placeholder evidence earns a reward with no effect. | Decide the meaning of missions (Q1.2). |
+| P6 | Med | There's one scenario and no replay value. | Use seeded scenario variety, or real-world usefulness, depending on Q1.1. |
+| P7 | Med | Agent roles are passive labels. Inspired by Civ advisors, they could *disagree* and force judgment calls. | Have agents give conflicting recommendations (Finance says cut, Growth says invest). |
+| P8 | Low | The achievements are reasonable but won't drive engagement on their own. | Keep the small set. Low priority. |
+
+### Governance & economy
+| # | Sev | Finding | Recommendation |
+|---|---|---|---|
+| G1 | Med | **Quorum is redundant.** Approval needs >50% of *eligible* weight (or ≥2/3 for constitutional), which already implies ≥50% participation. Quorum only decides EXPIRED vs REJECTED at the deadline. | Keep it as a label distinction, or drop it. Document the redundancy either way. |
+| G2 | Med | **Absolute-majority denominator vs a casual friend group.** Every absent friend counts as "not approve," so busy groups will stall. | [FUTURE] Revisit before multiplayer (e.g. a threshold based on participation, with a quorum floor). |
+| G3 | Med | **Credit reservation timing is inconsistent.** CONSTITUTION reserves "when the proposal executes". PRODUCT reserves at approval. It's unclear when the over-budget check runs. | Check at OPEN, then re-check and reserve atomically in the resolution transaction. If funds are short at that point, the proposal is APPROVED with execution FAILED(insufficient_credits). |
+| G4 | Med | **Participation rewards encourage rubber-stamp voting**, and abstentions count as explicit votes, so members can farm rewards by abstaining. They have no effect in solo. | Remove them from the MVP. Revisit for multiplayer. |
+| G5 | Med | **Reward reserve soft-lock.** 100 SH runs out after about 10 large missions, and the only fix is a constitutional proposal. | Fine for a prototype. Show reserve health in the UI. [FUTURE] Add a refill policy. |
+| G6 | Med | **Entrenchment.** Share-weighted rewards plus majority approval of rewards lets a majority holder reward themselves and dilute others. | [FUTURE] Before multiplayer, add conflict-of-interest rules (no votes on own reward, a different reviewer). |
+| G7 | Med | **"Shares" implies equity.** Among friends who may later build a real business, the word sets expectations and carries legal risk. | Consider another term ("Stake", "Influence", "Voice"). |
+| G8 | Low | Close-early on approval makes vote revision pointless for approvers. In solo, a misclick instantly approves spending. | Add a confirm step for votes that commit credits. |
+| G9 | Med | The executable `requestedAction` isn't defined. It's the main extension point for both the simulator and real agents. | Define a closed set of typed actions (AllocateCredits, CreateVenture, ChangeVentureStage, PublishMission, AmendCharter, RewardException, ...). |
+| G10 | Low | Too many state machines without a single list (proposal, execution, reservation, venture, mission, agent task). | Collect all of them in one state-machine appendix. |
+
+### AI workforce & real-agent transition
+| # | Sev | Finding | Recommendation |
+|---|---|---|---|
+| A1 | High | The model-policy wizard is overbuilt for a feature that does nothing in the MVP. It has paid/free/hybrid modes, per-role mapping, a router and a spend ceiling, and changing it needs a constitutional vote. It also conflicts with "keep onboarding concise". | Cut it to a single runtime setting, or tie it to the outcome of Q1.1. |
+| A2 | High | A scripted *scenario* (research → mission → signal) encodes the story in code. Real agents won't follow that script. | The simulator should be a "scripted agent" that emits the same generic typed outputs a real agent would. No scenario logic in the domain layer. |
+| A3 | Med | CR's role once agents are real isn't defined. There would be two budgets (virtual CR and real $), and CR may become meaningless. | [FUTURE] Consider CR as an abstract "effort budget" that live mode can calibrate. Not money. |
+| A4 | Med | The founder's profile data will be sent to a model provider once agents are real. | Add a privacy notice when live mode is enabled. |
+| A5 | Low | Five roles for one scenario is a lot. | Start with 3 visible roles (Coordinator, Research, Builder). Add the others later. |
+
+### Architecture & scalability
+| # | Sev | Finding | Recommendation |
+|---|---|---|---|
+| T1 | Med | Next.js isn't a good fit for in-process auto-tick or background loops (dev hot-reload, serverless-oriented). | Use turn-based time, which removes background jobs, or Vite SPA + a small Node server. |
+| T2 | Med | **The clock model conflicts with multiplayer.** In solo the player advances time manually, but in a group nobody can own the clock. | Abstract the clock: manual advance (solo/sim) or a scheduled tick (multiplayer/live). |
+| T3 | Med | The spec mixes "derive from journal" (event-sourcing language) with CRUD tables. | CRUD tables, plus append-only ledgers (CR, SH) and an audit log. Not full event sourcing. |
+| T4 | Low | The domain core should not depend on the web framework, so it can move to hosted Postgres later. | A pure TS domain package with a storage interface. |
+| T5 | Low | The local-only design is fine now, but friends' multiplayer needs hosting. | [FUTURE] Pick a deploy target when Phase 3 starts. |
+
+### Spec hygiene
+| # | Sev | Finding |
+|---|---|---|
+| H1 | Low | The mockups contradict the spec in several places: human role badges ("Strategy", "Treasury", "Venture Lead"), made-up progress percentages, shares per venture, vote % counted against votes cast rather than eligible weight, leaderboard/rank, 24,800 CR treasury, "AI Co-Strategist" nav. The spec already says mockups are illustrative. These should be listed explicitly so the implementer doesn't copy them. |
+| H2 | Low | The mockups use photographic imagery. The asset source isn't specified. |
+| H3 | Low | `README copy.md` duplicates the purpose of `README.md`. Merge them. |
+| H4 | Low | BUILD_PROMPT.md says "Start implementing now", which conflicts with the current review gate. Update it at the end of the review. |
+
+---
+
+## 3. Question plan
+
+| Group | Topic | Status |
+|---|---|---|
+| 1 | Prototype identity: game vs tool, missions, time, stakes | **Done** (D1–D4) |
+| 2 | Local-model runtime: agent triggers, web access, test double, model settings | **Done** (D5–D8) |
+| 2b | Web search provider, page reading, which model, autonomy per run | **Done** (D9–D12) |
+| 3 | Economy & governance in a real-tool world: meaning of credits, solo rewards, what needs a proposal, terminology | **Done** (D13–D16) |
+| 4 | MVP scope: agent roles, chat, ventures, optional features | **Done** (D17–D20) |
+| 5 | First loop, stack, agent plumbing, visuals | **Done** (D21–D24) |
+| — | Final approval of the reviewed spec | **Approved 2026-12-29** (Phase 1a) |
+
+### Items for the founder to confirm at approval
+1. ~~Test stub vs D7~~. Moot after D25: there's no test suite.
+2. ✅ **Founding allowance of 500 CR.** Confirmed (D30). It solves a chicken-and-egg problem: the first discovery run needs a budget before any proposal exists.
+3. ✅ **Questions carry no SH reward.** Confirmed (D30). This avoids rewarding clicks.
+4. ✅ Confirmed (D30). **CR prices** (model call 1, page read 2, search 5) and **run caps** (10 tools / 20 model calls / 10 min). These are starting values to tune during build.
+5. ✅ **Fastify + Drizzle** accepted for Phase 1b. Phase 1a has no server (D31).
+
+### Still deferred (no decision needed for v1)
+Multiplayer threshold model (G2), conflict of interest (G6), reserve refill (G5), hosting (T5), visible roles and chat, cloud models and real-spend budgets, real-outcome metrics, legal structure.
+
+Deferred on purpose (not needed for the first prototype): multiplayer voting thresholds, delegation, notifications, auth, hosting, real spend controls, refill policy, leaderboards, legal structure.
+
+---
+
+## 4. Decision log
+
+| ID | Date | Decision | Affects |
+|---|---|---|---|
+| D1 | 2026-12-29 | The first prototype is a **real tool** powered by a **local model** (Ollama on M1 Max / 32 GB). The scripted simulator story is dropped. Resolves P3, P4, P6; makes A2 moot. | VISION, AI_WORKFORCE, ARCHITECTURE, PRODUCT, GUARDRAILS, ROADMAP, BUILD_PROMPT |
+| D2 | 2026-12-29 | Human missions are either real-world actions (customer conversations, forming an LLC) or on-screen decisions/input. Resolves P5. | VISION, PRODUCT, CONSTITUTION §4 |
+| D3 | 2026-12-29 | No simulated clock or days. Solo decisions resolve instantly; agents run when triggered. Resolves T1, the solo half of T2. | VISION, AI_WORKFORCE, ARCHITECTURE |
+| D4 | 2026-12-29 | No game-style stakes mechanic (runway/burn). Engagement comes from real usefulness. Resolves P2 (dropped). | REVIEW |
+
+| D5 | 2026-12-29 | **Event-driven agents.** Agents run right after an approval, message or mission submission. They stop when the step is done, blocked or needs input. A "since your last visit" briefing appears when the app opens. Nothing runs when idle. | AI_WORKFORCE, ARCHITECTURE, PRODUCT |
+| D6 | 2026-12-29 | **Web search from the start**, read-only. The provider and the page-reading scope are open questions (Group 2b). Adds a prompt-injection surface, see GUARDRAILS. | AI_WORKFORCE, GUARDRAILS, ARCHITECTURE |
+| D7 | 2026-12-29 | **Simulator dropped entirely.** Note: governance/economy tests are pure logic and don't involve a model. Only agent tests need Ollama running, and they go in a separate, slower suite. | ARCHITECTURE, AI_WORKFORCE |
+| D8 | 2026-12-29 | **One hardcoded local model.** No model-selection wizard and no per-role models. The model-policy onboarding step, charter `modelPolicy` and constitutional-vote requirement are all removed from the prototype. Resolves A1. | PRODUCT, CONSTITUTION §1, ARCHITECTURE, AI_WORKFORCE, GUARDRAILS |
+
+| D9 | 2026-12-29 | **Brave Search API** is the search provider. The key lives in a local `.env` (gitignored). It never enters model context or the database. If the key is missing or the quota runs out, the app says so plainly and agents report a blocker. | ARCHITECTURE, GUARDRAILS |
+| D10 | 2026-12-29 | **Agents may read full pages, with limits.** Read-only GET over http(s), no logins, forms or cookies, text extraction with a size cap, every URL logged and cited. Page content is untrusted data. | GUARDRAILS, AI_WORKFORCE |
+| D11 | 2026-12-29 | **Hardcoded model: Qwen3 14B via Ollama** (`qwen3:14b`), defined as a single config constant. | ARCHITECTURE |
+| D12 | 2026-12-29 | **Bounded runs.** Each triggered run does a capped amount of work inside the approved scope (about 10 tool calls; exact caps to be set during build), then reports. New ventures, more budget or human tasks become proposals or missions. | AI_WORKFORCE, GUARDRAILS |
+
+| D13 | 2026-12-29 | **CR is the agent work budget.** Every agent action costs CR: model run, search, page read (exact prices set during build). An approved proposal authorizes a capped CR reservation, and agents can't act once it's used up. CR is still never money. Resolves A3; G3 handling becomes load-bearing. | CONSTITUTION §4, AI_WORKFORCE, GUARDRAILS, ARCHITECTURE |
+| D14 | 2026-12-29 | **1,000 SH ledger + mission reward tiers kept. Vote-participation reward removed.** Resolves G4. | CONSTITUTION §4, PRODUCT |
+| D15 | 2026-12-29 | **Full governance UI in solo.** The proposal detail shows weights, quorum, thresholds and deadline, as in the governance mockup. Deadlines are wall-clock (there's no simulated clock). Solo approval still resolves instantly. | PRODUCT, CONSTITUTION §3 |
+| D16 | 2026-12-29 | **Keep the term "shares"**, with a permanent "virtual, no cash value, not equity" disclaimer. Closes G7 (risk accepted). | — |
+
+| D17 | 2026-12-29 | **One agent, no visible roles in v1.** [ASSUMPTION, reviewer default] Before submitting any proposal, the agent runs an internal **self-review pass** (citations present, facts vs assumptions separated, budget ask justified). Visible roles are [FUTURE]. Resolves A5, P7 (deferred). | AI_WORKFORCE, PRODUCT |
+| D18 | 2026-12-29 | **No chat in v1.** The founder steers through the founder profile, approve/reject **with written feedback** on proposals (fed to the agent's next run) and missions. The org channel and DMs are [FUTURE]. | PRODUCT, AI_WORKFORCE, ARCHITECTURE |
+| D19 | 2026-12-29 | **One active venture at a time.** Pivot/stop happens by proposal. Past ventures are archived with their evidence. The data model supports many. | PRODUCT, CONSTITUTION §2 |
+| D20 | 2026-12-29 | **Extras in v1: start-over reset and achievements.** No dedicated History screen (the audit log still exists and feeds achievements and ledgers). Desktop-first, no mobile layout. Basic accessibility (keyboard, focus, contrast) remains. | PRODUCT |
+
+| D21 | 2026-12-29 | **First loop: discovery or own idea.** After setup the founder either (a) has the agent research the profile + web and draft 2–3 Create-venture proposals, or (b) enters their own idea, and the agent drafts a validation proposal. Either path ends with one active venture. | PRODUCT, AI_WORKFORCE |
+| D22 | 2026-12-29 | **Frontend: modern Angular** (current stable, standalone components and signals). [ASSUMPTION] Backend: TypeScript on Node 22 with SQLite; the domain rules live in a framework-free TS package. | ARCHITECTURE |
+| D23 | 2026-12-29 | **Own thin agent loop** on the official Ollama JS client behind an `AgentRuntime` interface. Every tool call and output goes through the policy gate and the CR meter. | ARCHITECTURE, AI_WORKFORCE |
+| D24 | 2026-12-29 | **Visuals: plain and functional, closer to Helium governance than the mockups.** The mockups felt overdone and game-like ("too much like Call of Duty"). Light gamification (progress, milestones, achievements) is welcome, but the UI must read as a **real business tool, not a fake game**. No hero art or photo cards. Resolves H1, H2. | PRODUCT, VISION |
+
+| D25 | 2026-12-29 | **No automated or unit test suites and no code-quality tooling as deliverables.** Claude may use quick checks while building to verify its own work, and runs the real app through the flows. | ARCHITECTURE, BUILD_PROMPT, ROADMAP, GUARDRAILS |
+| D26 | 2026-12-29 | **New [FUTURE] side spec MODEL_HOSTING.md** covers running on a local or free model once the app is published. Its only v1 effect: the agent loop calls a `ModelProvider` interface (one `LocalOllamaProvider`). | MODEL_HOSTING, ARCHITECTURE, AI_WORKFORCE |
+
+| D27 | 2026-12-29 | **"Missions" renamed.** Real-world actions are now **Human tasks**. On-screen judgment calls are now **Questions**, a separate entity. "Input request" is also retired. The organization's *mission* (For-profit) keeps its name. | All spec files |
+| D28 | 2026-12-29 | **[FUTURE] Employees.** Founders will "hire employees": distinct agent types or roles with budgets and possibly their own models, hired by proposal. This replaces the generic "agent" framing. [RECOMMENDATION, not adopted] Label the single v1 agent as the first employee with a job title. | AI_WORKFORCE, VISION |
+
+| D29 | 2026-12-29 | **UI before model integration.** Phase 1a: the full app with no AI, where the founder writes proposals, human tasks and questions by hand, plus a usage checkpoint. Phase 1b: the local agent. Prerequisites (Ollama model, Brave key) aren't needed until 1b. | ROADMAP, BUILD_PROMPT |
+| D31 | 2026-12-29 | **Phase 1a is Angular-only.** The domain package runs in the browser, with IndexedDB persistence and no server. Phase 1b adds Node (Fastify) + SQLite (Drizzle) and moves the domain server-side. Phase 1a data isn't migrated. | ARCHITECTURE, ROADMAP, BUILD_PROMPT |
+| D30 | 2026-12-29 | **Confirmed:** 500 CR founding allowance; Questions carry no SH reward; starting CR prices (model 1 / page 2 / search 5) and run caps (10 tools / 20 model calls / 10 min), all tunable. | CONSTITUTION, AI_WORKFORCE |
+
+**Adopted defaults (reviewer recommendations, not asked; override any time):**
+- G3: check CR availability when a proposal OPENs, then re-check and reserve atomically in the resolution transaction. If funds are short at resolution, the proposal is APPROVED with execution FAILED(`insufficient_credits`).
+- G1: keep quorum. Its only effect is labelling the deadline outcome EXPIRED vs REJECTED. Document that it's redundant under the eligible-weight denominator.
+- G8: votes that commit CR show a confirmation step.
+- G9: proposals carry one of a closed set of typed actions (see CONSTITUTION §2).
+
+**Spec rewrite:** done 2026-12-29. Every spec file now reflects D1–D24. README.md has absorbed `README copy.md`. The copy is untracked and was left in place; delete it when convenient.

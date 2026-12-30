@@ -1,0 +1,80 @@
+# Roadmap and Validation
+
+> Labels: **[CONFIRMED]** founder decision · **[ASSUMPTION]** working default, open to change · **[RECOMMENDATION]** not yet adopted · **[FUTURE]** out of scope for v1. Decision IDs (D#) refer to REVIEW.md.
+
+## Phase 0: Specification and review (current)
+
+Founder decisions are recorded in VISION.md and REVIEW.md (D1–D31). **Development starts only after explicit founder approval of the reviewed spec.**
+
+## Phase 1: Solo working tool (build after approval)
+
+A local, persistent web app (Angular + Node + SQLite) on the founder's Mac with **one real local agent** (`qwen3:14b` via Ollama, Brave web search, limited page reading). It delivers:
+- Setup: founder profile, charter, 10,000 CR (500 CR founding allowance), 1,000 SH, start path (discovery or own idea).
+- Agent discovery or validation runs that produce cited, self-reviewed `CREATE_VENTURE` proposals.
+- Full governance panel. Sponsor & open, vote, reject with feedback. Exact resolution, CR reserved exactly once.
+- Execution runs inside the CR reservation: findings, artifacts, human tasks and questions.
+- Task evidence → self-verification → SH reward once → the agent proposes continue, pivot or stop.
+- "Since your last visit" briefing, pause/resume, cancel and retry runs, environment health checks.
+- Treasury & shares, charter amendments by constitutional vote, achievements, start over.
+
+**[CONFIRMED D29] Phase 1 is split: UI and rules first, model second.** Each step leaves a runnable app.
+
+**Phase 1a: the app without AI (prove the loop and the feel).**
+- All screens, the visual direction, governance and ledgers, human tasks and questions, ventures, treasury, achievements, start over.
+- The founder fills the agent's role by hand: **writing proposals, human tasks, questions and findings directly**.
+- **[RECOMMENDATION] "Wizard of Oz" test:** paste output from Claude, ChatGPT or a local model into proposals by hand. That tests whether AI-drafted proposals are worth reviewing before any integration exists.
+- **Angular only (D31):** no server, no Ollama, no Brave, no agent runtime. Data lives in the browser (IndexedDB). Rules live in the framework-free domain package. The agent status and run-log areas show as "not connected yet".
+- **Checkpoint:** use it for a few days. Does the structure (proposals, votes, human tasks, ledgers) help you make progress, or does it feel like ceremony? Adjust before 1b.
+
+**Phase 1b: the local agent.**
+1. Node server + SQLite. Move the domain package server-side (Phase 1a data isn't migrated).
+2. Agent runtime (`ModelProvider` + loop), the hardened fetcher, Brave search, CR metering, caps, pause, cancel and retry.
+3. Discovery and validation runs that produce proposals.
+4. Execution runs that produce findings, artifacts, human tasks and questions.
+5. "Since your last visit" briefing and environment health checks.
+
+## Phase 2: Founder use and review
+
+The founder uses it on a **real** opportunity for 1–2 weeks, then reviews:
+- Time from setup to the first useful proposal. Are agent runs fast enough on the M1 Max?
+- **Are the proposals relevant and grounded?** Are citations real and useful? How often is the agent wrong or generic?
+- Does the governance panel feel meaningful or ceremonial in solo?
+- Are human tasks useful (do they lead to real conversations and evidence) rather than tedious?
+- Is the CR budget a meaningful control? Are the caps and prices well-tuned?
+- Does the briefing contain enough to decide?
+- Confusing screens, impossible states, duplicate rewards, hidden resource operations.
+
+**Decide next:** add a stronger model or roles? Chat? Multiplayer? Simplify?
+
+## Phase 3: Private friend-group multiplayer
+
+Only after the solo tool proves useful:
+- hosting
+- authentication and membership
+- equal initial share split
+- concurrent voting
+- revisiting the threshold model for casual groups (G2)
+- conflict-of-interest rules for rewards (G6)
+- notifications
+- a scheduled agent cadence (T2)
+- reviewer separation for human tasks
+
+No cash trading or crypto. Solo remains supported.
+
+## Phase 4: Expanded agent capability
+
+Optional, and can come before Phase 3:
+- visible specialist roles (e.g. a Skeptic/Finance reviewer)
+- agent chat
+- a cloud model runtime (e.g. Claude) behind a founder-approved provider policy, with a **real-spend budget separate from CR** and no silent paid fallback
+- more read-only tools
+
+External actions (outreach, publishing, sign-ups, payments) come only per-action with human approval and after separate safety work.
+
+## Phase 5: Real organizational outcomes, if validated
+
+Multiple ventures, customer-facing releases, founder-reported real metrics (unlocking First Dollar, Break Even and similar achievements), philanthropy and hybrid missions. Any real money, equity, compensation or redeemability is a separate legal and product design, not an extension of the virtual ledger.
+
+## Kill/adjust criteria
+
+Don't equate generated proposals or pages with success. If agent output is generic or unreliable on the local model, narrow the scope or move to Phase 4's stronger model before adding features. If the founder stops returning after several real sessions, simplify rather than add. If a real venture shows weak demand, pivot or stop.
