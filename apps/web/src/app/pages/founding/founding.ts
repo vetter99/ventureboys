@@ -2,10 +2,12 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import {
-  DEFAULT_CRITERIA, FOUNDING_DECISIONS, STARTUP_PRINCIPLES, FOUNDING_KEYS, FoundingKey, FoundingValue, MISSION_OPTIONS, Mission, describeFoundingValue,
+  DEFAULT_CRITERIA, FOUNDING_DECISIONS, BUSINESS_PRINCIPLES, FOUNDING_KEYS, FoundingKey, FoundingValue, MISSION_OPTIONS, Mission, describeFoundingValue,
 } from '@cw/domain';
 import { Store } from '../../core/store';
 import { SHARED_PIPES } from '../../core/format';
+
+interface JourneyStep { title: string; state: 'done' | 'current' | 'upcoming'; progress?: string; detail: string; cta?: string; link?: string; query?: Record<string, string> }
 
 /** The fixed founding track (D40): four decisions, voted on, before workers start venture work. */
 @Component({
@@ -18,8 +20,37 @@ import { SHARED_PIPES } from '../../core/format';
         <p class="sub">Four decisions that set the direction before any venture work starts. Each is decided by vote. Workers recommend; you decide.</p>
       </header>
 
+      @if (!ventureChosen()) {
+        <section class="card journey" aria-labelledby="gs">
+          <div class="row between">
+            <h2 id="gs" class="small muted">Getting started</h2>
+            <span class="faint small">{{ stepsDone() }} of {{ journey().length }} done</span>
+          </div>
+          <ol class="timeline">
+            @for (st of journey(); track st.title; let i = $index) {
+              <li [class.done]="st.state === 'done'" [class.current]="st.state === 'current'" [attr.aria-current]="st.state === 'current' ? 'step' : null">
+                <span class="dot" aria-hidden="true">{{ st.state === 'done' ? '✓' : i + 1 }}</span>
+                <span class="t">{{ st.title }}</span>
+                @if (st.progress) { <span class="p faint small">{{ st.progress }}</span> }
+              </li>
+            }
+            <li class="finale" [class.done]="ventureChosen()">
+              <span class="dot" aria-hidden="true">★</span>
+              <span class="t">Venture opens</span>
+            </li>
+          </ol>
+          @if (currentStep(); as cs) {
+            <div class="row between now">
+              <span><strong>Now:</strong> {{ cs.detail }}</span>
+              @if (cs.link) { <a class="btn small primary" [routerLink]="cs.link" [queryParams]="cs.query ?? null">{{ cs.cta }}</a> }
+            </div>
+          }
+          <p class="faint small">Once a venture is chosen, the rest opens up: workers research it, ask you for human tasks like customer calls, and bring you proposals to vote on.</p>
+        </section>
+      }
+
       <details class="card principles">
-        <summary><strong>How we pursue ideas</strong> <span class="faint small">· startup principles every worker follows (Paul Graham, YC)</span></summary>
+        <summary><strong>How we pursue ideas</strong> <span class="faint small">· side business principles every worker follows</span></summary>
         <ul class="small">
           @for (pr of principles; track pr.title) { <li><strong>{{ pr.title }}.</strong> {{ pr.text }} <span class="faint">({{ pr.source }})</span></li> }
         </ul>
@@ -137,6 +168,24 @@ import { SHARED_PIPES } from '../../core/format';
     .track .step.current { border-color: var(--accent); color: var(--text); }
     .track .step.current .n { background: var(--accent); color: var(--accent-ink); }
     .track .step.done .n { background: var(--good-soft); color: var(--good); }
+    .journey { display: flex; flex-direction: column; gap: .9rem; }
+    .timeline { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .timeline li { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: .3rem; padding: 0 .25rem; }
+    .timeline li::before { content: ''; position: absolute; top: .8rem; left: -50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }
+    .timeline li:first-child::before { display: none; }
+    .timeline li.done::before, .timeline li.current::before { background: var(--good); }
+    .timeline .dot { position: relative; z-index: 1; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: .75rem; background: var(--surface-2); color: var(--text-3); border: 2px solid var(--border); }
+    .timeline li.done .dot { background: var(--good-soft); color: var(--good); border-color: var(--good); }
+    .timeline li.current .dot { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+    .timeline .t { font-size: .82rem; line-height: 1.25; color: var(--text-2); }
+    .timeline li.current .t { color: var(--text); font-weight: 600; }
+    .timeline li.finale .dot { color: var(--warn); }
+    .journey .now { padding: .6rem .8rem; border-radius: var(--radius-sm); background: var(--accent-soft); gap: .75rem; flex-wrap: wrap; }
+    @media (max-width: 640px) {
+      .timeline { grid-template-columns: 1fr; gap: .6rem; }
+      .timeline li { flex-direction: row; text-align: left; gap: .6rem; padding: 0; }
+      .timeline li::before { display: none; }
+    }
     .practice { margin: 0; padding-left: 1.1rem; color: var(--text-2); display: flex; flex-direction: column; gap: .25rem; }
     .advice { border: 1px dashed color-mix(in srgb, var(--accent) 50%, var(--border)); border-radius: var(--radius-sm); padding: .7rem .85rem; background: var(--accent-soft); display: flex; flex-direction: column; gap: .3rem; }
     .principles summary { cursor: pointer; }
@@ -156,7 +205,7 @@ export class FoundingPage implements OnInit {
   protected current = signal<FoundingKey>('mission');
   protected customCriterion = '';
   protected extraCriteria = signal<string[]>([]);
-  protected principles = STARTUP_PRINCIPLES;
+  protected principles = BUSINESS_PRINCIPLES;
   protected form = { mission: 'for_profit' as Mission, areas: [''], criteria: [...DEFAULT_CRITERIA.slice(0, 5)], conversations: 10, confirmations: 5, commitments: 2 };
   protected additions: Record<FoundingKey, string[]> = { mission: [], focus_areas: [], selection_criteria: [], validation_bar: [] };
   protected newAddition = '';
@@ -180,6 +229,30 @@ export class FoundingPage implements OnInit {
   protected adviceCount = computed(() => FOUNDING_KEYS.filter(k => !!this.advice()[k]).length);
   protected askAdvice() { void this.store.dispatch({ type: 'RequestFoundingAdvice' }, 'Workers are preparing recommendations. They appear here as they arrive.'); }
   protected criteriaOptions = computed(() => [...DEFAULT_CRITERIA, ...this.extraCriteria()]);
+
+  // ---- Getting started timeline: everything before the first venture opens.
+  protected ventureChosen = computed(() => this.store.state().ventures.length > 0);
+  protected journey = computed<JourneyStep[]>(() => {
+    const s = this.store.state();
+    const profileDone = s.humanTasks.some(t => t.special === 'founder_profile' && (t.state === 'submitted' || t.state === 'verified'));
+    const decidedCount = FOUNDING_KEYS.filter(k => !!this.decided()[k]).length;
+    const ideas = (s.ideas ?? []).filter(i => i.state === 'candidate').length;
+    const ballot = (s.ideaBallots ?? []).find(b => b.status === 'OPEN');
+    const venture = this.ventureChosen();
+    const done = [true, profileDone, decidedCount === 4, venture || !!ballot, venture];
+    const firstOpen = done.indexOf(false);
+    const state = (i: number): JourneyStep['state'] => (done[i] ? 'done' : i === firstOpen ? 'current' : 'upcoming');
+    const voted = ballot?.ballots.some(x => x.memberId === this.store.founder()?.id);
+    return [
+      { title: 'Set up', state: state(0), detail: '' },
+      { title: 'Founder profile', state: state(1), detail: 'Tell the workers about yourself so their advice fits you.', cta: 'Complete profile', link: '/tasks', query: { tab: 'progress' } },
+      { title: 'Founding decisions', state: state(2), progress: `${decidedCount} of 4`, detail: `Decide ${4 - decidedCount} more founding decision${4 - decidedCount === 1 ? '' : 's'} below. Workers can recommend each one.` },
+      { title: 'Fill the idea pool', state: state(3), progress: ideas ? `${ideas} idea${ideas === 1 ? '' : 's'}` : undefined, detail: ideas ? `${ideas} idea${ideas === 1 ? '' : 's'} in the pool. Add more or open the idea vote when you like the list.` : 'Workers suggest ideas that fit your decisions. You can add your own too.', cta: 'Open idea pool', link: '/venture' },
+      { title: 'Vote on an idea', state: state(4), detail: voted ? 'You voted. Waiting on the other owners.' : 'Approve every idea you would be happy to pursue. The winner becomes your venture.', cta: voted ? 'View vote' : 'Vote', link: '/venture' },
+    ];
+  });
+  protected stepsDone = computed(() => this.journey().filter(s => s.state === 'done').length);
+  protected currentStep = computed(() => this.journey().find(s => s.state === 'current') ?? null);
 
   ngOnInit() {
     const firstOpen = FOUNDING_KEYS.find(k => !this.decided()[k]);

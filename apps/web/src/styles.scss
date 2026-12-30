@@ -182,8 +182,8 @@ fieldset { border: 1px solid var(--border); border-radius: var(--radius); paddin
 legend { padding: 0 0.4rem; font-weight: 600; }
 
 .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--border); }
-.tabs button { border: 0; background: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 0.55rem 0.85rem; color: var(--text-2); }
-.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.tabs button, .tabs a { border: 0; background: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 0.55rem 0.85rem; color: var(--text-2); }
+.tabs button[aria-selected="true"], .tabs a[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
 
 /* ---------- bars & progress ---------- */
 .bar { height: 8px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; display: flex; }
@@ -214,3 +214,4 @@ legend { padding: 0 0.4rem; font-weight: 600; }
 .label-web { color: var(--info); }
 .label-founder { color: var(--good); }
 .label-hyp { color: var(--warn); }
+.tabs a:hover { text-decoration: none; color: var(--text); }

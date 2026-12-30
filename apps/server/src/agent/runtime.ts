@@ -33,7 +33,10 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
   let nudges = 0;
   const researched: string[] = [];
   const revised = new Set<string>();
-  const tally = { saved: 0, refused: 0, heldBack: 0, drafts: 0 };
+  const tally = { saved: 0, refused: 0, heldBack: 0, drafts: 0, ideas: 0 };
+  let finishNudged = false;
+  const uncheckedAtStart = (store.state.ideas ?? []).filter(i => i.state === 'candidate' && !i.check).map(i => i.id);
+  const checkedNow = (id: string) => !!store.state.ideas.find(i => i.id === id)?.check;
   let reportedSearchOutage = false;
   const say = (t: string) => store.activity(runId, t);
   const missingAdvice = () => (['mission', 'focus_areas', 'selection_criteria', 'validation_bar'] as const)
@@ -80,6 +83,7 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
       step('output', output.type, 'saved', 0);
       if (output.type !== 'report_blocker') tally.saved++;
       if (output.type === 'draft_proposal') tally.drafts++;
+      if (output.type === 'suggest_idea') tally.ideas++;
       return 'Saved.';
     } catch (e) {
       if (!(e instanceof DomainError)) throw e;
@@ -172,6 +176,11 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
             if (revised.has(key)) tally.heldBack = Math.max(0, tally.heldBack - 1);
             result = persist(toProposalOutput(args, store.state, notes));
           }
+        } else if (name === 'finish' && run().purpose === 'check_ideas' && uncheckedAtStart.some(id => !checkedNow(id))) {
+          result = `Not finished yet: still call check_idea for ids: ${uncheckedAtStart.filter(id => !checkedNow(id)).join(', ')}. Then call finish.`;
+        } else if (name === 'finish' && run().purpose === 'discover' && tally.ideas === 0 && !finishNudged) {
+          finishNudged = true;
+          result = 'Not finished yet: add at least one idea with suggest_idea (or report_blocker if you truly cannot), then call finish.';
         } else if (name === 'finish' && run().purpose === 'founding_advice' && missingAdvice().length) {
           result = `Not finished yet: still call recommend_founding for: ${missingAdvice().join(', ')}. Then call finish.`;
         } else if (name === 'finish' && revisionRequested) {
@@ -198,7 +207,8 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
     } else if ((e as Error)?.name === 'AbortError') { outcome = 'cancelled'; summary = 'Stopped.'; }
     else { outcome = 'failed'; summary = `Unexpected error: ${(e as Error)?.message ?? String(e)}`; console.error(e); }
     // The model's summary is its own words; append what actually happened so the report can't overstate.
-    const facts = [`${tally.drafts} proposal draft${tally.drafts === 1 ? '' : 's'} saved`, `${tally.saved - tally.drafts} other output${tally.saved - tally.drafts === 1 ? '' : 's'} saved`];
+    const other = tally.saved - tally.drafts - tally.ideas;
+    const facts = [`${tally.ideas} idea${tally.ideas === 1 ? '' : 's'} added`, `${tally.drafts} proposal draft${tally.drafts === 1 ? '' : 's'}`, `${other} other output${other === 1 ? '' : 's'} saved`];
     if (tally.heldBack) facts.push(`${tally.heldBack} draft${tally.heldBack === 1 ? '' : 's'} held back after failing self-review`);
     if (tally.refused) facts.push(`${tally.refused} refused by policy`);
     summary = `${summary}\n\nRecorded: ${facts.join(' · ')}.`;

@@ -38,6 +38,11 @@ export class Store {
   readonly credits = computed(() => creditSummary(this.state()));
   readonly myUnits = computed(() => { const f = this.founder(); return f ? memberUnits(this.state(), f.id) : 0; });
   readonly totalUnits = computed(() => outstandingUnits(this.state()));
+  /** The founder's share of all outstanding shares, e.g. "100%" or "33.33%". */
+  readonly myPct = computed(() => {
+    const total = this.totalUnits();
+    return total ? `${((this.myUnits() / total) * 100).toFixed(2).replace(/\.?0+$/, '')}%` : '0%';
+  });
   readonly reserveLeft = computed(() => reserveRemaining(this.state()));
   readonly activeVenture = computed(() => activeVenture(this.state()));
 

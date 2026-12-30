@@ -5,7 +5,7 @@ import {
   ACTION_LABELS, CharterRules, FOUNDING_TITLES, describeFoundingValue, STAGE_LABELS, TIER_LABELS, VoteChoice, describeEffect, describeFraction, formatShares, tally,
 } from '@cw/domain';
 import { Store } from '../../core/store';
-import { SHARED_PIPES, safeUrl, statusTone } from '../../core/format';
+import { SHARED_PIPES, safeUrl, statusTone, TERMS } from '../../core/format';
 
 const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
 
@@ -18,11 +18,11 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
         <div class="page-head">
           <div class="stack tight">
             <a routerLink="/proposals" class="small">← Proposals</a>
-            <h1><span class="faint mono" style="font-weight:500">{{ p.number | pnum }}</span> · {{ p.title }}</h1>
+            <h1><span class="faint mono" style="font-weight:500" [title]="terms.proposalNumber">{{ p.number | pnum }}</span> · {{ p.title }}</h1>
             <div class="row small">
               <span [class]="'chip ' + tone()">{{ statusText() }}</span>
               <span class="chip">{{ actionLabels[p.action.kind] }}</span>
-              <span class="chip" [class.warn]="p.category === 'constitutional'">{{ p.category === 'constitutional' ? 'Constitutional' : 'Ordinary' }}</span>
+              <span class="chip" [class.warn]="p.category === 'constitutional'">{{ p.category === 'constitutional' ? 'Charter change' : 'Ordinary' }} <app-tip [label]="p.category === 'constitutional' ? 'charter change' : 'ordinary'" [text]="p.category === 'constitutional' ? terms.constitutional : terms.ordinary" /></span>
               @if (p.source === 'agent_manual') { <span class="chip accent">AI draft (pasted in)</span> }
               @if (p.source === 'agent') { <span class="chip accent">Drafted by the workers</span> }
               <span class="faint">by {{ store.memberName(p.authorId) }} · {{ p.createdAt | ago: store.now() }}</span>
@@ -161,14 +161,14 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
                   </div>
                   <span class="bar-marker" [style.left.%]="thresholdPct()" title="Approval threshold"></span>
                 </div>
-                <p class="faint small">Shares of <strong>all eligible weight</strong> ({{ snap.eligibleUnits | sh }}). The marker shows the threshold.</p>
+                <p class="faint small">Out of <strong>all eligible share weight</strong> ({{ snap.eligibleUnits | sh }}) <app-tip label="eligible weight" [text]="terms.eligible" />. The marker shows the approval threshold.</p>
 
                 <dl class="facts small" style="margin-top:.8rem">
-                  <dt>Approval</dt><dd>{{ pctOf(t().approve).toFixed(1) }}% · needs {{ thresholdText() }} <span [class]="t().thresholdMet ? 'approve-t' : 'faint'">{{ t().thresholdMet ? '✓' : '' }}</span></dd>
-                  <dt>Quorum</dt><dd>{{ pctOf(t().participated).toFixed(1) }}% voted · needs {{ snap.quorum.num }}/{{ snap.quorum.den }} <span [class]="t().quorumMet ? 'approve-t' : 'faint'">{{ t().quorumMet ? '✓' : '' }}</span></dd>
+                  <dt>Approval <app-tip label="approval threshold" [text]="terms.threshold" /></dt><dd>{{ pctOf(t().approve).toFixed(1) }}% · needs {{ thresholdText() }} <span [class]="t().thresholdMet ? 'approve-t' : 'faint'">{{ t().thresholdMet ? '✓' : '' }}</span></dd>
+                  <dt>Quorum <app-tip label="quorum" [text]="terms.quorum" /></dt><dd>{{ pctOf(t().participated).toFixed(1) }}% voted · needs {{ snap.quorum.num }}/{{ snap.quorum.den }} <span [class]="t().quorumMet ? 'approve-t' : 'faint'">{{ t().quorumMet ? '✓' : '' }}</span></dd>
                   <dt>Your weight</dt><dd>{{ myWeight() | sh }} ({{ pctOf(myWeight()).toFixed(1) }}%)</dd>
                   <dt>Voters</dt><dd>{{ t().votersCount }} of {{ t().eligibleCount }}</dd>
-                  <dt>Rules</dt><dd>Charter v{{ snap.rulesVersion }}, frozen when the vote opened</dd>
+                  <dt>Rules <app-tip label="charter" [text]="terms.charter" /></dt><dd>Charter v{{ snap.rulesVersion }}, frozen when the vote opened</dd>
                 </dl>
 
                 @if (myVote(); as mv) {
@@ -241,6 +241,7 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
   `,
 })
 export class ProposalDetailPage {
+  protected terms = TERMS;
   protected store = inject(Store);
   readonly id = input.required<string>();
 
@@ -287,9 +288,9 @@ export class ProposalDetailPage {
     add('constitutionalThreshold', 'Constitutional threshold', describeFraction);
     add('quorum', 'Quorum', q => `${q.num}/${q.den}`);
     add('defaultDeadlineHours', 'Default deadline', h => (h === null ? 'none' : `${h} h`));
-    add('rewardTiersTenths', 'Reward tiers (SH)', r => `${formatShares(r.small)} / ${formatShares(r.medium)} / ${formatShares(r.large)} / ${formatShares(r.exceptional)}`);
-    add('rewardReserveCapTenths', 'Reward reserve', u => `${formatShares(u)} SH`);
-    add('creditPrices', 'CR prices (model / page / search)', c => `${c.modelCall} / ${c.pageRead} / ${c.webSearch}`);
+    add('rewardTiersTenths', 'Reward tiers (shares)', r => `${formatShares(r.small)} / ${formatShares(r.medium)} / ${formatShares(r.large)} / ${formatShares(r.exceptional)}`);
+    add('rewardReserveCapTenths', 'Reward reserve', u => `${formatShares(u)} shares`);
+    add('creditPrices', 'Credit prices (model / page / search)', c => `${c.modelCall} / ${c.pageRead} / ${c.webSearch}`);
     add('runCaps', 'Run caps (tools / model / min)', c => `${c.toolCalls} / ${c.modelCalls} / ${c.minutes}`);
     add('dailySearchCap', 'Daily search cap', n => String(n));
     return out;

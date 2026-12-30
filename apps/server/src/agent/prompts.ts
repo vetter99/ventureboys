@@ -1,14 +1,14 @@
 import {
   AgentOutput, AgentPurpose, AgentRun, OrgState, ProposalAction, STAGE_LABELS, VentureStage, activeVenture,
-  FOUNDING_TITLES, STARTUP_PRINCIPLES, creditSummary, currentCharter, describeFoundingValue, outstanding, purposeText,
+  FOUNDING_TITLES, BUSINESS_PRINCIPLES, creditSummary, currentCharter, describeFoundingValue, outstanding, purposeText,
 } from '@cw/domain';
 import { ToolDef } from './model';
 
-const PRINCIPLES_TEXT = STARTUP_PRINCIPLES.map(p => `- ${p.title}: ${p.text}`).join('\n');
+const PRINCIPLES_TEXT = BUSINESS_PRINCIPLES.map(p => `- ${p.title}: ${p.text}`).join('\n');
 
 export const SYSTEM_PROMPT = `You are an AI worker for a small private organization. Humans govern; you do the legwork.
 
-Your job: find and validate real business opportunities using YC-style discipline. Prefer a narrow, specific customer with a recurring painful problem, where the founder has an advantage and can get feedback within days. Propose cheap validation (talking to real people) BEFORE building. Avoid generic business-plan filler.
+Your job: find and validate a simple, solid SIDE BUSINESS for owners who have day jobs. Not a high-growth startup: no fundraising, no hyper-growth, no big exit. Strongly favor businesses delivered with technology and run entirely online (websites, software, automation, data, digital services; e.g. redoing websites for local businesses, or software that helps coaches or recruiters identify talent). Avoid ideas that need the owners in person (on-site work, events, physical products, local delivery). Prefer a specific customer who will pay soon, low startup cost, and a few hours a week of work. Propose cheap validation (talking to real people by video call, email or message) BEFORE building. Avoid generic business-plan filler.
 
 Hard rules:
 - You have NO authority. You cannot vote, approve, spend beyond the approved budget, or change rules. You can only use the tools provided.
@@ -20,21 +20,30 @@ Hard rules:
 - Work efficiently: you have a small budget of tool calls. Search, read the 1-3 most relevant pages, then produce outputs.
 - When you are done, call finish exactly once with a short summary for the founder.
 
-Startup principles (Paul Graham and YC). These are guardrails for everything you propose:
+Side business principles. These are guardrails for everything you propose:
 ${PRINCIPLES_TEXT}`;
 
 const PURPOSE_INSTRUCTIONS: Record<AgentPurpose, string> = {
-  founding_advice: 'The founders are making four founding decisions before any venture work starts. Based ONLY on the founder profile below (no venture ideas yet), call recommend_founding exactly once for EACH decision: mission (one of for_profit, philanthropy, hybrid, experimental), focus_areas (1-3 specific areas where the founder has lived problems or reachable people), selection_criteria (3-6 short must-haves for any idea), and validation_bar (conversations, confirmations and commitments, e.g. 10, 5 and 2; commitments = people who try a manual version, pre-order or pay). Follow the startup principles: focus areas are problems and communities the founder knows from the inside, not industries; criteria favor a deep narrow well of urgent users and testing by doing things that don’t scale. Give a one-or-two sentence rationale tied to the profile for each. The founders decide; you only advise. Then finish.',
-  discover: 'Find 2-3 narrow opportunities that fit the founder profile below. Research each briefly on the web. Then call draft_proposal once per opportunity with action kind CREATE_VENTURE, a specific customer, problem, testable hypothesis, founder fit, a validation plan and a modest research budget (100-400 CR). Then finish.',
-  validate_idea: 'The founder has their own idea (below). Research it on the web (problem, existing alternatives, who has the pain). Then call draft_proposal once with action kind CREATE_VENTURE: sharpen the customer, problem and a testable hypothesis, add a validation plan and a modest research budget (100-400 CR). Then finish.',
-  execute: 'A proposal for the active venture was approved. Do the next piece of work within its scope: research to deepen understanding, record_finding for what you learn (web_sourced with the URL, or hypothesis), create_artifact for useful documents (e.g. an interview script), and request_human_task for real-world validation only a human can do (usually: talk to 3-5 potential customers). Ask a question with ask_question only if you truly need the founder\'s judgment. Then finish.',
+  founding_advice: 'The founders are making four founding decisions before any venture work starts. Based ONLY on the founder profile below (no venture ideas yet), call recommend_founding exactly once for EACH decision: mission (one of for_profit, philanthropy, hybrid, experimental), focus_areas (1-3 specific areas where the founder has lived problems or reachable people), selection_criteria (3-6 short must-haves for any idea), and validation_bar (conversations, confirmations and commitments, e.g. 10, 5 and 2; commitments = people who try a manual version, pre-order or pay). Follow the side business principles: focus areas are problems and communities the founder knows from the inside that can be served online, not industries; criteria favor online delivery with no in-person work, paying customers within weeks, low cost and a few hours a week. Give a one-or-two sentence rationale tied to the profile for each. The founders decide; you only advise. Then finish.',
+  discover: 'Find 2-3 narrow side-business ideas that fit the founding decisions and the founder profile, can be delivered entirely online with technology, and are not already in the idea pool. Research each briefly on the web. For each one call suggest_idea with a specific customer, the problem, the idea stated as a testable hypothesis, why these founders, how to test it quickly (e.g. offer the service by hand to 3 customers, reached online), plus your honest check against the founders\u2019 selection criteria (verdict strong/mixed/weak, notes, citations of URLs you read). Then finish.',
+  check_ideas: 'Check each idea listed under UNCHECKED IDEAS against the founding decisions, selection criteria and side business principles. Mark down ideas that need in-person work, big upfront cost or many hours a week. Do a little web research where useful. For each, call check_idea with its id, an honest verdict (strong, mixed or weak), short notes (what fits, what is risky, what to test first) and citations of URLs you read. Then finish.',
+  validate_idea: 'Check the founders\u2019 own idea (in the idea pool) with check_idea, then suggest up to 2 alternative ideas with suggest_idea that fit the founding decisions better if you find any. Then finish.',
+  execute: 'A proposal for the active venture was approved. Do the next piece of work within its scope: research to deepen understanding, record_finding for what you learn (web_sourced with the URL, or hypothesis), create_artifact for useful documents (e.g. an interview script), and request_human_task for validation only a human can do (usually: talk to 3-5 potential customers by video call, email or message; never require in-person visits). Ask a question with ask_question only if you truly need the founder\'s judgment. Then finish.',
   redraft: 'The founder rejected one of your proposals with feedback (below). Draft ONE improved proposal that addresses the feedback, or finish explaining why no proposal fits. Then finish.',
   incorporate_evidence: 'The founder verified new evidence from a human task (below). Record any hypotheses it raises, then recommend the next step via draft_proposal: usually CHANGE_VENTURE_STAGE (continue to the next stage, pivot with a new hypothesis, or STOPPED) or AUTHORIZE_BUDGET. Base the recommendation strictly on the evidence. Then finish.',
   incorporate_answer: 'The founder answered your question (below). Continue the work in light of the answer: findings, artifacts, human tasks or a proposal as appropriate. Then finish.',
-  next_step: 'Assess the current state and propose the single most useful next step: a proposal, a human task, or a question. If there is no active venture, look for new opportunities that fit the founder (draft_proposal with CREATE_VENTURE). Then finish.',
+  next_step: 'Assess the current state and propose the single most useful next step: a proposal, a human task, or a question. If there is no active venture, add ideas to the idea pool with suggest_idea instead. Then finish.',
 };
 
 const lines = (xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join('\n');
+
+function ideaPoolText(s: OrgState): string | false {
+  const pool = (s.ideas ?? []).filter(i => i.state === 'candidate');
+  if (!pool.length) return activeVenture(s) ? false : '\nIDEA POOL: empty.';
+  const unchecked = pool.filter(i => !i.check);
+  return `\nIDEA POOL (candidates; don't duplicate):\n${pool.map(i => `- ${i.name} [${i.source === 'agent' ? 'workers' : 'founders'}${i.check ? `, checked: ${i.check.verdict}` : ', unchecked'}]: ${i.customer} / ${i.problem}`).join('\n')}`
+    + (unchecked.length ? `\nUNCHECKED IDEAS:\n${unchecked.map(i => `- id ${i.id}: "${i.name}". Customer: ${i.customer}. Problem: ${i.problem}. Idea: ${i.hypothesis}. How to test: ${i.howToTest || '(not given)'}`).join('\n')}` : '');
+}
 
 function foundingText(s: OrgState): string {
   const d = s.founding?.decided ?? {};
@@ -88,6 +97,7 @@ export function buildContext(s: OrgState, run: AgentRun): string {
     verified.length > 0 && `\nVERIFIED HUMAN EVIDENCE:\n${verified.map(t => `- ${t.title}: ${t.evidence}`).join('\n')}`,
     openTasks.length > 0 && `\nOPEN HUMAN TASKS (don't duplicate): ${openTasks.map(t => t.title).join('; ')}`,
     answered.length > 0 && `\nFOUNDER'S ANSWERS:\n${answered.map(q => `- Q: ${q.prompt} A: ${q.answer}`).join('\n')}`,
+    ideaPoolText(s),
     recent.length > 0 && `\nRECENT PROPOSALS:\n${recent.map(x => `- "${x.title}" [${x.status.toLowerCase()}]${feedbackFor(x.id) ? ` feedback: ${feedbackFor(x.id)}` : ''}`).join('\n')}`,
     `\nBUDGET: ${res ? outstanding(res) : 0} CR left in this run's approved budget; ${creditSummary(s).available} CR unallocated in the treasury (you may request more via AUTHORIZE_BUDGET). Costs: model call ${rules.creditPrices.modelCall} CR, page read ${rules.creditPrices.pageRead} CR, web search ${rules.creditPrices.webSearch} CR.`,
     `LIMITS: at most ${rules.runCaps.toolCalls} searches/page reads and ${rules.runCaps.modelCalls} model calls this run.`,
@@ -119,7 +129,7 @@ export const TOOLS: ToolDef[] = [
       },
     },
   },
-  { type: 'function', function: { name: 'request_human_task', description: 'Ask a human to do real-world work only a person can do (e.g. interview potential customers).', parameters: { type: 'object', required: ['title', 'instructions', 'evidence_required', 'tier'], properties: { title: str, instructions: str, evidence_required: str, tier: { type: 'string', enum: ['small', 'medium', 'large'] } } } } },
+  { type: 'function', function: { name: 'request_human_task', description: 'Ask a human to do work only a person can do (e.g. interview potential customers by video call or email). Must be doable online; never require in-person visits.', parameters: { type: 'object', required: ['title', 'instructions', 'evidence_required', 'tier'], properties: { title: str, instructions: str, evidence_required: str, tier: { type: 'string', enum: ['small', 'medium', 'large'] } } } } },
   { type: 'function', function: { name: 'ask_question', description: "Ask the founder for a judgment call you can't make yourself.", parameters: { type: 'object', required: ['question'], properties: { question: str, options: { type: 'array', items: str } } } } },
   { type: 'function', function: { name: 'record_finding', description: 'Record a finding on the active venture.', parameters: { type: 'object', required: ['label', 'statement'], properties: { label: { type: 'string', enum: ['web_sourced', 'hypothesis'] }, statement: str, source_url: { type: 'string', description: 'Required for web_sourced' } } } } },
   { type: 'function', function: { name: 'create_artifact', description: 'Save a useful document (interview script, competitor table, landing page copy, MVP outline).', parameters: { type: 'object', required: ['title', 'type', 'content'], properties: { title: str, type: str, content: str } } } },
@@ -137,6 +147,22 @@ export const TOOLS: ToolDef[] = [
           rationale: { type: 'string', description: '1-2 sentences tied to the founder profile' },
         },
       },
+    },
+  },
+  {
+    type: 'function', function: {
+      name: 'suggest_idea', description: 'Add a venture idea to the idea pool for the founders to vote on, with your honest check.',
+      parameters: {
+        type: 'object', required: ['name', 'customer', 'problem', 'hypothesis', 'verdict', 'check_notes'],
+        properties: { name: str, customer: str, problem: str, hypothesis: { type: 'string', description: 'The idea as a testable statement' }, founder_fit: str, how_to_test: str,
+          verdict: { type: 'string', enum: ['strong', 'mixed', 'weak'] }, check_notes: str, citations: { type: 'array', items: str } },
+      },
+    },
+  },
+  {
+    type: 'function', function: {
+      name: 'check_idea', description: 'Record your honest check of an idea already in the pool.',
+      parameters: { type: 'object', required: ['idea_id', 'verdict', 'notes'], properties: { idea_id: str, verdict: { type: 'string', enum: ['strong', 'mixed', 'weak'] }, notes: str, citations: { type: 'array', items: str } } },
     },
   },
   { type: 'function', function: { name: 'report_blocker', description: 'Report something preventing progress that the founder must resolve.', parameters: { type: 'object', required: ['message'], properties: { message: str } } } },
@@ -176,6 +202,16 @@ export function toSimpleOutput(name: string, a: Args): AgentOutput | null {
     case 'record_finding': return { type: 'record_finding', label: s(a, 'label') === 'hypothesis' ? 'hypothesis' : 'web_sourced', statement: s(a, 'statement'), sourceUrl: s(a, 'source_url') || null };
     case 'create_artifact': return { type: 'create_artifact', title: s(a, 'title'), artifactType: s(a, 'type') || 'Notes', content: s(a, 'content') };
     case 'report_blocker': return { type: 'report_blocker', message: s(a, 'message') };
+    case 'suggest_idea': {
+      const cites = Array.isArray(a['citations']) ? (a['citations'] as unknown[]).map(String) : [];
+      const v = s(a, 'verdict');
+      return { type: 'suggest_idea', verdict: (['strong', 'mixed', 'weak'].includes(v) ? v : 'mixed') as 'mixed', notes: s(a, 'check_notes') || s(a, 'notes') || 'No notes given.', citations: cites,
+        idea: { name: s(a, 'name') || s(a, 'title') || s(a, 'idea_name') || shortName(s(a, 'hypothesis') || s(a, 'problem')), customer: s(a, 'customer'), problem: s(a, 'problem'), hypothesis: s(a, 'hypothesis') || s(a, 'idea'), founderFit: s(a, 'founder_fit'), howToTest: s(a, 'how_to_test') } };
+    }
+    case 'check_idea': {
+      const v = s(a, 'verdict');
+      return { type: 'check_idea', ideaId: s(a, 'idea_id') || s(a, 'id'), verdict: (['strong', 'mixed', 'weak'].includes(v) ? v : 'mixed') as 'mixed', notes: s(a, 'notes') || s(a, 'check_notes'), citations: Array.isArray(a['citations']) ? (a['citations'] as unknown[]).map(String) : [] };
+    }
     case 'recommend_founding': {
       const arr1 = (k: string) => (Array.isArray(a[k]) ? (a[k] as unknown[]).map(String) : s(a, k) ? s(a, k).split(/;|\n/).map(x => x.trim()) : []);
       // Small local models often vary parameter names; accept the common alternatives.
@@ -209,8 +245,13 @@ export function reviewPrompt(draft: Args, researchedUrls: string[]): string {
 3. The customer is specific (not "small businesses" or "everyone").
 4. The requested credits are justified by a concrete validation plan, and are modest.
 5. Success and stop criteria are present and measurable.
-6. It follows the startup principles: a specific, reachable user; a deep narrow well (few people wanting it urgently) rather than mild broad interest; not a "sitcom idea" (plausible but unrequested) or an uncontested "tar pit"; validation by talking to users and doing things that don't scale before building; and it respects the founders' founding decisions.
+6. It follows the side business principles: a solid side business, not a high-growth startup; deliverable online with technology and no in-person work by the owners; a specific customer who would pay soon; low cost and a few hours a week; validation by talking to customers (video call, email, message) before building; and it respects the founders' founding decisions.
 Researched URLs: ${researchedUrls.length ? researchedUrls.join(', ') : '(none)'}
 Draft (JSON): ${JSON.stringify(draft).slice(0, 6000)}
 Answer with JSON: {"pass": boolean, "problems": [short strings]}`;
+}
+
+/** Fallback idea name from its description when the model omits one. */
+function shortName(text: string): string {
+  return text.replace(/^(an?|the)\s+/i, '').split(/\s+/).slice(0, 5).join(' ').replace(/[^\w\s'-]/g, '').slice(0, 60);
 }

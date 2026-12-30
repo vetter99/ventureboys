@@ -70,7 +70,7 @@ import { SHARED_PIPES } from '../../core/format';
                 }
                 @if (open() === r.id) {
                   <div class="table-wrap" style="margin-top:.6rem"><table>
-                    <thead><tr><th>#</th><th>Step</th><th>Input</th><th>Result</th><th class="num">CR</th></tr></thead>
+                    <thead><tr><th>#</th><th>Step</th><th>Input</th><th>Result</th><th class="num">Credits</th></tr></thead>
                     <tbody>
                       @for (st of r.steps; track st.seq) {
                         <tr [class.refused]="st.status !== 'ok'">
@@ -100,7 +100,7 @@ import { SHARED_PIPES } from '../../core/format';
         <section class="card" aria-labelledby="limits">
           <div class="card-head"><h2 id="limits">Limits from your charter</h2><a routerLink="/settings" class="small">Charter →</a></div>
           <dl class="facts small">
-            <dt>Costs</dt><dd>{{ rules().creditPrices.modelCall }} CR per model call · {{ rules().creditPrices.pageRead }} per page read · {{ rules().creditPrices.webSearch }} per search</dd>
+            <dt>Costs</dt><dd>{{ rules().creditPrices.modelCall }} credits per model call · {{ rules().creditPrices.pageRead }} per page read · {{ rules().creditPrices.webSearch }} per search</dd>
             <dt>Per run</dt><dd>{{ rules().runCaps.toolCalls }} searches/page reads · {{ rules().runCaps.modelCalls }} model calls · {{ rules().runCaps.minutes }} min</dd>
             <dt>Searches per day</dt><dd>{{ rules().dailySearchCap }}</dd>
             <dt>Authority</dt><dd>None. Workers can't vote, approve, change rules or spend beyond a budget you approved. Web pages are treated as untrusted data.</dd>

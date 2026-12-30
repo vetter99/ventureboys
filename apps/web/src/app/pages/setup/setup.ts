@@ -4,12 +4,14 @@ import { Router } from '@angular/router';
 import { DEFAULT_RULES, FOUNDING_ALLOWANCE, INITIAL_CREDITS, StartPath, describeFraction } from '@cw/domain';
 import { Store } from '../../core/store';
 import { DEFAULT_FOUNDER_NAME, DEFAULT_ORG_NAME } from '../../core/founder-defaults';
+import { TERMS } from '../../core/format';
+import { Tip } from '../../core/tip';
 
 const STEPS = ['Organization', 'Rules', 'How to start'];
 
 @Component({
   selector: 'app-setup',
-  imports: [FormsModule],
+  imports: [FormsModule, Tip],
   template: `
     <main class="setup">
       <header class="stack tight">
@@ -43,21 +45,21 @@ const STEPS = ['Organization', 'Rules', 'How to start'];
           @case (1) {
             <div class="stack">
               <h2>Rules and economy</h2>
-              <p class="muted">These defaults start your charter. After setup, changing them takes a constitutional proposal.</p>
+              <p class="muted">These defaults start your charter. After setup, changing them takes a charter change proposal.</p>
               <dl class="facts">
-                <dt>Treasury</dt><dd>{{ initialCredits.toLocaleString('en-US') }} CR (credits): the workers' budget. Every worker action costs CR from a budget you approve.</dd>
-                <dt>Shares</dt><dd>1,000 SH, all yours. Shares set voting weight. Up to {{ rules.rewardReserveCapTenths / 10 }} more SH are reserved for verified human tasks.</dd>
-                <dt>Ordinary proposals</dt><dd>Pass with {{ ordinary }}.</dd>
-                <dt>Charter changes</dt><dd>Pass with {{ constitutional }}.</dd>
-                <dt>Quorum</dt><dd>{{ rules.quorum.num }}/{{ rules.quorum.den }} of eligible weight must vote (approve, reject or abstain).</dd>
+                <dt>Treasury</dt><dd>{{ initialCredits.toLocaleString('en-US') }} credits: the workers' budget. Every worker action costs credits from a budget you approve.</dd>
+                <dt>Shares</dt><dd>1,000 shares, all yours. Shares set voting weight. Up to {{ rules.rewardReserveCapTenths / 10 }} more shares are reserved for verified human tasks.</dd>
+                <dt>Ordinary proposals <app-tip label="ordinary proposals" [text]="terms.ordinary" /></dt><dd>Pass with {{ ordinary }}.</dd>
+                <dt>Charter changes <app-tip label="charter changes" [text]="terms.constitutional" /></dt><dd>Pass with {{ constitutional }}.</dd>
+                <dt>Quorum <app-tip label="quorum" [text]="terms.quorum" /></dt><dd>{{ rules.quorum.num }}/{{ rules.quorum.den }} of all share weight must vote (approve, reject or abstain).</dd>
                 <dt>Vote deadline</dt><dd>{{ rules.defaultDeadlineHours }} hours by default. As the only shareholder, your vote resolves a proposal immediately.</dd>
-                <dt>Human task rewards</dt><dd>Small {{ rules.rewardTiersTenths.small / 10 }} · Medium {{ rules.rewardTiersTenths.medium / 10 }} · Large {{ rules.rewardTiersTenths.large / 10 }} SH; Exceptional {{ rules.rewardTiersTenths.exceptional / 10 }} SH by proposal.</dd>
+                <dt>Human task rewards</dt><dd>Small {{ rules.rewardTiersTenths.small / 10 }} · Medium {{ rules.rewardTiersTenths.medium / 10 }} · Large {{ rules.rewardTiersTenths.large / 10 }} shares; Exceptional {{ rules.rewardTiersTenths.exceptional / 10 }} shares by proposal.</dd>
               </dl>
-              <div class="notice"><span>✓</span><span>Your first human task, <strong>Complete your founder profile</strong> ({{ rules.rewardTiersTenths.small / 10 }} SH), is created as soon as you finish setup.</span></div>
-              <div class="notice info"><span>ℹ</span><span>CR and SH are <strong>virtual</strong>: no cash value, not transferable, and SH is not equity in any real business.</span></div>
+              <div class="notice"><span>✓</span><span>Your first human task, <strong>Complete your founder profile</strong> ({{ rules.rewardTiersTenths.small / 10 }} shares), is created as soon as you finish setup.</span></div>
+              <div class="notice info"><span>ℹ</span><span>Credits and shares are <strong>virtual</strong>: no cash value, not transferable, and shares are not equity in any real business.</span></div>
               <label class="checkbox">
                 <input type="checkbox" [(ngModel)]="allowanceOk" name="allowanceOk" />
-                <span>Reserve a <strong>{{ allowance }} CR founding allowance</strong> for the workers' first discovery and drafting work.</span>
+                <span>Reserve a <strong>{{ allowance }}-credit founding allowance</strong> for the workers' first discovery and drafting work.</span>
               </label>
             </div>
           }
@@ -106,6 +108,7 @@ const STEPS = ['Organization', 'Rules', 'How to start'];
   `,
 })
 export class SetupPage {
+  protected terms = TERMS;
   protected store = inject(Store);
   private router = inject(Router);
   protected steps = STEPS;

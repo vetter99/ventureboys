@@ -9,7 +9,7 @@ import { Store } from '../../core/store';
 import { founderFitFrom } from '../../core/founder-defaults';
 import { SHARED_PIPES } from '../../core/format';
 
-const KINDS: ActionKind[] = ['CREATE_VENTURE', 'AUTHORIZE_BUDGET', 'CHANGE_VENTURE_STAGE', 'REWARD_EXCEPTION', 'AMEND_CHARTER', 'RECORD_DECISION'];
+const KINDS: ActionKind[] = ['AUTHORIZE_BUDGET', 'CHANGE_VENTURE_STAGE', 'REWARD_EXCEPTION', 'AMEND_CHARTER', 'RECORD_DECISION'];
 const THRESHOLDS: Fraction[] = [
   { num: 1, den: 2, strict: true }, { num: 3, den: 5, strict: false }, { num: 2, den: 3, strict: false },
   { num: 3, den: 4, strict: false }, { num: 1, den: 1, strict: false },
@@ -57,7 +57,7 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
               }
               <div class="form-grid">
                 <label class="field"><span>Venture name</span><input type="text" [(ngModel)]="v.name" name="vname" maxlength="80" /></label>
-                <label class="field"><span>Research budget (CR) <span class="field-hint">{{ store.credits().available | cr }} available</span></span>
+                <label class="field"><span>Research budget (credits) <span class="field-hint">{{ store.credits().available | cr }} available</span></span>
                   <input type="number" [(ngModel)]="v.budget" name="vbudget" min="0" step="1" /></label>
                 <label class="field full"><span>Target customer <span class="field-hint">Be specific: who exactly?</span></span><textarea [(ngModel)]="v.customer" name="vcustomer" rows="2"></textarea></label>
                 <label class="field full"><span>Problem</span><textarea [(ngModel)]="v.problem" name="vproblem" rows="2"></textarea></label>
@@ -75,7 +75,7 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
                     <option value="venture" [disabled]="!store.activeVenture()">Active venture{{ store.activeVenture() ? ': ' + store.activeVenture()!.name : ' (none)' }}</option>
                     <option value="operations">Operations</option>
                   </select></label>
-                <label class="field"><span>Amount (CR) <span class="field-hint">{{ store.credits().available | cr }} available</span></span><input type="number" [(ngModel)]="b.amount" name="bamount" min="1" step="1" /></label>
+                <label class="field"><span>Amount (credits) <span class="field-hint">{{ store.credits().available | cr }} available</span></span><input type="number" [(ngModel)]="b.amount" name="bamount" min="1" step="1" /></label>
                 <label class="field full"><span>Allowed use</span><input type="text" [(ngModel)]="b.allowedUse" name="buse" maxlength="500" placeholder="e.g. Competitor research and interview prep" /></label>
                 <label class="field"><span>Expires after (days)</span><input type="number" [(ngModel)]="b.expiresInDays" name="bexp" min="1" max="365" [disabled]="b.noExpiry" /></label>
                 <label class="checkbox" style="align-self:end"><input type="checkbox" [(ngModel)]="b.noExpiry" name="bnoexp" /><span>No expiry</span></label>
@@ -99,7 +99,7 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
                 </div>
                 <p class="faint small">Stopping or completing archives the venture, releases its unused credits and cancels its open human tasks.</p>
               } @else {
-                <div class="notice">There are no active ventures to change. <a routerLink="/proposals/new" [queryParams]="{ kind: 'CREATE_VENTURE' }" (click)="setKind('CREATE_VENTURE')">Propose one instead.</a></div>
+                <div class="notice">There is no active venture to change. <a routerLink="/venture">Choose one from the idea pool.</a></div>
               }
             }
             @case ('REWARD_EXCEPTION') {
@@ -107,11 +107,11 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
                 <label class="field full"><span>Human task title</span><input type="text" [(ngModel)]="rx.title" name="rxtitle" maxlength="140" /></label>
                 <label class="field full"><span>Instructions</span><textarea [(ngModel)]="rx.instructions" name="rxinst" rows="3"></textarea></label>
                 <label class="field full"><span>Evidence required</span><textarea [(ngModel)]="rx.evidence" name="rxev" rows="2"></textarea></label>
-                <label class="field"><span>Reward (SH) <span class="field-hint">{{ store.reserveLeft() | sh }} left in reserve</span></span><input type="number" [(ngModel)]="rx.rewardSh" name="rxsh" min="0.1" step="0.1" /></label>
+                <label class="field"><span>Reward (shares) <span class="field-hint">{{ store.reserveLeft() | sh }} left in reserve</span></span><input type="number" [(ngModel)]="rx.rewardSh" name="rxsh" min="0.1" step="0.1" /></label>
               </div>
             }
             @case ('AMEND_CHARTER') {
-              <p class="notice info">Constitutional: needs {{ constitutionalText() }}. Only the fields you change are included.</p>
+              <p class="notice info">Charter change: needs {{ constitutionalText() }}. Only the fields you change are included.</p>
               <div class="form-grid">
                 <label class="field"><span>Ordinary threshold</span>
                   <select [(ngModel)]="ch.ordinary" name="cord">@for (t of thresholds; track key(t)) { <option [value]="key(t)">{{ describe(t) }}</option> }</select></label>
@@ -121,14 +121,14 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
                   <select [(ngModel)]="ch.quorum" name="cq">@for (q of quorums; track key(q)) { <option [value]="key(q)">{{ q.num }}/{{ q.den }} of eligible weight</option> }</select></label>
                 <label class="field"><span>Default vote deadline (hours)</span><input type="number" [(ngModel)]="ch.deadline" name="cdl" min="1" max="720" [disabled]="ch.noDeadline" /></label>
                 <label class="checkbox" style="align-self:end"><input type="checkbox" [(ngModel)]="ch.noDeadline" name="cnodl" /><span>No default deadline</span></label>
-                <label class="field"><span>Small reward (SH)</span><input type="number" [(ngModel)]="ch.small" name="csmall" step="0.1" min="0.1" /></label>
-                <label class="field"><span>Medium reward (SH)</span><input type="number" [(ngModel)]="ch.medium" name="cmed" step="0.1" min="0.1" /></label>
-                <label class="field"><span>Large reward (SH)</span><input type="number" [(ngModel)]="ch.large" name="clarge" step="0.1" min="0.1" /></label>
-                <label class="field"><span>Exceptional reward (SH)</span><input type="number" [(ngModel)]="ch.exceptional" name="cexc" step="0.1" min="0.1" /></label>
-                <label class="field"><span>Reward reserve cap (SH)</span><input type="number" [(ngModel)]="ch.reserve" name="cres" step="0.1" min="0" /></label>
-                <label class="field"><span>CR per model call</span><input type="number" [(ngModel)]="ch.priceModel" name="cpm" min="0" step="1" /></label>
-                <label class="field"><span>CR per page read</span><input type="number" [(ngModel)]="ch.pricePage" name="cpp" min="0" step="1" /></label>
-                <label class="field"><span>CR per web search</span><input type="number" [(ngModel)]="ch.priceSearch" name="cps" min="0" step="1" /></label>
+                <label class="field"><span>Small reward (shares)</span><input type="number" [(ngModel)]="ch.small" name="csmall" step="0.1" min="0.1" /></label>
+                <label class="field"><span>Medium reward (shares)</span><input type="number" [(ngModel)]="ch.medium" name="cmed" step="0.1" min="0.1" /></label>
+                <label class="field"><span>Large reward (shares)</span><input type="number" [(ngModel)]="ch.large" name="clarge" step="0.1" min="0.1" /></label>
+                <label class="field"><span>Exceptional reward (shares)</span><input type="number" [(ngModel)]="ch.exceptional" name="cexc" step="0.1" min="0.1" /></label>
+                <label class="field"><span>Reward reserve cap (shares)</span><input type="number" [(ngModel)]="ch.reserve" name="cres" step="0.1" min="0" /></label>
+                <label class="field"><span>Credits per model call</span><input type="number" [(ngModel)]="ch.priceModel" name="cpm" min="0" step="1" /></label>
+                <label class="field"><span>Credits per page read</span><input type="number" [(ngModel)]="ch.pricePage" name="cpp" min="0" step="1" /></label>
+                <label class="field"><span>Credits per web search</span><input type="number" [(ngModel)]="ch.priceSearch" name="cps" min="0" step="1" /></label>
                 <label class="field"><span>Tool calls per worker run</span><input type="number" [(ngModel)]="ch.capTools" name="cct" min="1" step="1" /></label>
                 <label class="field"><span>Model calls per worker run</span><input type="number" [(ngModel)]="ch.capModel" name="ccm" min="1" step="1" /></label>
                 <label class="field"><span>Minutes per worker run</span><input type="number" [(ngModel)]="ch.capMinutes" name="ccmin" min="1" step="1" /></label>
@@ -196,7 +196,7 @@ export class ProposalNewPage implements OnInit {
   protected key = fkey;
   protected describe = describeFraction;
 
-  protected kind = signal<ActionKind>('CREATE_VENTURE');
+  protected kind = signal<ActionKind>('AUTHORIZE_BUDGET');
   protected source: ProposalSource = 'human';
   protected title = '';
   protected summary = '';

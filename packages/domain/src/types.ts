@@ -93,6 +93,55 @@ export interface VentureDraft {
   stopCriteria: string;
 }
 
+/** A candidate venture in the idea pool (D43). */
+export interface IdeaDraft {
+  name: string;
+  customer: string;
+  problem: string;
+  hypothesis: string;
+  founderFit: string;
+  howToTest: string;
+}
+
+export type IdeaVerdict = 'strong' | 'mixed' | 'weak';
+
+export interface IdeaCheck {
+  verdict: IdeaVerdict;
+  notes: string;
+  citations: string[];
+  runId: string;
+  at: ISODate;
+}
+
+export interface Idea extends IdeaDraft {
+  id: string;
+  source: 'human' | 'agent';
+  authorId: string;
+  state: 'candidate' | 'chosen' | 'withdrawn';
+  check: IdeaCheck | null;
+  ventureId: string | null;
+  createdAt: ISODate;
+}
+
+/** Approval vote over the idea pool; round 2 is a pick-one runoff between tied ideas (D43). */
+export interface IdeaBallot {
+  id: string;
+  number: number;
+  round: 1 | 2;
+  runoffOf: string | null;
+  candidateIds: string[];
+  budget: number;
+  status: 'OPEN' | 'DECIDED' | 'NO_DECISION' | 'RUNOFF' | 'CANCELLED';
+  snapshot: VoteSnapshot;
+  ballots: { memberId: string; ideaIds: string[]; castAt: ISODate }[];
+  tally: { ideaId: string; units: number }[] | null;
+  winnerId: string | null;
+  note: string | null;
+  openedAt: ISODate;
+  deadline: ISODate | null;
+  resolvedAt: ISODate | null;
+}
+
 export interface TaskDraft {
   title: string;
   instructions: string;
@@ -228,7 +277,8 @@ export interface Venture {
   stage: VentureStage;
   stageBeforePause: VentureStage | null;
   pivots: { at: ISODate; previousHypothesis: string; proposalId: string }[];
-  createdByProposalId: string;
+  createdByProposalId: string | null;
+  createdByBallotId?: string | null;
   createdAt: ISODate;
   archivedAt: ISODate | null;
 }
@@ -306,7 +356,7 @@ export interface ProposalInput {
 
 // ---------- agent ----------
 
-export type AgentPurpose = 'founding_advice' | 'discover' | 'validate_idea' | 'execute' | 'redraft' | 'incorporate_evidence' | 'incorporate_answer' | 'next_step';
+export type AgentPurpose = 'founding_advice' | 'check_ideas' | 'discover' | 'validate_idea' | 'execute' | 'redraft' | 'incorporate_evidence' | 'incorporate_answer' | 'next_step';
 export type AgentRunState = 'queued' | 'running' | 'completed' | 'blocked' | 'failed' | 'interrupted' | 'cancelled';
 export type AgentOutcome =
   | 'completed_scope' | 'needs_decision' | 'needs_input'
@@ -350,6 +400,8 @@ export type AgentOutput =
   | { type: 'record_finding'; label: 'web_sourced' | 'hypothesis'; statement: string; sourceUrl: string | null }
   | { type: 'create_artifact'; title: string; artifactType: string; content: string }
   | { type: 'founding_recommendation'; value: FoundingValue; rationale: string }
+  | { type: 'suggest_idea'; idea: IdeaDraft; verdict: IdeaVerdict; notes: string; citations: string[] }
+  | { type: 'check_idea'; ideaId: string; verdict: IdeaVerdict; notes: string; citations: string[] }
   | { type: 'report_blocker'; message: string };
 
 export interface AuditEvent {
@@ -396,6 +448,8 @@ export interface OrgState {
   achievements: AchievementUnlock[];
   agentRuns: AgentRun[];
   founding: FoundingState;
+  ideas: Idea[];
+  ideaBallots: IdeaBallot[];
   nextProposalNumber: number;
 }
 

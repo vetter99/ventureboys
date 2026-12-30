@@ -2,10 +2,10 @@ import { fail, DomainError } from './errors';
 import {
   ACTIVE_STAGES, DEFAULT_RULES, FOUNDING_ALLOWANCE, INITIAL_CREDITS, INITIAL_SHARE_UNITS, STAGE_ORDER,
   activeVenture, categoryFor, creditSummary, currentCharter, evaluateAtDeadline, evaluateOpen,
-  formatShares, foundingComplete, memberUnits, requestedCreditsFor, reserveRemaining, tally, tierUnits,
+  formatShares, foundingComplete, memberUnits, thresholdMet, requestedCreditsFor, reserveRemaining, tally, tierUnits,
 } from './rules';
 import {
-  AgentOutcome, AgentOutput, AgentPurpose, AgentRun, AgentStep, CharterChanges, CharterRules, CommandContext, FindingLabel, FounderProfile,
+  AgentOutcome, AgentOutput, AgentPurpose, AgentRun, AgentStep, CharterChanges, Idea, IdeaBallot, IdeaDraft, IdeaVerdict, VentureDraft, CharterRules, CommandContext, FindingLabel, FounderProfile,
   FoundingValue, OrgState, Proposal, ProposalAction, ProposalInput, ProposalSource, RewardTier, StartPath, TaskDraft, VentureStage, VoteChoice,
 } from './types';
 
@@ -39,6 +39,12 @@ export type Command =
   // ----- agent runtime (issued by the server's agent worker, never by the browser) -----
   | { type: 'RequestNextStep' }
   | { type: 'RequestFoundingAdvice' }
+  | { type: 'AddIdea'; idea: IdeaDraft }
+  | { type: 'WithdrawIdea'; ideaId: string }
+  | { type: 'RequestMoreIdeas' }
+  | { type: 'OpenIdeaBallot'; budget: number; deadlineHours?: number | null }
+  | { type: 'CastIdeaBallot'; ballotId: string; ideaIds: string[] }
+  | { type: 'CancelIdeaBallot'; ballotId: string; reason: string }
   | { type: 'StartAgentRun'; runId: string }
   | { type: 'RecordAgentStep'; runId: string; step: { kind: AgentStep['kind']; input: string; result: string; status: AgentStep['status'] }; cost: number }
   | { type: 'PersistAgentOutput'; runId: string; output: AgentOutput }
@@ -79,6 +85,8 @@ export function emptyState(): OrgState {
     achievements: [],
     agentRuns: [],
     founding: { decided: {}, advice: {} },
+    ideas: [],
+    ideaBallots: [],
     nextProposalNumber: 1,
   };
 }
@@ -116,6 +124,12 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'SetAgentPaused': setAgentPaused(s, cmd.paused, ctx); break;
     case 'RequestNextStep': requestNextStep(s, ctx); break;
     case 'RequestFoundingAdvice': requestFoundingAdvice(s, ctx); break;
+    case 'AddIdea': addIdea(s, cmd.idea, 'human', ctx); break;
+    case 'WithdrawIdea': withdrawIdea(s, cmd.ideaId, ctx); break;
+    case 'RequestMoreIdeas': requestMoreIdeas(s, ctx); break;
+    case 'OpenIdeaBallot': openIdeaBallot(s, cmd.budget, cmd.deadlineHours, ctx); break;
+    case 'CastIdeaBallot': castIdeaBallot(s, cmd.ballotId, cmd.ideaIds, ctx); break;
+    case 'CancelIdeaBallot': cancelIdeaBallot(s, cmd.ballotId, cmd.reason, ctx); break;
     case 'StartAgentRun': startRun(s, cmd.runId, ctx); break;
     case 'RecordAgentStep': recordStep(s, cmd.runId, cmd.step, cmd.cost, ctx); break;
     case 'PersistAgentOutput': persistOutput(s, cmd.runId, cmd.output, ctx); break;
@@ -130,7 +144,8 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
 
 /** True when Tick would change anything (avoids needless writes). */
 export function tickDue(state: OrgState, now: string): boolean {
-  return state.proposals.some(p => p.status === 'OPEN' && p.deadline !== null && p.deadline <= now)
+  return (state.ideaBallots ?? []).some(b => b.status === 'OPEN' && b.deadline !== null && b.deadline <= now)
+    || state.proposals.some(p => p.status === 'OPEN' && p.deadline !== null && p.deadline <= now)
     || state.reservations.some(r => r.state === 'active' && r.expiresAt !== null && r.expiresAt <= now);
 }
 
@@ -166,7 +181,7 @@ function completeSetup(s: OrgState, cmd: Extract<Command, { type: 'CompleteSetup
   reserveCredits(s, ctx, { scope: 'operations', ventureId: null, proposalId: null, allowedUse: 'Founding allowance: initial discovery, drafting and next-step assessments', amount: FOUNDING_ALLOWANCE, expiresAt: null });
   s.shareJournal.push({ id: ctx.newId(), memberId: ctx.actorId, unitsDelta: INITIAL_SHARE_UNITS, sourceType: 'founding', sourceId: null, reason: 'Founding shares', reviewerId: null, key: 'issue:founding', at: ctx.now });
   s.rewardReserve = { capUnits: DEFAULT_RULES.rewardReserveCapTenths, reservedUnits: 0, issuedUnits: 0 };
-  const ev = audit(s, ctx, 'charter_activated', 'organization', s.organization.id, `Charter activated for ${name}: 10,000 CR treasury (500 CR founding allowance), 1,000 SH to ${founderName}`);
+  const ev = audit(s, ctx, 'charter_activated', 'organization', s.organization.id, `Charter activated for ${name}: 10,000 credits treasury (500-credit founding allowance), 1,000 shares to ${founderName}`);
   unlock(s, ctx, 'founder', ev);
   // Founder decision D32: the founder profile is the first human task, not a setup step.
   const units = tierUnits(DEFAULT_RULES, 'small');
@@ -179,7 +194,7 @@ function completeSetup(s: OrgState, cmd: Extract<Command, { type: 'CompleteSetup
     tier: 'small', rewardUnits: units, state: 'claimed', assigneeId: ctx.actorId, evidence: null, revisionNote: null,
     reviewerId: null, selfVerified: false, sourceProposalId: null, special: 'founder_profile', createdAt: ctx.now, verifiedAt: null,
   });
-  audit(s, ctx, 'human_task_published', 'human_task', taskId, `Human task published: Complete your founder profile (${formatShares(units)} SH)`, 'system');
+  audit(s, ctx, 'human_task_published', 'human_task', taskId, `Human task published: Complete your founder profile (${formatShares(units)} shares)`, 'system');
 }
 
 const EMPTY_PROFILE: FounderProfile = { skills: '', experience: '', problems: '', customerAccess: '', assets: '', interests: '', constraints: '' };
@@ -299,12 +314,12 @@ function checkPreconditions(s: OrgState, a: ProposalAction) {
       break;
     }
     case 'REWARD_EXCEPTION':
-      if (reserveRemaining(s) < a.rewardTenths) fail('reserve_exhausted', `The reward reserve has ${formatShares(reserveRemaining(s))} SH left, not enough for ${formatShares(a.rewardTenths)} SH.`);
+      if (reserveRemaining(s) < a.rewardTenths) fail('reserve_exhausted', `The reward reserve has ${formatShares(reserveRemaining(s))} shares left, not enough for ${formatShares(a.rewardTenths)} shares.`);
       break;
     case 'AMEND_CHARTER': {
       const merged = validateRules(a.changes, currentCharter(s).rules);
       const used = s.rewardReserve.reservedUnits + s.rewardReserve.issuedUnits;
-      if (merged.rewardReserveCapTenths < used) fail('invalid_input', `The reward reserve can't go below the ${formatShares(used)} SH already reserved or issued.`);
+      if (merged.rewardReserveCapTenths < used) fail('invalid_input', `The reward reserve can't go below the ${formatShares(used)} shares already reserved or issued.`);
       break;
     }
   }
@@ -312,7 +327,7 @@ function checkPreconditions(s: OrgState, a: ProposalAction) {
 
 function checkCredits(s: OrgState, amount: number) {
   const { available } = creditSummary(s);
-  if (amount > available) fail('insufficient_credits', `This needs ${amount.toLocaleString('en-US')} CR but only ${available.toLocaleString('en-US')} CR is available.`);
+  if (amount > available) fail('insufficient_credits', `This needs ${amount.toLocaleString('en-US')} credits but only ${available.toLocaleString('en-US')} credits are available.`);
 }
 
 function createProposal(s: OrgState, cmd: Extract<Command, { type: 'CreateProposal' }>, ctx: CommandContext) {
@@ -456,24 +471,28 @@ function executeApproved(s: OrgState, p: Proposal, ctx: CommandContext) {
   }
 }
 
+function createVenture(s: OrgState, ctx: CommandContext, v: VentureDraft, budget: number, src: { proposalId: string | null; ballotId: string | null }): string {
+  const id = ctx.newId();
+  s.ventures.push({ id, ...v, stage: 'DISCOVERY', stageBeforePause: null, pivots: [], createdByProposalId: src.proposalId, createdByBallotId: src.ballotId, createdAt: ctx.now, archivedAt: null });
+  if (budget > 0) reserveCredits(s, ctx, { scope: 'venture', ventureId: id, proposalId: src.proposalId, allowedUse: `Research and validation for ${v.name}`, amount: budget, expiresAt: null });
+  const ev = audit(s, ctx, 'venture_created', 'venture', id, `Venture created: ${v.name}${budget > 0 ? ` (${budget.toLocaleString('en-US')} credits reserved)` : ''}`, 'system');
+  unlock(s, ctx, 'first_venture', ev);
+  return id;
+}
+
 function applyAction(s: OrgState, p: Proposal, ctx: CommandContext) {
   const a = p.action;
   switch (a.kind) {
-    case 'CREATE_VENTURE': {
-      const id = ctx.newId();
-      s.ventures.push({ id, ...a.venture, stage: 'DISCOVERY', stageBeforePause: null, pivots: [], createdByProposalId: p.id, createdAt: ctx.now, archivedAt: null });
-      if (a.budget > 0) reserveCredits(s, ctx, { scope: 'venture', ventureId: id, proposalId: p.id, allowedUse: `Research and validation for ${a.venture.name}`, amount: a.budget, expiresAt: null });
-      const ev = audit(s, ctx, 'venture_created', 'venture', id, `Venture created: ${a.venture.name}${a.budget > 0 ? ` (${a.budget.toLocaleString('en-US')} CR reserved)` : ''}`, 'system');
-      unlock(s, ctx, 'first_venture', ev);
+    case 'CREATE_VENTURE':
+      createVenture(s, ctx, a.venture, a.budget, { proposalId: p.id, ballotId: null });
       break;
-    }
     case 'AUTHORIZE_BUDGET': {
       const v = a.scope === 'venture' ? activeVenture(s) : null;
       reserveCredits(s, ctx, {
         scope: a.scope, ventureId: v?.id ?? null, proposalId: p.id, allowedUse: a.allowedUse, amount: a.amount,
         expiresAt: a.expiresInDays === null ? null : addHours(ctx.now, a.expiresInDays * 24),
       });
-      audit(s, ctx, 'budget_reserved', 'proposal', p.id, `${a.amount.toLocaleString('en-US')} CR reserved for ${v ? v.name : 'operations'}`, 'system');
+      audit(s, ctx, 'budget_reserved', 'proposal', p.id, `${a.amount.toLocaleString('en-US')} credits reserved for ${v ? v.name : 'operations'}`, 'system');
       break;
     }
     case 'CHANGE_VENTURE_STAGE': {
@@ -521,8 +540,12 @@ function applyAction(s: OrgState, p: Proposal, ctx: CommandContext) {
       audit(s, ctx, 'founding_decided', 'founding', a.value.key, `Founding decision: ${FOUNDING_TITLES[a.value.key]} = ${describeFoundingValue(a.value)}`, 'system');
       if (!wasComplete && foundingComplete(s)) {
         audit(s, ctx, 'founding_complete', 'founding', null, 'Founding track complete. Workers can start venture work.', 'system');
+        const org = s.organization!;
+        if (org.idea && !s.ideas.some(i => i.source === 'human' && i.problem === org.idea)) {
+          addIdea(s, { name: 'Our starting idea', customer: 'To be refined', problem: org.idea, hypothesis: 'To be refined by the workers\u2019 check', founderFit: '', howToTest: '' }, 'human', ctx);
+        }
         const profileDone = s.humanTasks.some(t => t.special === 'founder_profile' && (t.state === 'submitted' || t.state === 'verified'));
-        if (profileDone && !activeVenture(s)) enqueueRun(s, ctx, s.organization!.startPath === 'own_idea' ? 'validate_idea' : 'discover', 'Founding track complete', null);
+        if (profileDone && !activeVenture(s)) enqueueRun(s, ctx, 'discover', 'Founding track complete', null);
       }
       break;
     }
@@ -561,6 +584,9 @@ export function cleanFoundingValue(v: FoundingValue): FoundingValue {
 }
 
 function tick(s: OrgState, ctx: CommandContext) {
+  for (const b of s.ideaBallots ?? []) {
+    if (b.status === 'OPEN' && b.deadline !== null && b.deadline <= ctx.now) resolveIdeaBallot(s, b, ctx, true);
+  }
   for (const p of s.proposals) {
     if (p.status === 'OPEN' && p.deadline !== null && p.deadline <= ctx.now) {
       resolve(s, p, evaluateAtDeadline(tally(p, s.votes)), ctx, 'system');
@@ -569,7 +595,7 @@ function tick(s: OrgState, ctx: CommandContext) {
   for (const r of s.reservations) {
     if (r.state === 'active' && r.expiresAt !== null && r.expiresAt <= ctx.now) {
       releaseReservation(s, ctx, r.id, 'Reservation expired', 'expired');
-      audit(s, ctx, 'reservation_expired', 'reservation', r.id, `Reservation expired; unused CR returned to the treasury`, 'system');
+      audit(s, ctx, 'reservation_expired', 'reservation', r.id, `Reservation expired; unused credits returned to the treasury`, 'system');
     }
   }
 }
@@ -589,7 +615,7 @@ function publishHumanTask(s: OrgState, draft: TaskDraft, tier: RewardTier, excep
   if (!['small', 'medium', 'large', 'exceptional'].includes(tier)) fail('invalid_input', 'Choose a reward tier.');
   const task = cleanTask(draft);
   const units = exception ? exception.units : tierUnits(currentCharter(s).rules, tier);
-  if (reserveRemaining(s) < units) fail('reserve_exhausted', `The reward reserve has ${formatShares(reserveRemaining(s))} SH left, not enough for this ${formatShares(units)} SH reward.`);
+  if (reserveRemaining(s) < units) fail('reserve_exhausted', `The reward reserve has ${formatShares(reserveRemaining(s))} shares left, not enough for this ${formatShares(units)} shares reward.`);
   const id = ctx.newId();
   s.rewardReserve.reservedUnits += units;
   s.humanTasks.push({
@@ -597,7 +623,7 @@ function publishHumanTask(s: OrgState, draft: TaskDraft, tier: RewardTier, excep
     assigneeId: null, evidence: null, revisionNote: null, reviewerId: null, selfVerified: false,
     sourceProposalId: exception?.proposalId ?? null, special: null, createdAt: ctx.now, verifiedAt: null,
   });
-  audit(s, ctx, 'human_task_published', 'human_task', id, `Human task published: ${task.title} (${formatShares(units)} SH)`, exception ? 'system' : 'human');
+  audit(s, ctx, 'human_task_published', 'human_task', id, `Human task published: ${task.title} (${formatShares(units)} shares)`, exception ? 'system' : 'human');
 }
 
 function claimTask(s: OrgState, id: string, ctx: CommandContext) {
@@ -629,8 +655,8 @@ function submitProfileTask(s: OrgState, id: string, profile: FounderProfile, ctx
   const own = s.organization!.startPath === 'own_idea';
   if (!foundingComplete(s)) {
     if (!s.agentRuns.some(r => r.purpose === 'founding_advice')) enqueueRun(s, ctx, 'founding_advice', 'Founder profile submitted', t.id);
-  } else if (!s.agentRuns.some(r => r.purpose === 'discover' || r.purpose === 'validate_idea')) {
-    enqueueRun(s, ctx, own ? 'validate_idea' : 'discover', 'Founder profile submitted', t.id);
+  } else if (!own && !s.agentRuns.some(r => r.purpose === 'discover')) {
+    enqueueRun(s, ctx, 'discover', 'Founder profile submitted', t.id);
   }
 }
 
@@ -646,7 +672,7 @@ function verifyTask(s: OrgState, id: string, ctx: CommandContext) {
   const isProfile = t.special === 'founder_profile';
   // The profile task is onboarding, not demand evidence, and not real-world field work.
   if (!isProfile) s.findings.push({ id: ctx.newId(), ventureId: t.ventureId, label: 'founder_evidence', statement: `${t.title}: ${t.evidence}`, sourceUrl: null, humanTaskId: t.id, createdAt: ctx.now });
-  const ev = audit(s, ctx, 'human_task_verified', 'human_task', t.id, `Verified${t.selfVerified ? ' (self-verified)' : ''}: ${t.title}; ${formatShares(t.rewardUnits)} SH issued`);
+  const ev = audit(s, ctx, 'human_task_verified', 'human_task', t.id, `Verified${t.selfVerified ? ' (self-verified)' : ''}: ${t.title}; ${formatShares(t.rewardUnits)} shares issued`);
   if (!isProfile) {
     unlock(s, ctx, 'field_work', ev);
     enqueueRun(s, ctx, 'incorporate_evidence', `Human task verified: ${t.title}`, t.id);
@@ -726,6 +752,7 @@ export const STAGES_FOR_UI = { ACTIVE_STAGES, STAGE_ORDER };
 
 const PURPOSE_TEXT: Record<AgentPurpose, string> = {
   founding_advice: 'Recommend founding decisions',
+  check_ideas: 'Check ideas in the pool',
   discover: 'Discover opportunities',
   validate_idea: 'Research your idea',
   execute: 'Work on the approved scope',
@@ -737,7 +764,7 @@ const PURPOSE_TEXT: Record<AgentPurpose, string> = {
 export function purposeText(p: AgentPurpose) { return PURPOSE_TEXT[p]; }
 
 const MAX_DRAFTS_PER_RUN = 3;
-const OPERATIONS_PURPOSES: AgentPurpose[] = ['founding_advice', 'discover', 'validate_idea'];
+const OPERATIONS_PURPOSES: AgentPurpose[] = ['founding_advice', 'check_ideas', 'discover', 'validate_idea'];
 
 /** The reservation a run may draw credits from: the active venture's budget first, then operations. */
 function pickReservation(s: OrgState, purpose: AgentPurpose): string | null {
@@ -813,7 +840,7 @@ function recordStep(s: OrgState, id: string, step: { kind: AgentStep['kind']; in
   if (cost > 0) {
     const res = s.reservations.find(x => x.id === r.reservationId);
     if (!res || res.state !== 'active') fail('insufficient_credits', 'No approved budget is available for worker activity.');
-    if (outstanding(res) < cost) fail('insufficient_credits', `The approved budget has ${outstanding(res)} CR left; this step costs ${cost} CR.`);
+    if (outstanding(res) < cost) fail('insufficient_credits', `The approved budget has ${outstanding(res)} credits left; this step costs ${cost} credits.`);
     res.consumed += cost;
     r.creditsUsed += cost;
     s.creditJournal.push({ id: ctx.newId(), type: 'consume', amount: cost, reservationId: res.id, reason: `Workers: ${step.kind}`, actorType: 'agent', key: `run:${r.id}:step:${r.steps.length + 1}`, at: ctx.now });
@@ -826,6 +853,8 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
   const r = runningRun(s, id);
   switch (o?.type) {
     case 'draft_proposal': {
+      if (o.input?.action?.kind === 'CREATE_VENTURE') fail('forbidden', 'New ventures are chosen from the idea pool. Use suggest_idea instead of drafting a Create-venture proposal.');
+      if (o.input?.action?.kind === 'FOUNDING_DECISION') fail('forbidden', 'Founding decisions are made by the founders on the Founding page.');
       const drafted = s.proposals.filter(p => p.source === 'agent' && p.createdAt >= (r.startedAt ?? '')).length;
       if (drafted >= MAX_DRAFTS_PER_RUN) fail('forbidden', `A run may draft at most ${MAX_DRAFTS_PER_RUN} proposals.`);
       buildDraft(s, o.input, 'agent', ctx, o.selfReviewNotes || null);
@@ -855,6 +884,21 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       audit(s, ctx, 'founding_advice', 'founding', value.key, `Workers recommended: ${FOUNDING_TITLES[value.key]} = ${describeFoundingValue(value)}`, 'agent');
       break;
     }
+    case 'suggest_idea': {
+      if (activeVenture(s)) fail('forbidden', 'A venture is already active. Suggest pivots through a proposal instead.');
+      const mine = s.ideas.filter(i => i.source === 'agent' && i.createdAt >= (r.startedAt ?? '')).length;
+      if (mine >= MAX_DRAFTS_PER_RUN) fail('forbidden', `A run may suggest at most ${MAX_DRAFTS_PER_RUN} ideas.`);
+      const idea = addIdea(s, o.idea, 'agent', ctx);
+      idea.check = cleanCheck(o.verdict, o.notes, o.citations, r.id, ctx);
+      break;
+    }
+    case 'check_idea': {
+      const idea = s.ideas.find(i => i.id === o.ideaId) ?? fail('not_found', 'No idea with that id is in the pool.');
+      if (idea.state !== 'candidate') fail('invalid_state', 'That idea is no longer a candidate.');
+      idea.check = cleanCheck(o.verdict, o.notes, o.citations, r.id, ctx);
+      audit(s, ctx, 'idea_checked', 'idea', idea.id, `Workers checked “${idea.name}”: ${idea.check.verdict}`, 'agent');
+      break;
+    }
     case 'report_blocker':
       r.blocker = text(o.message, 'Blocker', { required: true, max: 1000 });
       break;
@@ -878,7 +922,7 @@ function finishRun(s: OrgState, id: string, outcome: AgentOutcome, summary: stri
   r.outcome = outcome;
   r.summary = clip(String(summary ?? ''), 2000);
   r.endedAt = ctx.now;
-  audit(s, ctx, 'agent_run_finished', 'agent_run', r.id, `Workers ${r.state}: ${PURPOSE_TEXT[r.purpose]}${r.creditsUsed ? ` (${r.creditsUsed} CR)` : ''}`, 'agent');
+  audit(s, ctx, 'agent_run_finished', 'agent_run', r.id, `Workers ${r.state}: ${PURPOSE_TEXT[r.purpose]}${r.creditsUsed ? ` (${r.creditsUsed} credits)` : ''}`, 'agent');
 }
 
 function cancelRun(s: OrgState, id: string, ctx: CommandContext) {
@@ -904,4 +948,151 @@ function markInterrupted(s: OrgState, ctx: CommandContext) {
       audit(s, ctx, 'agent_run_interrupted', 'agent_run', r.id, `Worker run interrupted: ${PURPOSE_TEXT[r.purpose]}`, 'system');
     }
   }
+}
+
+// ---------------------------------------------------------------- idea pool & idea ballot (D43)
+
+function cleanIdea(d: IdeaDraft): IdeaDraft {
+  return {
+    name: text(d?.name, 'Idea name', { required: true, max: 80 }),
+    customer: text(d?.customer, 'Customer', { required: true, max: 1000 }),
+    problem: text(d?.problem, 'Problem', { required: true, max: 2000 }),
+    hypothesis: text(d?.hypothesis, 'The idea', { required: true, max: 2000 }),
+    founderFit: text(d?.founderFit, 'Why us', { max: 1500 }),
+    howToTest: text(d?.howToTest, 'How to test it', { max: 2000 }),
+  };
+}
+
+function cleanCheck(verdict: IdeaVerdict, notes: string, citations: string[], runId: string, ctx: CommandContext) {
+  if (!['strong', 'mixed', 'weak'].includes(verdict)) fail('invalid_input', 'The check verdict must be strong, mixed or weak.');
+  const cites = (citations ?? []).map(c => text(c, 'Citation', { max: 500 })).filter(Boolean).slice(0, 10);
+  return { verdict, notes: text(notes, 'Check notes', { required: true, max: 2000 }), citations: cites, runId, at: ctx.now };
+}
+
+function addIdea(s: OrgState, d: IdeaDraft, source: 'human' | 'agent', ctx: CommandContext): Idea {
+  if (!foundingComplete(s)) fail('invalid_state', 'Finish the founding decisions first. They define which ideas fit.');
+  const draft = cleanIdea(d);
+  if (s.ideas.filter(i => i.state === 'candidate').length >= 20) fail('invalid_state', 'The idea pool is full (20). Withdraw some ideas first.');
+  const idea: Idea = { id: ctx.newId(), ...draft, source, authorId: source === 'agent' ? 'agent' : ctx.actorId, state: 'candidate', check: null, ventureId: null, createdAt: ctx.now };
+  s.ideas.push(idea);
+  audit(s, ctx, 'idea_added', 'idea', idea.id, `Idea added${source === 'agent' ? ' by the workers' : ''}: ${idea.name}`, source === 'agent' ? 'agent' : 'human');
+  if (source === 'human') enqueueRun(s, ctx, 'check_ideas', `Idea added: ${idea.name}`, idea.id);
+  return idea;
+}
+
+function withdrawIdea(s: OrgState, id: string, ctx: CommandContext) {
+  const idea = s.ideas.find(i => i.id === id) ?? fail('not_found', 'Idea not found.');
+  if (idea.state !== 'candidate') fail('invalid_state', 'Only candidate ideas can be withdrawn.');
+  if (s.ideaBallots.some(b => b.status === 'OPEN' && b.candidateIds.includes(id))) fail('invalid_state', 'This idea is on an open ballot. Cancel the vote first.');
+  idea.state = 'withdrawn';
+  audit(s, ctx, 'idea_withdrawn', 'idea', idea.id, `Idea withdrawn: ${idea.name}`);
+}
+
+function requestMoreIdeas(s: OrgState, ctx: CommandContext) {
+  if (!foundingComplete(s)) fail('invalid_state', 'Finish the founding decisions first.');
+  if (activeVenture(s)) fail('invalid_state', 'A venture is already active. Pivot or stop it to choose a new one.');
+  if (s.agentRuns.some(r => (r.state === 'queued' || r.state === 'running') && r.purpose === 'discover')) fail('invalid_state', 'Workers are already looking for ideas.');
+  enqueueRun(s, ctx, 'discover', 'You asked for more ideas', null);
+}
+
+function newBallot(s: OrgState, ctx: CommandContext, round: 1 | 2, candidateIds: string[], budget: number, hours: number | null, runoffOf: string | null): IdeaBallot {
+  const charter = currentCharter(s);
+  const weights = s.members.map(m => ({ memberId: m.id, units: memberUnits(s, m.id) })).filter(w => w.units > 0);
+  const b: IdeaBallot = {
+    id: ctx.newId(), number: s.ideaBallots.length + 1, round, runoffOf, candidateIds, budget, status: 'OPEN',
+    snapshot: { rulesVersion: charter.version, threshold: structuredClone(charter.rules.ordinaryThreshold), quorum: structuredClone(charter.rules.quorum), weights, eligibleUnits: weights.reduce((a, w) => a + w.units, 0) },
+    ballots: [], tally: null, winnerId: null, note: null, openedAt: ctx.now, deadline: hours === null ? null : addHours(ctx.now, hours), resolvedAt: null,
+  };
+  s.ideaBallots.push(b);
+  return b;
+}
+
+function openIdeaBallot(s: OrgState, budget: number, deadlineHours: number | null | undefined, ctx: CommandContext) {
+  if (!foundingComplete(s)) fail('invalid_state', 'Finish the founding decisions first.');
+  if (activeVenture(s)) fail('venture_already_active', 'A venture is already active.');
+  if (s.ideaBallots.some(b => b.status === 'OPEN')) fail('invalid_state', 'An idea vote is already open.');
+  const candidates = s.ideas.filter(i => i.state === 'candidate').map(i => i.id);
+  if (!candidates.length) fail('invalid_state', 'Add at least one idea to the pool first.');
+  int(budget, 'Starting budget', 0, 1_000_000);
+  if (budget > creditSummary(s).available) fail('insufficient_credits', `The starting budget is ${budget} credits but only ${creditSummary(s).available} credits are available.`);
+  const hours = deadlineHours === undefined ? currentCharter(s).rules.defaultDeadlineHours : deadlineHours;
+  if (hours !== null) int(hours, 'Deadline (hours)', 1, 720);
+  const b = newBallot(s, ctx, 1, candidates, budget, hours, null);
+  audit(s, ctx, 'idea_vote_opened', 'idea_ballot', b.id, `Idea vote #${b.number} opened: ${candidates.length} candidate${candidates.length === 1 ? '' : 's'}, ${budget} credits starting budget for the winner`);
+}
+
+function castIdeaBallot(s: OrgState, ballotId: string, ideaIds: string[], ctx: CommandContext) {
+  const b = s.ideaBallots.find(x => x.id === ballotId) ?? fail('not_found', 'Idea vote not found.');
+  if (b.status !== 'OPEN') fail('invalid_state', 'This idea vote is closed.');
+  if (!b.snapshot.weights.some(w => w.memberId === ctx.actorId)) fail('not_eligible', 'You held no voting weight when this vote opened.');
+  const picks = [...new Set(ideaIds ?? [])];
+  if (!picks.length) fail('invalid_input', 'Select at least one idea.');
+  if (b.round === 2 && picks.length !== 1) fail('invalid_input', 'This is a runoff: pick exactly one idea.');
+  if (picks.some(id => !b.candidateIds.includes(id))) fail('invalid_input', 'You can only vote for ideas on this ballot.');
+  const existing = b.ballots.find(x => x.memberId === ctx.actorId);
+  if (existing) { existing.ideaIds = picks; existing.castAt = ctx.now; } else b.ballots.push({ memberId: ctx.actorId, ideaIds: picks, castAt: ctx.now });
+  const ev = audit(s, ctx, 'idea_vote_cast', 'idea_ballot', b.id, `Voted on idea vote #${b.number}${b.round === 2 ? ' (runoff)' : ''}: ${picks.length} idea${picks.length === 1 ? '' : 's'} selected`);
+  unlock(s, ctx, 'first_vote', ev);
+  if (b.ballots.length === b.snapshot.weights.length) resolveIdeaBallot(s, b, ctx, false);
+}
+
+function cancelIdeaBallot(s: OrgState, ballotId: string, reason: string, ctx: CommandContext) {
+  const b = s.ideaBallots.find(x => x.id === ballotId) ?? fail('not_found', 'Idea vote not found.');
+  if (b.status !== 'OPEN') fail('invalid_state', 'Only an open vote can be cancelled.');
+  b.status = 'CANCELLED'; b.resolvedAt = ctx.now; b.note = text(reason, 'Reason', { required: true, max: 500 });
+  audit(s, ctx, 'idea_vote_cancelled', 'idea_ballot', b.id, `Idea vote #${b.number} cancelled: ${b.note}`);
+}
+
+/** Share-weighted approval tally. Round 1: majority + top weight wins; ties go to a pick-one runoff. Round 2: top weight wins. */
+export function ideaTally(b: IdeaBallot) {
+  const w = new Map(b.snapshot.weights.map(x => [x.memberId, x.units]));
+  const units = new Map(b.candidateIds.map(id => [id, 0]));
+  let participated = 0;
+  for (const v of b.ballots) {
+    const wt = w.get(v.memberId) ?? 0;
+    participated += wt;
+    for (const id of v.ideaIds) units.set(id, (units.get(id) ?? 0) + wt);
+  }
+  return { units, participated };
+}
+
+function resolveIdeaBallot(s: OrgState, b: IdeaBallot, ctx: CommandContext, atDeadline: boolean) {
+  const { units, participated } = ideaTally(b);
+  b.tally = b.candidateIds.map(id => ({ ideaId: id, units: units.get(id) ?? 0 }));
+  b.resolvedAt = ctx.now;
+  const eligible = b.snapshot.eligibleUnits;
+  const noDecision = (note: string) => {
+    b.status = 'NO_DECISION'; b.note = note;
+    audit(s, ctx, 'idea_vote_resolved', 'idea_ballot', b.id, `Idea vote #${b.number}: no decision. ${note}`, atDeadline ? 'system' : 'human');
+  };
+  if (participated * b.snapshot.quorum.den < b.snapshot.quorum.num * eligible) return noDecision('Not enough owners voted.');
+  const pool = b.round === 1 ? b.candidateIds.filter(id => thresholdMet(b.snapshot.threshold, units.get(id) ?? 0, eligible)) : [...b.candidateIds];
+  if (!pool.length) return noDecision('No idea was approved by a majority of owners.');
+  const top = Math.max(...pool.map(id => units.get(id) ?? 0));
+  if (top <= 0) return noDecision('No idea received votes.');
+  let leaders = pool.filter(id => (units.get(id) ?? 0) === top);
+  if (leaders.length > 1 && b.round === 1) {
+    b.status = 'RUNOFF'; b.note = `${leaders.length} ideas tied; runoff opened.`;
+    audit(s, ctx, 'idea_vote_resolved', 'idea_ballot', b.id, `Idea vote #${b.number}: ${leaders.length} ideas tied. Runoff opened.`, 'system');
+    const hours = b.deadline ? Math.max(1, Math.round((new Date(b.deadline).getTime() - new Date(b.openedAt).getTime()) / 3_600_000)) : null;
+    const r = newBallot(s, ctx, 2, leaders, b.budget, hours, b.id);
+    audit(s, ctx, 'idea_vote_opened', 'idea_ballot', r.id, `Runoff #${r.number}: pick one of ${leaders.length} tied ideas`, 'system');
+    return;
+  }
+  if (leaders.length > 1) {
+    // Deterministic tie-break in a runoff: the idea that entered the pool first.
+    leaders = leaders.sort((x, y) => (s.ideas.find(i => i.id === x)!.createdAt < s.ideas.find(i => i.id === y)!.createdAt ? -1 : 1));
+    b.note = 'Runoff tied; the earliest-added idea wins (documented tie-break).';
+  }
+  const idea = s.ideas.find(i => i.id === leaders[0])!;
+  if (activeVenture(s)) return noDecision('Another venture became active while the vote was open.');
+  if (b.budget > creditSummary(s).available) return noDecision(`The starting budget (${b.budget} credits) is no longer available.`);
+  const bar = s.founding.decided.validation_bar?.value;
+  const success = bar && bar.key === 'validation_bar' ? `${bar.confirmations} of ${bar.conversations} real conversations confirm the problem${bar.commitments ? ` and ${bar.commitments} commit` : ''}` : '';
+  const stop = bar && bar.key === 'validation_bar' ? `Fewer than ${bar.confirmations} of ${bar.conversations} confirm the problem` : '';
+  const ventureId = createVenture(s, ctx, { name: idea.name, customer: idea.customer, problem: idea.problem, hypothesis: idea.hypothesis, founderFit: idea.founderFit, validationPlan: idea.howToTest, successCriteria: success, stopCriteria: stop }, b.budget, { proposalId: null, ballotId: b.id });
+  idea.state = 'chosen'; idea.ventureId = ventureId;
+  b.status = 'DECIDED'; b.winnerId = idea.id;
+  audit(s, ctx, 'idea_vote_resolved', 'idea_ballot', b.id, `Idea vote #${b.number}: “${idea.name}” chosen as the venture`, 'system');
+  enqueueRun(s, ctx, 'execute', `“${idea.name}” chosen by vote`, b.id);
 }

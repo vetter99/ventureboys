@@ -4,7 +4,7 @@ import { RouterLink } from '@angular/router';
 import { FounderProfile, HumanTask, RewardTier, TIER_LABELS } from '@cw/domain';
 import { FOUNDER_DEFAULTS } from '../../core/founder-defaults';
 import { Store } from '../../core/store';
-import { SHARED_PIPES } from '../../core/format';
+import { SHARED_PIPES, TERMS } from '../../core/format';
 
 type TaskTab = 'open' | 'progress' | 'done';
 
@@ -28,7 +28,7 @@ type TaskTab = 'open' | 'progress' | 'done';
       @if (view() === 'tasks') {
         <section class="stack" style="gap:1rem" aria-label="Human tasks">
           <div class="row between">
-            <span class="muted small">Reward reserve: <strong>{{ store.reserveLeft() | sh }}</strong> left</span>
+            <span class="muted small">Reward reserve: <strong>{{ store.reserveLeft() | sh }}</strong> left</span> <app-tip label="reward reserve" [text]="terms.rewardReserve" />
             <button class="primary small" (click)="creating.set(!creating())">{{ creating() ? 'Close' : 'New human task' }}</button>
           </div>
 
@@ -146,6 +146,7 @@ type TaskTab = 'open' | 'progress' | 'done';
   `,
 })
 export class TasksPage implements OnInit {
+  protected terms = TERMS;
   protected store = inject(Store);
   protected tierLabels = TIER_LABELS;
   protected tiers: Exclude<RewardTier, 'exceptional'>[] = ['small', 'medium', 'large'];
@@ -215,7 +216,7 @@ export class TasksPage implements OnInit {
 
   protected claim(t: HumanTask) { void this.store.dispatch({ type: 'ClaimHumanTask', taskId: t.id }, 'Task claimed.'); }
   protected cancelTask(t: HumanTask) { void this.store.dispatch({ type: 'CancelHumanTask', taskId: t.id }, 'Task cancelled; reward returned to the reserve.'); }
-  protected verify(t: HumanTask) { void this.store.dispatch({ type: 'VerifyHumanTask', taskId: t.id }, `Verified. ${t.rewardUnits / 10} SH issued.`); }
+  protected verify(t: HumanTask) { void this.store.dispatch({ type: 'VerifyHumanTask', taskId: t.id }, `Verified. ${t.rewardUnits / 10} ${t.rewardUnits === 10 ? 'share' : 'shares'} issued.`); }
   protected async revise(t: HumanTask) {
     if (await this.store.dispatch({ type: 'RequestRevision', taskId: t.id, note: this.notes[t.id] ?? '' }, 'Sent back for revision.')) delete this.notes[t.id];
   }

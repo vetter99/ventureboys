@@ -33,7 +33,7 @@ interface NextAction { text: string; detail?: string; cta: string; link: string;
         <a class="card venture empty-venture" routerLink="/venture">
           <span class="faint small">Venture</span>
           <h2>No venture yet</h2>
-          <p class="muted">{{ candidates() ? candidates() + ' idea' + (candidates() === 1 ? '' : 's') + ' waiting for your decision.' : 'Pick one idea to pursue. Everything else organizes around it.' }}</p>
+          <p class="muted">{{ candidates() ? candidates() + ' idea' + (candidates() === 1 ? '' : 's') + ' in the pool. Vote to choose one.' : 'Pick one idea to pursue. Everything else organizes around it.' }}</p>
         </a>
       }
 
@@ -90,7 +90,8 @@ export class DashboardPage {
     return st ? STAGE_ORDER.indexOf(st) : -1;
   });
 
-  protected candidates = computed(() => this.store.state().proposals.filter(p => p.action.kind === 'CREATE_VENTURE' && (p.status === 'DRAFT' || p.status === 'OPEN')).length);
+  protected candidates = computed(() => (this.store.state().ideas ?? []).filter(i => i.state === 'candidate').length);
+  private openBallot = computed(() => (this.store.state().ideaBallots ?? []).find(b => b.status === 'OPEN') ?? null);
 
   protected waiting = computed<Item[]>(() => {
     const out: Item[] = [];
@@ -132,7 +133,12 @@ export class DashboardPage {
     if (open) return { text: `Do the human task: ${open.title}`, detail: 'Real conversations are the strongest evidence a venture can get.', cta: 'Open task', link: '/tasks' };
     if (this.store.org()?.agentPaused && this.store.queuedRuns().length) return { text: `The workers are paused with ${this.store.queuedRuns().length} job${this.store.queuedRuns().length === 1 ? '' : 's'} waiting.`, cta: 'Resume workers', link: '/workers' };
     if (this.store.runningRun() || this.store.queuedRuns().length) return { text: 'The workers are on it. Nothing needs you right now.', cta: 'Watch the workers', link: '/workers' };
-    if (!v) return { text: 'Choose a venture to pursue.', detail: 'Ask the workers for ideas from your profile, or propose your own.', cta: 'Open Venture', link: '/venture' };
+    const ballot = this.openBallot();
+    if (!v && ballot) {
+      const voted = ballot.ballots.some(x => x.memberId === this.store.founder()?.id);
+      return { text: voted ? `Idea vote #${ballot.number} is open. Waiting on the other owners.` : `Vote on the ${ballot.round === 2 ? 'runoff' : 'idea vote'}: ${ballot.candidateIds.length} candidates.`, cta: voted ? 'View vote' : 'Vote', link: '/venture' };
+    }
+    if (!v) return { text: this.candidates() ? `Choose the venture: ${this.candidates()} idea${this.candidates() === 1 ? '' : 's'} in the pool.` : 'Choose the venture: start the idea pool.', detail: 'Add your own ideas or let workers generate them, then open the idea vote.', cta: 'Open idea pool', link: '/venture' };
     return { text: `Keep ${v.name} moving.`, detail: 'Ask the workers for the next step, or propose one yourself.', cta: 'Open Venture', link: '/venture' };
   });
 }

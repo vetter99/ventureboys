@@ -1,8 +1,8 @@
-import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { ACHIEVEMENTS, CreditEntryType, memberUnits, outstanding } from '@cw/domain';
 import { Store } from '../../core/store';
-import { SHARED_PIPES } from '../../core/format';
+import { SHARED_PIPES, TERMS } from '../../core/format';
 
 @Component({
   selector: 'app-finances',
@@ -15,18 +15,18 @@ import { SHARED_PIPES } from '../../core/format';
           <p class="sub">Two separate ledgers. Credits pay for worker activity; shares set voting weight.</p>
         </div>
       </div>
-      <p class="notice info"><span>ℹ</span><span>CR and SH are <strong>virtual</strong>. No cash value, no conversion, no transfers, and SH is not equity in any real business. There are no financial integrations.</span></p>
+      <p class="notice info"><span>ℹ</span><span>Credits and shares are <strong>virtual</strong>. No cash value, no conversion, no transfers, and shares are not equity in any real business. There are no financial integrations.</span></p>
 
       <div class="tabs" role="tablist" aria-label="Finances sections">
-        <button role="tab" [attr.aria-selected]="tab() === 'treasury'" (click)="tab.set('treasury')">Treasury <span class="faint">{{ c().available | cr }}</span></button>
-        <button role="tab" [attr.aria-selected]="tab() === 'shares'" (click)="tab.set('shares')">Shares <span class="faint">{{ store.myUnits() | sh }}</span></button>
+        <a role="tab" routerLink="/finances/treasury" [attr.aria-selected]="tab() === 'treasury'">Treasury <span class="faint">{{ c().available | cr }}</span></a>
+        <a role="tab" routerLink="/finances/shares" [attr.aria-selected]="tab() === 'shares'">Shares <span class="faint">{{ store.myUnits() | sh }} · {{ store.myPct() }}</span></a>
       </div>
 
       @if (tab() === 'treasury') {
       <section class="grid cols-4">
-        <div class="card stat"><span class="label">Balance</span><span class="value">{{ c().balance | cr }}</span><span class="hint">issued minus spent</span></div>
-        <div class="card stat"><span class="label">Available</span><span class="value">{{ c().available | cr }}</span><span class="hint">free to authorize</span></div>
-        <div class="card stat"><span class="label">Reserved</span><span class="value">{{ c().reserved | cr }}</span><span class="hint">approved, not yet used</span></div>
+        <div class="card stat"><span class="label">Balance <app-tip label="balance" [text]="terms.balance" /></span><span class="value">{{ c().balance | cr }}</span><span class="hint">issued minus spent</span></div>
+        <div class="card stat"><span class="label">Available <app-tip label="available" [text]="terms.credits" /></span><span class="value">{{ c().available | cr }}</span><span class="hint">free to authorize</span></div>
+        <div class="card stat"><span class="label">Reserved <app-tip label="reserved" [text]="terms.reserved" /></span><span class="value">{{ c().reserved | cr }}</span><span class="hint">approved, not yet used</span></div>
         <div class="card stat"><span class="label">Spent</span><span class="value">{{ c().spent | cr }}</span><span class="hint">consumed by workers</span></div>
       </section>
 
@@ -64,9 +64,9 @@ import { SHARED_PIPES } from '../../core/format';
 
       } @else {
       <section class="grid cols-4">
-        <div class="card stat"><span class="label">Outstanding</span><span class="value">{{ store.totalUnits() | sh }}</span><span class="hint">issued to members</span></div>
-        <div class="card stat"><span class="label">Your shares</span><span class="value">{{ store.myUnits() | sh }}</span><span class="hint">{{ myPct() }} voting weight</span></div>
-        <div class="card stat"><span class="label">Reward reserve left</span><span class="value">{{ store.reserveLeft() | sh }}</span><span class="hint">of {{ reserve().capUnits | sh }} cap</span></div>
+        <div class="card stat"><span class="label">Outstanding <app-tip label="outstanding" [text]="terms.outstanding" /></span><span class="value">{{ store.totalUnits() | sh }}</span><span class="hint">issued to members</span></div>
+        <div class="card stat"><span class="label">Your shares <app-tip label="your shares" [text]="terms.shares" /></span><span class="value">{{ store.myUnits() | sh }} <span class="faint" style="font-size:1rem">{{ store.myPct() }}</span></span><span class="hint">of the voting weight</span></div>
+        <div class="card stat"><span class="label">Reward reserve left <app-tip label="reward reserve left" [text]="terms.rewardReserve" /></span><span class="value">{{ store.reserveLeft() | sh }}</span><span class="hint">of {{ reserve().capUnits | sh }} cap</span></div>
         <div class="card stat"><span class="label">Rewards issued</span><span class="value">{{ reserve().issuedUnits | sh }}</span><span class="hint">{{ reserve().reservedUnits | sh }} set aside for open tasks</span></div>
       </section>
 
@@ -88,7 +88,7 @@ import { SHARED_PIPES } from '../../core/format';
             <span class="approve" [style.width.%]="reservePct().issued"></span><span class="fill" [style.width.%]="reservePct().reserved"></span>
           </div>
           <div class="row small muted" style="margin-top:.5rem"><span><span class="label-founder">●</span> issued {{ reserve().issuedUnits | sh }}</span><span><span style="color:var(--accent)">●</span> set aside {{ reserve().reservedUnits | sh }}</span><span>remaining {{ store.reserveLeft() | sh }}</span></div>
-          <p class="faint small" style="margin-top:.75rem">Changing the cap needs a constitutional proposal. There is no unlimited issuance.</p>
+          <p class="faint small" style="margin-top:.75rem">Changing the cap needs a charter change proposal (two thirds of share weight). There is no unlimited issuance.</p>
         </section>
       </div>
 
@@ -127,10 +127,11 @@ import { SHARED_PIPES } from '../../core/format';
     .ach li.on .badge { background: var(--accent-soft); color: var(--accent-strong); }
   `,
 })
-export class TreasuryPage implements OnInit {
+export class TreasuryPage {
+  /** Set by the route (finances/treasury or finances/shares). */
   readonly tabParam = input<string | undefined>(undefined, { alias: 'tab' });
-  protected tab = signal<'treasury' | 'shares'>('treasury');
-  ngOnInit() { if (this.tabParam() === 'shares') this.tab.set('shares'); }
+  protected tab = computed<'treasury' | 'shares'>(() => (this.tabParam() === 'shares' ? 'shares' : 'treasury'));
+  protected terms = TERMS;
   protected achievements = computed(() => {
     const unlocked = new Set(this.store.state().achievements.map(a => a.key));
     return ACHIEVEMENTS.map(a => ({ ...a, unlocked: unlocked.has(a.key) }));
@@ -146,7 +147,6 @@ export class TreasuryPage implements OnInit {
   protected reservations = computed(() => [...this.store.state().reservations].reverse());
   protected journal = computed(() => [...this.store.state().creditJournal].reverse().filter(e => this.crFilter() === 'all' || e.type === this.crFilter()));
   protected shareJournal = computed(() => [...this.store.state().shareJournal].reverse());
-  protected myPct = computed(() => this.fmtPct(this.store.myUnits(), this.store.totalUnits()));
   protected owners = computed(() => {
     const total = this.store.totalUnits();
     return this.store.state().members.map(m => {

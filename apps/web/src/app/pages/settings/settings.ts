@@ -1,10 +1,10 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { FOUNDING_KEYS, FOUNDING_TITLES, STARTUP_PRINCIPLES, FounderProfile, describeFoundingValue, describeFraction, formatShares } from '@cw/domain';
+import { FOUNDING_KEYS, FOUNDING_TITLES, BUSINESS_PRINCIPLES, FounderProfile, describeFoundingValue, describeFraction, formatShares } from '@cw/domain';
 import { Store } from '../../core/store';
 import { Toasts } from '../../core/toasts';
-import { SHARED_PIPES } from '../../core/format';
+import { SHARED_PIPES, TERMS } from '../../core/format';
 
 @Component({
   selector: 'app-settings',
@@ -50,13 +50,13 @@ import { SHARED_PIPES } from '../../core/format';
           }
           <dt>Started with</dt><dd>{{ store.org()?.startPath === 'own_idea' ? 'Own idea: ' + store.org()?.idea : 'Opportunity discovery from the founder profile' }}</dd>
           <dt>Voting</dt><dd>Share-weighted</dd>
-          <dt>Ordinary proposals</dt><dd>{{ describe(r().ordinaryThreshold) }}</dd>
-          <dt>Charter changes</dt><dd>{{ describe(r().constitutionalThreshold) }}</dd>
-          <dt>Quorum</dt><dd>{{ r().quorum.num }}/{{ r().quorum.den }} of eligible weight</dd>
+          <dt>Ordinary proposals <app-tip label="ordinary proposals" [text]="terms.ordinary" /></dt><dd>{{ describe(r().ordinaryThreshold) }}</dd>
+          <dt>Charter changes <app-tip label="charter changes" [text]="terms.constitutional" /></dt><dd>{{ describe(r().constitutionalThreshold) }}</dd>
+          <dt>Quorum <app-tip label="quorum" [text]="terms.quorum" /></dt><dd>{{ r().quorum.num }}/{{ r().quorum.den }} of all share weight must vote</dd>
           <dt>Default deadline</dt><dd>{{ r().defaultDeadlineHours === null ? 'None' : r().defaultDeadlineHours + ' hours' }}</dd>
-          <dt>Human task rewards</dt><dd>Small {{ sh(r().rewardTiersTenths.small) }} · Medium {{ sh(r().rewardTiersTenths.medium) }} · Large {{ sh(r().rewardTiersTenths.large) }} · Exceptional {{ sh(r().rewardTiersTenths.exceptional) }} SH</dd>
-          <dt>Reward reserve</dt><dd>{{ sh(r().rewardReserveCapTenths) }} SH</dd>
-          <dt>Worker costs</dt><dd>{{ r().creditPrices.modelCall }} CR per model call · {{ r().creditPrices.pageRead }} per page read · {{ r().creditPrices.webSearch }} per search</dd>
+          <dt>Human task rewards</dt><dd>Small {{ sh(r().rewardTiersTenths.small) }} · Medium {{ sh(r().rewardTiersTenths.medium) }} · Large {{ sh(r().rewardTiersTenths.large) }} · Exceptional {{ sh(r().rewardTiersTenths.exceptional) }} shares</dd>
+          <dt>Reward reserve <app-tip label="reward reserve" [text]="terms.rewardReserve" /></dt><dd>{{ sh(r().rewardReserveCapTenths) }} shares</dd>
+          <dt>Worker costs</dt><dd>{{ r().creditPrices.modelCall }} credits per model call · {{ r().creditPrices.pageRead }} per page read · {{ r().creditPrices.webSearch }} per search</dd>
           <dt>Worker run caps</dt><dd>{{ r().runCaps.toolCalls }} tool calls · {{ r().runCaps.modelCalls }} model calls · {{ r().runCaps.minutes }} min · {{ r().dailySearchCap }} searches/day</dd>
         </dl>
         @if (store.state().charters.length > 1) {
@@ -73,7 +73,7 @@ import { SHARED_PIPES } from '../../core/format';
       } @else if (tab() === 'principles') {
       <section class="card">
         <div class="card-head"><h2>How we pursue ideas</h2></div>
-        <p class="muted small" style="margin-bottom:.8rem">Built-in guardrails. Every worker run includes these, and every drafted proposal is self-reviewed against them. Paraphrased from Paul Graham's essays and closely related YC advice.</p>
+        <p class="muted small" style="margin-bottom:.8rem">Built-in guardrails. Every worker run includes these, and every drafted proposal is self-reviewed against them. Aimed at a simple, solid side business run online. Paraphrased from Paul Graham, The Mom Test and bootstrapping advice.</p>
         <ul class="list">
           @for (pr of principles; track pr.title) { <li><strong>{{ pr.title }}</strong><p class="muted small">{{ pr.text }}</p><p class="faint small">{{ pr.source }}</p></li> }
         </ul>
@@ -100,8 +100,9 @@ import { SHARED_PIPES } from '../../core/format';
   `,
 })
 export class SettingsPage {
+  protected terms = TERMS;
   protected tab = signal<'profile' | 'charter' | 'principles' | 'system'>('profile');
-  protected principles = STARTUP_PRINCIPLES;
+  protected principles = BUSINESS_PRINCIPLES;
   protected store = inject(Store);
   private toasts = inject(Toasts);
   private router = inject(Router);

@@ -1,9 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ACTION_LABELS, Finding, STAGE_LABELS, STAGE_ORDER, Venture, outstanding } from '@cw/domain';
+import { ACTION_LABELS, Finding, IdeaBallot, IdeaDraft, STAGE_LABELS, STAGE_ORDER, Venture, outstanding } from '@cw/domain';
 import { Store } from '../../core/store';
-import { SHARED_PIPES, safeUrl, statusTone } from '../../core/format';
+import { SHARED_PIPES, safeUrl, statusTone, TERMS } from '../../core/format';
 
 type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
 
@@ -61,7 +61,7 @@ type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
                   </div>
                 </section>
                 <section class="card">
-                  <div class="stat"><span class="label">Budget left</span><span class="value">{{ budgetLeft() | cr }}</span></div>
+                  <div class="stat"><span class="label">Budget left <app-tip label="budget left" [text]="terms.credits" /></span><span class="value">{{ budgetLeft() | cr }}</span></div>
                   <a class="small" routerLink="/proposals/new" [queryParams]="{ kind: 'AUTHORIZE_BUDGET' }">Request more budget →</a>
                 </section>
               </aside>
@@ -194,33 +194,105 @@ type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
         }
       } @else {
         <header class="stack tight">
-          <h1>Venture</h1>
-          <p class="sub">Everything organizes around one venture at a time. Choose the idea to pursue.</p>
+          <h1>Choose the venture</h1>
+          <p class="sub">One venture at a time. Collect ideas, then vote. The winner becomes the venture and the workers start. You can always pivot later.</p>
         </header>
-        @if (candidates().length) {
-          <section class="stack">
-            <h2 class="small muted">Ideas waiting for your decision</h2>
-            @for (p of candidates(); track p.id) {
-              <a class="card candidate" [routerLink]="['/proposals', p.id]">
-                <div class="row between"><strong>{{ ventureName(p) }}</strong><span [class]="'chip ' + tone(p.status)">{{ p.status === 'DRAFT' ? 'needs review' : 'open vote' }}</span></div>
-                <p class="muted small">{{ p.summary }}</p>
-                @if (p.source === 'agent') { <span class="faint small">Drafted by the workers</span> }
-              </a>
-            }
-          </section>
-        }
-        <section class="card">
-          <div class="empty">
-            <h3>{{ candidates().length ? 'Or start differently' : 'No venture yet' }}</h3>
-            @if (store.org()?.idea) { <p>Your idea: “{{ store.org()?.idea }}”</p> }
-            @if (!store.foundingComplete()) { <p class="notice">Workers start looking for ventures once the <a routerLink="/founding">founding decisions</a> are made.</p> }
-            <div class="row" style="justify-content:center">
-              <button (click)="nextStep()" [disabled]="workersBusy() || !store.foundingComplete()">Ask workers for ideas</button>
-              <a class="btn primary" routerLink="/proposals/new" [queryParams]="{ kind: 'CREATE_VENTURE' }">Propose your own</a>
+
+        @if (!store.foundingComplete()) {
+          <section class="card"><div class="empty"><h3>Founding decisions first</h3><p>They define where to look and how ideas are judged.</p><a class="btn primary" routerLink="/founding">Continue founding</a></div></section>
+        } @else if (openBallot(); as b) {
+          <section class="card accent stack" aria-labelledby="ballot">
+            <div class="row between">
+              <h2 id="ballot">{{ b.round === 2 ? 'Runoff: pick one' : 'Idea vote' }} #{{ b.number }}</h2>
+              <span class="faint small">{{ b.deadline ? 'ends ' + (b.deadline | ago: store.now()) : 'no deadline' }} · {{ b.ballots.length }} of {{ b.snapshot.weights.length }} voted</span>
             </div>
-            @if (store.runningRun()) { <p class="faint small">Workers: {{ store.activity() || 'working…' }}</p> }
+            <p class="muted small">{{ b.round === 2 ? 'These ideas tied. Pick exactly one.' : 'Select every idea you would be happy to pursue. The idea approved by a majority of share weight with the most support wins; ties go to a runoff.' }} The winner gets a {{ b.budget | cr }} starting budget.</p>
+            @for (id of b.candidateIds; track id) {
+              @if (ideaById(id); as i) {
+                <label class="choice">
+                  @if (b.round === 2) { <input type="radio" name="pick" [checked]="picks().includes(id)" (change)="picks.set([id])" /> }
+                  @else { <input type="checkbox" [checked]="picks().includes(id)" (change)="togglePick(id)" /> }
+                  <div class="grow"><strong>{{ i.name }}</strong> @if (i.check) { <span [class]="'chip ' + verdictTone(i.check.verdict)">{{ i.check.verdict }}</span> }
+                    <div class="faint small">{{ i.customer }} · {{ i.problem }}</div></div>
+                </label>
+              }
+            }
+            <div class="row between">
+              <button class="ghost small" (click)="cancelBallot(b.id)">Cancel vote…</button>
+              <button class="primary" (click)="castBallot(b.id)" [disabled]="store.busy() || !picks().length">{{ myBallot(b) ? 'Change my vote' : 'Cast my vote' }}</button>
+            </div>
+            @if (myBallot(b); as mine) { <p class="faint small">You selected: {{ mine.ideaIds.map(ideaName).join(', ') }}</p> }
+          </section>
+        } @else {
+          <div class="row between">
+            <h2 class="small muted">Idea pool · {{ pool().length }}</h2>
+            <div class="row">
+              <button class="small" (click)="adding.set(!adding())">{{ adding() ? 'Close' : '+ Add your idea' }}</button>
+              <button class="small" (click)="moreIdeas()" [disabled]="workersBusy()">Generate more ideas</button>
+            </div>
           </div>
-        </section>
+          @if (store.runningRun(); as r) { <p class="faint small">Workers: {{ store.activity() || 'working…' }}</p> }
+
+          @if (adding()) {
+            <section class="card stack">
+              <div class="form-grid">
+                <label class="field"><span>Name</span><input type="text" [(ngModel)]="draft.name" name="iname" maxlength="80" /></label>
+                <label class="field"><span>Customer <span class="field-hint">who exactly?</span></span><input type="text" [(ngModel)]="draft.customer" name="icust" /></label>
+                <label class="field full"><span>Problem</span><textarea [(ngModel)]="draft.problem" name="iprob" rows="2"></textarea></label>
+                <label class="field full"><span>The idea <span class="field-hint">a testable statement</span></span><textarea [(ngModel)]="draft.hypothesis" name="ihyp" rows="2"></textarea></label>
+                <label class="field"><span>Why us</span><textarea [(ngModel)]="draft.founderFit" name="ifit" rows="2"></textarea></label>
+                <label class="field"><span>How to test it</span><textarea [(ngModel)]="draft.howToTest" name="itest" rows="2"></textarea></label>
+              </div>
+              <p class="faint small">Workers will check it against your founding criteria.</p>
+              <div class="row end"><button class="primary small" (click)="addIdea()" [disabled]="store.busy()">Add to pool</button></div>
+            </section>
+          }
+
+          @for (i of pool(); track i.id) {
+            <article class="card stack idea">
+              <div class="row between">
+                <h3>{{ i.name }}</h3>
+                <div class="row small"><span class="chip">{{ i.source === 'agent' ? 'Workers' : 'Founders' }}</span>
+                  @if (i.check) { <span [class]="'chip ' + verdictTone(i.check.verdict)">{{ i.check.verdict }}</span> } @else { <span class="chip muted">checking…</span> }</div>
+              </div>
+              <dl class="facts small">
+                <dt>Customer</dt><dd>{{ i.customer }}</dd><dt>Problem</dt><dd>{{ i.problem }}</dd><dt>Idea</dt><dd>{{ i.hypothesis }}</dd>
+                @if (i.founderFit) { <dt>Why us</dt><dd>{{ i.founderFit }}</dd> }
+                @if (i.howToTest) { <dt>How to test</dt><dd>{{ i.howToTest }}</dd> }
+              </dl>
+              @if (i.check) {
+                <div class="check small"><strong>Workers' check:</strong> {{ i.check.notes }}
+                  @for (c of i.check.citations; track c) { @if (link(c); as url) { <a [href]="url" target="_blank" rel="noopener noreferrer" class="cite">{{ c }}</a> } }</div>
+              }
+              <div class="row end"><button class="ghost small" (click)="withdraw(i.id)">Withdraw</button></div>
+            </article>
+          } @empty {
+            <section class="card"><div class="empty"><p>No ideas yet. Add your own, or let the workers generate some.</p></div></section>
+          }
+
+          @if (pool().length) {
+            <section class="card stack">
+              <h2>Ready to choose?</h2>
+              <p class="muted small">Opening the vote freezes this list. Every owner approves one or more ideas.</p>
+              <div class="row">
+                <label class="field"><span class="small">Starting budget for the winner (credits) <span class="field-hint">{{ store.credits().available | cr }} available</span></span><input type="number" [(ngModel)]="ballotBudget" name="bbudget" min="0" style="width:10rem" /></label>
+                <span class="grow"></span>
+                <button class="primary" (click)="openBallot_()" [disabled]="store.busy()">Open the idea vote</button>
+              </div>
+            </section>
+          }
+        }
+
+        @if (pastBallots().length) {
+          <details class="card">
+            <summary class="small"><strong>Past idea votes</strong> ({{ pastBallots().length }})</summary>
+            <ul class="list small" style="margin-top:.5rem">
+              @for (b of pastBallots(); track b.id) {
+                <li>#{{ b.number }}{{ b.round === 2 ? ' runoff' : '' }} · {{ b.status.toLowerCase().replace('_', ' ') }}{{ b.winnerId ? ': ' + ideaName(b.winnerId) : '' }}{{ b.note ? ' · ' + b.note : '' }}</li>
+              }
+            </ul>
+          </details>
+        }
       }
 
       @if (archived().length) {
@@ -245,12 +317,16 @@ type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
     .expand { padding: 0; width: 100%; justify-content: flex-start; color: var(--text); }
     a.candidate { color: inherit; text-decoration: none; display: flex; flex-direction: column; gap: .35rem; }
     a.candidate:hover { border-color: var(--border-strong); }
+    .idea h3 { font-size: 1.05rem; }
+    .check { padding: .6rem .8rem; border-radius: var(--radius-sm); background: var(--surface-2); display: flex; flex-direction: column; gap: .25rem; }
+    .cite { word-break: break-all; }
     .versions { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .7rem; }
     .versions li { border-left: 2px solid var(--border); padding-left: .8rem; color: var(--text-2); }
     .versions li.current { border-left-color: var(--accent); color: var(--text); }
   `,
 })
 export class VenturePage {
+  protected terms = TERMS;
   protected store = inject(Store);
   protected stageLabels = STAGE_LABELS;
   protected stageOrder = STAGE_ORDER;
@@ -321,7 +397,31 @@ export class VenturePage {
     const ids = new Set<string>([v.id, ...this.related().map(p => p.id), ...this.tasks().map(t => t.id)]);
     return this.store.state().audit.filter(e => e.subjectId && ids.has(e.subjectId)).reverse().slice(0, 40);
   });
-  protected candidates = computed(() => this.store.state().proposals.filter(p => p.action.kind === 'CREATE_VENTURE' && (p.status === 'DRAFT' || p.status === 'OPEN')).reverse());
+  protected adding = signal(false);
+  protected draft: IdeaDraft = { name: '', customer: '', problem: '', hypothesis: '', founderFit: '', howToTest: '' };
+  protected ballotBudget = 300;
+  protected picks = signal<string[]>([]);
+  protected pool = computed(() => (this.store.state().ideas ?? []).filter(i => i.state === 'candidate').reverse());
+  protected openBallot = computed(() => (this.store.state().ideaBallots ?? []).find(b => b.status === 'OPEN') ?? null);
+  protected pastBallots = computed(() => (this.store.state().ideaBallots ?? []).filter(b => b.status !== 'OPEN').reverse());
+  protected ideaById = (id: string) => (this.store.state().ideas ?? []).find(i => i.id === id) ?? null;
+  protected ideaName = (id: string) => this.ideaById(id)?.name ?? 'an idea';
+  protected myBallot = (b: IdeaBallot) => b.ballots.find(x => x.memberId === this.store.founder()?.id) ?? null;
+  protected verdictTone = (v: string) => (v === 'strong' ? 'good' : v === 'weak' ? 'bad' : 'warn');
+  protected togglePick(id: string) { this.picks.update(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id])); }
+  protected async addIdea() {
+    if (await this.store.dispatch({ type: 'AddIdea', idea: this.draft }, 'Idea added. Workers will check it.')) {
+      this.draft = { name: '', customer: '', problem: '', hypothesis: '', founderFit: '', howToTest: '' };
+      this.adding.set(false);
+    }
+  }
+  protected withdraw(id: string) { void this.store.dispatch({ type: 'WithdrawIdea', ideaId: id }, 'Idea withdrawn.'); }
+  protected moreIdeas() { void this.store.dispatch({ type: 'RequestMoreIdeas' }, 'Workers are looking for more ideas.'); }
+  protected openBallot_() { void this.store.dispatch({ type: 'OpenIdeaBallot', budget: Number(this.ballotBudget) }, 'Idea vote opened.'); }
+  protected async castBallot(id: string) {
+    if (await this.store.dispatch({ type: 'CastIdeaBallot', ballotId: id, ideaIds: this.picks() }, 'Vote cast.')) this.picks.set([]);
+  }
+  protected cancelBallot(id: string) { void this.store.dispatch({ type: 'CancelIdeaBallot', ballotId: id, reason: 'Cancelled by an owner' }, 'Idea vote cancelled.'); }
   protected archived = computed(() => this.store.state().ventures.filter(v => v.archivedAt).reverse());
 
   protected tabs: { key: Tab; label: string; count?: () => number }[] = [
