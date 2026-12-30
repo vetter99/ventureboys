@@ -15,6 +15,14 @@ No distributed services, no cloud deployment, no auth infrastructure, no finance
 
 ## Stack
 
+**[CONFIRMED D35] Phase 1b as built:**
+- `apps/server`: `node:http` on 127.0.0.1:4310 (rejects cross-site requests and agent-only commands from the browser) plus `node:sqlite` (`data/commonwealth.db`) plus a single worker that runs one agent run at a time.
+- Agent code is in `apps/server/src/agent`: `model.ts` (ModelProvider, LocalOllamaProvider), `fetcher.ts` (hardened reader with SSRF blocking and the pinned IP), `search.ts` (Brave, with the email/phone query filter), `prompts.ts` (system prompt, context, tool schemas) and `runtime.ts` (bounded loop with the CR meter, caps, self-review, pause/cancel at step boundaries).
+- The browser talks to `/api/*` through the Angular dev proxy, with live updates over SSE (`/api/events`).
+- `npm start` at the repo root runs both. The table below is the original plan, kept for reference.
+
+**Phase 1a as built [ASSUMPTION, implementation choice]:** the domain package is a pure state-transition function, `execute(state, command, context) → newState`. It works on a copy and throws a `DomainError` with a stable code if any rule fails, so a command is all-or-nothing. The browser stores the whole organization state as one IndexedDB record per command. In Phase 1b, the same `execute` can run on the server against SQLite (load → execute → save in one transaction), or be split into repositories if the data outgrows that.
+
 **[CONFIRMED D31] Phase 1a has no server.** It's the Angular app plus `packages/domain` running in the browser, with data in **IndexedDB** behind the same repository interfaces. Transactions are IndexedDB transactions. Start over clears the database. **Phase 1b** adds the Node server and SQLite below, and the domain package moves server-side unchanged. Phase 1a data doesn't need to migrate (re-enter it or start over). The table below describes the Phase 1b target.
 
 | Layer | Choice |

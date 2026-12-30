@@ -87,6 +87,7 @@ The UI states plainly what an approval authorizes, what happens next and what do
 - **[ASSUMPTION] Tiers** for **human tasks**: small 2 SH · medium 5 SH · large 10 SH · exceptional 20 SH (exceptional needs a `REWARD_EXCEPTION` proposal). **Questions** carry no reward.
 - The tier and reward are fixed before the human task can be claimed. The reward is reserved from the reserve when the human task is published. If the reserve can't cover it, the human task can't be published and the error explains why.
 - Evidence is required. The reward is issued **once, on human verification**, never on claim or submission. It's released if the human task is cancelled or rejected without resubmission.
+- **[CONFIRMED D32] Exception:** the onboarding task "Complete your founder profile" is a human task paying the small tier, even though it's on-screen work. It adds no founder evidence and doesn't count as field work.
 - **Solo self-verification** is allowed and recorded with an explicit `self_verified` audit flag. **[FUTURE]** Multiplayer requires a different reviewer or an approved conflict-of-interest policy.
 - Rewards aren't retroactive to existing vote snapshots, can't be cashed out or bought with CR, and can't be transferred.
 - The share ledger records units, recipient, reason, human task/proposal ID, reviewer, timestamp and idempotency key. The UI shows total issued, remaining reserve and each member's weight.

@@ -26,7 +26,7 @@ A local, persistent web app (Angular + Node + SQLite) on the founder's Mac with 
 - **Angular only (D31):** no server, no Ollama, no Brave, no agent runtime. Data lives in the browser (IndexedDB). Rules live in the framework-free domain package. The agent status and run-log areas show as "not connected yet".
 - **Checkpoint:** use it for a few days. Does the structure (proposals, votes, human tasks, ledgers) help you make progress, or does it feel like ceremony? Adjust before 1b.
 
-**Phase 1b: the local agent.**
+**Phase 1b: the local agent.** Built 2026-12-30 (D34, D35).
 1. Node server + SQLite. Move the domain package server-side (Phase 1a data isn't migrated).
 2. Agent runtime (`ModelProvider` + loop), the hardened fetcher, Brave search, CR metering, caps, pause, cancel and retry.
 3. Discovery and validation runs that produce proposals.
@@ -70,6 +70,13 @@ Optional, and can come before Phase 3:
 - more read-only tools
 
 External actions (outreach, publishing, sign-ups, payments) come only per-action with human approval and after separate safety work.
+
+### [FUTURE] In-app AI assistant ("Ask"), D42
+A text prompt anywhere in the app where a founder can ask a worker to do anything for them: "research our three closest competitors", "draft the interview script", "summarize what we learned this week", "turn this into a proposal".
+- **Model:** the founder's own AI provider token (e.g. a Claude or OpenAI API key, vault-stored, with its own spend limit), or the local model. Built on the `ModelProvider` interface (MODEL_HOSTING.md).
+- **Guardrails (unchanged):** the assistant can answer, research and draft freely. Anything that changes authority, money, the venture's direction or the outside world still goes through the policy gate as a proposal, human task or explicit per-action approval. "Do anything" means "help with anything", not "act without approval".
+- Reads all founding decisions, founder context and startup principles, like other workers. Every conversation is logged on the record.
+- Replaces the "no chat in v1" limitation (D18) when it ships.
 
 ## Phase 5: Real organizational outcomes, if validated
 

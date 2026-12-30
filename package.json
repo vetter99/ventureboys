@@ -1,0 +1,13 @@
+{
+  "name": "ventureboys",
+  "private": true,
+  "description": "VentureBoys: humans govern an AI workforce.",
+  "scripts": {
+    "setup": "npm --prefix apps/server install && npm --prefix apps/web install",
+    "start": "node scripts/dev.mjs",
+    "server": "npm --prefix apps/server run dev",
+    "web": "npm --prefix apps/web start",
+    "build": "npm --prefix apps/web run build",
+    "typecheck": "npm --prefix apps/server run typecheck"
+  }
+}

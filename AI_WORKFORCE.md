@@ -18,6 +18,10 @@ If the check fails, the agent revises the draft once. If it still fails, the age
 
 **[FUTURE]** Visible specialist roles (e.g. a Skeptic/Finance reviewer that openly disagrees), organization chat and direct agent conversations (D18).
 
+**[CONFIRMED D41] Startup principles.** Every run's system prompt includes the twelve principles in `STARTUP_PRINCIPLES` (packages/domain catalog), paraphrased from Paul Graham's essays and related YC advice. The self-review checks drafts against them: a specific user, a deep narrow well, no sitcom or tar-pit ideas, and validation by talking to users and doing things that don't scale. The founders' decisions, including their own additions, are binding context in every run.
+
+**[FUTURE D42]** An in-app "Ask" assistant (founder's own AI token or the local model). See ROADMAP Phase 4.
+
 ## Model and runtime
 
 | Item | Decision |

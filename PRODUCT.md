@@ -27,17 +27,16 @@ Every number shown must come from stored state.
 
 One consistent sidebar and top bar. **[ASSUMPTION]** Eight areas:
 
-1. **Setup** (first run only). A short wizard:
+1. **Setup** (first run only). A short wizard (organization → rules → start path). **[CONFIRMED D32]** The founder profile is *not* a setup step: setup creates it as the first human task, "Complete your founder profile" (2 SH, prefilled). The wizard covers:
    - organization name
    - mission (For-profit, shown and fixed)
-   - founder profile: skills, domain experience, problems personally encountered, communities/customer access, assets, interests, constraints
    - a review of governance defaults (read-only summary)
    - confirm the 500 CR founding allowance
    - choose a start path: **"Find opportunities for me"** or **"I have an idea"** (with an idea description field) (D21)
    - finish: the charter activates and the agent's first run starts
 
    Also includes a notice that **search queries and page requests leave the machine**, so don't put secrets in the profile. ~~Model configuration step~~ is removed (D8).
-2. **Command Center.**
+2. **Dashboard.**
    - "Since your last visit" briefing
    - decisions waiting (proposals, questions)
    - active venture card (stage, hypothesis, evidence counts, budget left)
@@ -92,7 +91,7 @@ One consistent sidebar and top bar. **[ASSUMPTION]** Eight areas:
    - environment info
    - **Start over** (D20): typed confirmation, wipes the local organization
 
-**Achievements** **[CONFIRMED D20]** appear as a Command Center panel with a "view all" list.
+**Achievements** **[CONFIRMED D20]** appear as a Dashboard panel with a "view all" list.
 
 **[FUTURE]** History timeline screen, org/agent chat, multiple active ventures, mobile layout, member management.
 

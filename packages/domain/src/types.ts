@@ -1,4 +1,4 @@
-// Commonwealth domain types. Framework-free: no Angular, no storage imports.
+// VentureBoys domain types. Framework-free: no Angular, no storage imports.
 // CR = integer credits. SH = integer tenths of a share ("units"): 1,000 SH = 10,000 units.
 
 export type ISODate = string;
@@ -33,10 +33,26 @@ export interface CharterVersion {
 
 export type StartPath = 'discover' | 'own_idea';
 
+export type Mission = 'for_profit' | 'philanthropy' | 'hybrid' | 'experimental';
+export type FoundingKey = 'mission' | 'focus_areas' | 'selection_criteria' | 'validation_bar';
+/** `additions`: the founders' own extra context for this decision (D41). Everything here is shared with all workers. */
+export type FoundingValue =
+  | { key: 'mission'; mission: Mission; additions?: string[] }
+  | { key: 'focus_areas'; areas: string[]; additions?: string[] }
+  | { key: 'selection_criteria'; criteria: string[]; additions?: string[] }
+  | { key: 'validation_bar'; conversations: number; confirmations: number; commitments?: number; additions?: string[] };
+
+/** Founding track (REVIEW.md D40): fixed decisions, voted on before workers start venture work. */
+export interface FoundingState {
+  decided: Partial<Record<FoundingKey, { value: FoundingValue; proposalId: string; decidedAt: ISODate }>>;
+  advice: Partial<Record<FoundingKey, { value: FoundingValue; rationale: string; runId: string; at: ISODate }>>;
+}
+
 export interface Organization {
   id: string;
   name: string;
-  mission: 'for_profit';
+  /** Deprecated: the mission is a founding decision now (see FoundingState). */
+  mission: Mission | null;
   startPath: StartPath;
   idea: string | null;
   agentPaused: boolean;
@@ -59,7 +75,7 @@ export interface FounderProfile {
   constraints: string;
 }
 
-export type ProposalSource = 'human' | 'agent_manual';
+export type ProposalSource = 'human' | 'agent_manual' | 'agent';
 export type ProposalCategory = 'ordinary' | 'constitutional';
 export type ProposalStatus = 'DRAFT' | 'OPEN' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED' | 'DISMISSED';
 export type ExecutionStatus = 'NONE' | 'PENDING' | 'EXECUTING' | 'COMPLETED' | 'FAILED';
@@ -91,6 +107,7 @@ export type ProposalAction =
   | { kind: 'CHANGE_VENTURE_STAGE'; ventureId: string; toStage: VentureStage; pivotHypothesis: string | null }
   | { kind: 'REWARD_EXCEPTION'; task: TaskDraft; rewardTenths: number }
   | { kind: 'AMEND_CHARTER'; changes: CharterChanges }
+  | { kind: 'FOUNDING_DECISION'; value: FoundingValue }
   | { kind: 'RECORD_DECISION' };
 
 export type ActionKind = ProposalAction['kind'];
@@ -119,6 +136,8 @@ export interface Proposal {
   risks: string;
   successCriteria: string;
   stopCriteria: string;
+  /** Agent's internal self-review notes (agent drafts only). */
+  selfReviewNotes?: string | null;
   status: ProposalStatus;
   executionStatus: ExecutionStatus;
   executionError: string | null;
@@ -253,6 +272,8 @@ export interface HumanTask {
   reviewerId: string | null;
   selfVerified: boolean;
   sourceProposalId: string | null;
+  /** Built-in task with its own form. 'founder_profile' = the onboarding task created at setup. */
+  special?: 'founder_profile' | null;
   createdAt: ISODate;
   verifiedAt: ISODate | null;
 }
@@ -265,10 +286,71 @@ export interface Question {
   prompt: string;
   options: string[];
   answer: string | null;
+  /** Set when the agent asked it. */
+  runId?: string | null;
   state: QuestionState;
   createdAt: ISODate;
   answeredAt: ISODate | null;
 }
+
+export interface ProposalInput {
+  title: string;
+  summary: string;
+  rationale: string;
+  action: ProposalAction;
+  citations: string[];
+  risks: string;
+  successCriteria: string;
+  stopCriteria: string;
+}
+
+// ---------- agent ----------
+
+export type AgentPurpose = 'founding_advice' | 'discover' | 'validate_idea' | 'execute' | 'redraft' | 'incorporate_evidence' | 'incorporate_answer' | 'next_step';
+export type AgentRunState = 'queued' | 'running' | 'completed' | 'blocked' | 'failed' | 'interrupted' | 'cancelled';
+export type AgentOutcome =
+  | 'completed_scope' | 'needs_decision' | 'needs_input'
+  | 'blocked' | 'budget_exhausted' | 'cap_reached'
+  | 'failed' | 'cancelled' | 'interrupted';
+
+export interface AgentStep {
+  seq: number;
+  kind: 'model' | 'search' | 'read_page' | 'review' | 'output' | 'note';
+  input: string;
+  result: string;
+  cost: number;
+  status: 'ok' | 'refused' | 'error';
+  at: ISODate;
+}
+
+export interface AgentRun {
+  id: string;
+  purpose: AgentPurpose;
+  trigger: string;
+  triggerRef: string | null;
+  ventureId: string | null;
+  reservationId: string | null;
+  state: AgentRunState;
+  outcome: AgentOutcome | null;
+  summary: string | null;
+  blocker: string | null;
+  creditsUsed: number;
+  steps: AgentStep[];
+  createdAt: ISODate;
+  startedAt: ISODate | null;
+  endedAt: ISODate | null;
+  retryOf: string | null;
+}
+
+/** The only ways the agent can affect state. Every one passes the policy gate. */
+export type AgentOutput =
+  | { type: 'draft_proposal'; input: ProposalInput; selfReviewNotes: string }
+  | { type: 'request_human_task'; task: TaskDraft; tier: 'small' | 'medium' | 'large' }
+  | { type: 'ask_question'; prompt: string; options: string[] }
+  | { type: 'record_finding'; label: 'web_sourced' | 'hypothesis'; statement: string; sourceUrl: string | null }
+  | { type: 'create_artifact'; title: string; artifactType: string; content: string }
+  | { type: 'founding_recommendation'; value: FoundingValue; rationale: string }
+  | { type: 'report_blocker'; message: string };
 
 export interface AuditEvent {
   id: string;
@@ -312,6 +394,8 @@ export interface OrgState {
   questions: Question[];
   audit: AuditEvent[];
   achievements: AchievementUnlock[];
+  agentRuns: AgentRun[];
+  founding: FoundingState;
   nextProposalNumber: number;
 }
 

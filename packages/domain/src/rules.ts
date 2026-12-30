@@ -1,5 +1,5 @@
 import {
-  CharterRules, CharterVersion, CreditReservation, Fraction, OrgState, Proposal, ProposalAction,
+  CharterRules, CharterVersion, CreditReservation, FoundingKey, Fraction, Mission, OrgState, Proposal, ProposalAction,
   RewardTier, VentureStage, Vote,
 } from './types';
 
@@ -32,7 +32,19 @@ export function currentCharter(state: OrgState): CharterVersion {
 }
 
 export function categoryFor(action: ProposalAction) {
-  return action.kind === 'AMEND_CHARTER' ? 'constitutional' : 'ordinary';
+  return action.kind === 'AMEND_CHARTER' || action.kind === 'FOUNDING_DECISION' ? 'constitutional' : 'ordinary';
+}
+
+export const FOUNDING_KEYS: FoundingKey[] = ['mission', 'focus_areas', 'selection_criteria', 'validation_bar'];
+
+export function foundingComplete(state: OrgState): boolean {
+  const d = state.founding?.decided ?? {};
+  return FOUNDING_KEYS.every(k => !!d[k]);
+}
+
+export function missionOf(state: OrgState): Mission | null {
+  const m = state.founding?.decided?.mission?.value;
+  return m && m.key === 'mission' ? m.mission : null;
 }
 
 export function requestedCreditsFor(action: ProposalAction): number {

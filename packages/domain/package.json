@@ -1,0 +1,6 @@
+{
+  "name": "@cw/domain",
+  "private": true,
+  "type": "module",
+  "description": "VentureBoys rules: governance, ledgers, human tasks, agent policy gate. No framework."
+}

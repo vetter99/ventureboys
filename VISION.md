@@ -33,9 +33,9 @@ Three dimensions of success:
 | Area | Decision |
 |---|---|
 | Launch sequence | Solo founder first; private multiplayer for friends next; eventual broader product only if validated |
-| Initial mission | For-profit |
+| Initial mission | ~~For-profit~~ **[CONFIRMED 2026-12-30, D40]** Decided by vote as the first founding decision; not preset |
 | Opportunity discovery | Founder-market-fit discovery first, then validated opportunities |
-| Founding process | Founder settings only; no mandatory startup votes blocking the solo setup |
+| Founding process | ~~Founder settings only; no mandatory startup votes blocking the solo setup~~ **[CONFIRMED 2026-12-30, D40, revised]** Setup stays minimal. The founders then vote through a fixed **founding track** (mission, where we look, idea selection criteria, validation bar), with worker recommendations, before workers start venture work |
 | Shares | 1,000 initially issued; sole founder receives all; future founding cohorts divide initial shares equally |
 | Treasury | 10,000 virtual credits at initialization |
 | Governance | Share-weighted by default, majority ordinary proposals, higher constitutional threshold; configurable rules |
