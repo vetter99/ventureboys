@@ -1,4 +1,4 @@
-import { AchievementKey, ActionKind, FoundingKey, FoundingValue, Mission, ProposalAction, RewardTier, VentureStage } from './types';
+import { AchievementKey, ActionKind, FoundingKey, FoundingValue, Mission, ProofGoal, ProposalAction, RewardTier, VentureStage } from './types';
 
 export interface AchievementDef {
   key: AchievementKey;
@@ -37,6 +37,7 @@ export const ACTION_LABELS: Record<ActionKind, string> = {
   REWARD_EXCEPTION: 'Rewarded task',
   AMEND_CHARTER: 'Amend charter',
   FOUNDING_DECISION: 'Founding decision',
+  SET_PROOF_GOAL: 'Proof goal',
   RECORD_DECISION: 'Record decision',
 };
 
@@ -46,7 +47,8 @@ export const ACTION_HELP: Record<ActionKind, string> = {
   CHANGE_VENTURE_STAGE: 'Move the venture to another stage, pivot its hypothesis, pause, stop or complete it.',
   REWARD_EXCEPTION: 'Publish a human task that pays a share reward. Tasks you create yourself pay nothing; a reward needs the owners\u2019 approval.',
   AMEND_CHARTER: 'Change governance rules, rewards or worker limits. Needs the higher constitutional threshold.',
-  FOUNDING_DECISION: 'One of the four founding decisions. Made on the Founding page.',
+  FOUNDING_DECISION: 'One of the three founding decisions. Made on the Getting started page.',
+  SET_PROOF_GOAL: 'Change how much customer proof the venture needs before the owners can vote to build it.',
   RECORD_DECISION: 'Record a decision. Nothing executes automatically.',
 };
 
@@ -94,6 +96,11 @@ export function describeEffect(a: ProposalAction, ventureName: (id: string) => s
         does: [`Sets the founding decision “${FOUNDING_TITLES[a.value.key]}” to: ${describeFoundingValue(a.value)}.`, 'Workers follow this from their next run on.'],
         doesNot: ['Does not move credits or shares.', 'Can be revisited later with another founding-decision vote.'],
       };
+    case 'SET_PROOF_GOAL':
+      return {
+        does: [`Sets the proof goal for “${ventureName(a.ventureId)}” to: ${describeProofGoal(a.goal)}.`, 'Building can be voted on once the goal is met.'],
+        doesNot: ['Does not delete conversations already logged.', 'Does not move credits or shares.'],
+      };
     case 'RECORD_DECISION':
       return { does: ['Records the decision in the organization’s history.'], doesNot: ['Nothing executes automatically.', 'No credits or shares move.'] };
   }
@@ -112,7 +119,6 @@ export const FOUNDING_TITLES: Record<FoundingKey, string> = {
   mission: 'Mission',
   focus_areas: 'Where we look',
   selection_criteria: 'Idea selection criteria',
-  validation_bar: 'Validation bar',
 };
 
 export interface FoundingDef { key: FoundingKey; title: string; question: string; why: string; practice: string[] }
@@ -145,15 +151,6 @@ export const FOUNDING_DECISIONS: FoundingDef[] = [
       'Don\u2019t skip an idea just because it is boring. Boring businesses are often the solid ones.',
     ],
   },
-  {
-    key: 'validation_bar', title: 'Validation bar', question: 'How much real evidence do we need before building anything?',
-    why: 'Set the bar before you see results, so a few friendly conversations can\u2019t talk you into building.',
-    practice: [
-      'Talk to potential customers before you build, by video call, email or message. Ask about specific past behavior ("the last time this happened, what did you do?"), not opinions about your idea.',
-      'Count commitments, not compliments: someone paying a deposit, pre-ordering or becoming your first client.',
-      'If fewer than half confirm the pain, pivot or stop.',
-    ],
-  },
 ];
 
 export const DEFAULT_CRITERIA: string[] = [
@@ -167,13 +164,55 @@ export const DEFAULT_CRITERIA: string[] = [
   'It is not a crowded idea, or we know why we would win',
 ];
 
+const CRITERION_STOPWORDS = new Set(['a','an','the','it','we','our','us','can','would','for','with','within','no','of','to','is','or','and','at','most','on','in','be','by','that','this','something','someone','people','they','you','your','its']);
+const CRITERION_SYNONYMS: Record<string, string> = { little: 'low', cheap: 'low', startup: 'start', inexpensive: 'low', customer: 'pay', paid: 'pay' };
+
+function criterionWords(c: string): Set<string> {
+  const words = c.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/[\s-]+/).filter(w => w && !CRITERION_STOPWORDS.has(w));
+  return new Set(words.map(w => {
+    let x = w;
+    for (const suf of ['able', 'ing', 'ed', 'es', 's']) if (x.length > suf.length + 2 && x.endsWith(suf)) { x = x.slice(0, -suf.length); break; }
+    return CRITERION_SYNONYMS[x] ?? x;
+  }));
+}
+
+/** Returns the option that says the same thing as `c` in other words, or `c` when none does. */
+export function matchCriterion(c: string, options: readonly string[] = DEFAULT_CRITERIA): string {
+  const a = criterionWords(c);
+  if (!a.size) return c;
+  let best = c; let bestScore = 0;
+  for (const o of options) {
+    if (o.trim().toLowerCase() === c.trim().toLowerCase()) return o;
+    const b = criterionWords(o);
+    if (!b.size) continue;
+    let shared = 0; for (const w of a) if (b.has(w)) shared++;
+    const score = shared / Math.min(a.size, b.size);
+    if (score > bestScore) { bestScore = score; best = o; }
+  }
+  return bestScore >= 0.6 ? best : c;
+}
+
+/** Maps each criterion onto `options` where one already says it, and drops repeats. */
+export function dedupeCriteria(criteria: readonly string[], options: readonly string[] = DEFAULT_CRITERIA): string[] {
+  const out: string[] = [];
+  for (const c of criteria) {
+    const m = matchCriterion(c.trim(), [...options, ...out]);
+    if (m && !out.includes(m)) out.push(m);
+  }
+  return out;
+}
+
+/** D50: the plain-language goal, e.g. "talk to 10 potential customers; 5 confirm the problem; 2 commit". */
+export function describeProofGoal(g: ProofGoal): string {
+  return `talk to ${g.conversations} potential customers; ${g.confirmations} confirm the problem${g.commitments ? `; ${g.commitments} make a real commitment (pay a deposit, pre-order or try it)` : ''}`;
+}
+
 export function describeFoundingValue(v: FoundingValue): string {
   let base: string;
   switch (v.key) {
     case 'mission': base = MISSION_OPTIONS.find(o => o.value === v.mission)?.label ?? v.mission; break;
     case 'focus_areas': base = v.areas.join('; '); break;
     case 'selection_criteria': base = v.criteria.join('; '); break;
-    case 'validation_bar': base = `${v.confirmations} of ${v.conversations} real conversations confirm the problem${v.commitments ? `, and ${v.commitments} make a real commitment (pay a deposit, pre-order or become a client)` : ''}`; break;
   }
   return v.additions?.length ? `${base}. Also: ${v.additions.join('; ')}` : base;
 }

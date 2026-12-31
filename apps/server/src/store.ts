@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { Command, OrgState, emptyState, execute, tickDue } from '@cw/domain';
+import { Command, OrgState, emptyState, execute, tickDue, upgradeState } from '@cw/domain';
 import { Db } from './db';
 
 export type ServerEvent =
@@ -19,7 +19,7 @@ export class Store {
   constructor() {
     const saved = this.db.loadState();
     // Fill fields added after a state was first saved.
-    this.state = saved ? { ...emptyState(), ...saved } : emptyState();
+    this.state = saved ? upgradeState(saved) : emptyState();
   }
 
   founderId(): string | null {

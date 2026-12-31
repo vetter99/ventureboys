@@ -34,13 +34,35 @@ export interface CharterVersion {
 export type StartPath = 'discover' | 'own_idea';
 
 export type Mission = 'for_profit' | 'philanthropy' | 'hybrid' | 'experimental';
-export type FoundingKey = 'mission' | 'focus_areas' | 'selection_criteria' | 'validation_bar';
+export type FoundingKey = 'mission' | 'focus_areas' | 'selection_criteria';
 /** `additions`: the founders' own extra context for this decision (D41). Everything here is shared with all workers. */
 export type FoundingValue =
   | { key: 'mission'; mission: Mission; additions?: string[] }
   | { key: 'focus_areas'; areas: string[]; additions?: string[] }
-  | { key: 'selection_criteria'; criteria: string[]; additions?: string[] }
-  | { key: 'validation_bar'; conversations: number; confirmations: number; commitments?: number; additions?: string[] };
+  | { key: 'selection_criteria'; criteria: string[]; additions?: string[] };
+
+/** How much real customer evidence a venture needs before the owners can vote to build it (D50). */
+export interface ProofGoal {
+  /** Real conversations with potential customers. */
+  conversations: number;
+  /** Of those, how many confirm they have the problem now. */
+  confirmations: number;
+  /** Of those, how many do something real: pay a deposit, pre-order, or try a done-by-hand version. */
+  commitments: number;
+}
+
+/** One logged conversation with a potential customer (D50). */
+export interface CustomerConversation {
+  id: string;
+  ventureId: string;
+  who: string;
+  notes: string;
+  confirmed: boolean;
+  committed: boolean;
+  taskId: string | null;
+  loggedBy: string;
+  at: ISODate;
+}
 
 /** Founding track (REVIEW.md D40): fixed decisions, voted on before workers start venture work. */
 export interface FoundingState {
@@ -160,6 +182,7 @@ export type ProposalAction =
   | { kind: 'REWARD_EXCEPTION'; task: TaskDraft; rewardTenths: number }
   | { kind: 'AMEND_CHARTER'; changes: CharterChanges }
   | { kind: 'FOUNDING_DECISION'; value: FoundingValue }
+  | { kind: 'SET_PROOF_GOAL'; ventureId: string; goal: ProofGoal }
   | { kind: 'RECORD_DECISION' };
 
 export type ActionKind = ProposalAction['kind'];
@@ -277,6 +300,10 @@ export interface Venture {
   validationPlan: string;
   successCriteria: string;
   stopCriteria: string;
+  /** D50: the evidence needed before building. */
+  proofGoal: ProofGoal;
+  /** The workers' suggested goal for this idea, if any. */
+  proofSuggestion?: { goal: ProofGoal; rationale: string; runId: string; at: ISODate } | null;
   stage: VentureStage;
   stageBeforePause: VentureStage | null;
   pivots: { at: ISODate; previousHypothesis: string; proposalId: string }[];
@@ -404,6 +431,7 @@ export type AgentOutput =
   | { type: 'record_finding'; label: 'web_sourced' | 'hypothesis'; statement: string; sourceUrl: string | null }
   | { type: 'create_artifact'; title: string; artifactType: string; content: string }
   | { type: 'founding_recommendation'; value: FoundingValue; rationale: string }
+  | { type: 'proof_suggestion'; goal: ProofGoal; rationale: string }
   | { type: 'suggest_idea'; idea: IdeaDraft; verdict: IdeaVerdict; notes: string; citations: string[] }
   | { type: 'check_idea'; ideaId: string; verdict: IdeaVerdict; notes: string; citations: string[] }
   | { type: 'report_blocker'; message: string };
@@ -454,6 +482,7 @@ export interface OrgState {
   founding: FoundingState;
   ideas: Idea[];
   ideaBallots: IdeaBallot[];
+  conversations: CustomerConversation[];
   nextProposalNumber: number;
 }
 

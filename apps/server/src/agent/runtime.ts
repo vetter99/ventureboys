@@ -39,7 +39,7 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
   const checkedNow = (id: string) => !!store.state.ideas.find(i => i.id === id)?.check;
   let reportedSearchOutage = false;
   const say = (t: string) => store.activity(runId, t);
-  const missingAdvice = () => (['mission', 'focus_areas', 'selection_criteria', 'validation_bar'] as const)
+  const missingAdvice = () => (['mission', 'focus_areas', 'selection_criteria'] as const)
     .filter(k => store.state.founding?.advice?.[k]?.runId !== runId);
 
   const checkpoint = () => {

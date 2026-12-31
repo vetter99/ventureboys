@@ -101,7 +101,7 @@ type TaskTab = 'open' | 'progress' | 'done';
             </article>
           } @empty {
             <div class="card"><div class="empty"><h3>{{ tab() === 'open' ? 'No open human tasks' : tab() === 'progress' ? 'Nothing in progress' : 'Nothing finished yet' }}</h3>
-              @if (tab() === 'open') { <p>Real conversations with potential customers are the strongest evidence a venture can get.</p> }</div></div>
+              @if (tab() === 'open') { <p>Real conversations with potential customers are the strongest evidence a venture can get. Log each one on the <a routerLink="/venture">venture page</a> so it counts toward the proof goal.</p> }</div></div>
           }
         </section>
       } @else {

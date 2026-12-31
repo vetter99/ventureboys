@@ -2,11 +2,12 @@ import { fail, DomainError } from './errors';
 import {
   ACTIVE_STAGES, DEFAULT_RULES, FOUNDING_ALLOWANCE, INITIAL_CREDITS, INITIAL_SHARE_UNITS, STAGE_ORDER,
   activeVenture, categoryFor, creditSummary, currentCharter, evaluateAtDeadline, evaluateOpen,
-  formatShares, foundingComplete, memberUnits, thresholdMet, requestedCreditsFor, reserveRemaining, tally, tierUnits,
+  DEFAULT_PROOF_GOAL, TESTING_STAGES, proofCriteria, proofStatus,
+  formatShares, foundingComplete, directionComplete, memberUnits, thresholdMet, requestedCreditsFor, reserveRemaining, tally, tierUnits,
 } from './rules';
 import {
   AgentOutcome, AgentOutput, AgentPurpose, AgentRun, AgentStep, CharterChanges, Idea, IdeaBallot, IdeaDraft, IdeaVerdict, VentureDraft, CharterRules, CommandContext, FindingLabel, FounderProfile,
-  FoundingValue, OrgState, Proposal, ProposalAction, ProposalInput, ProposalSource, RewardTier, StartPath, TaskDraft, VentureStage, VoteChoice,
+  FoundingValue, OrgState, ProofGoal, Proposal, ProposalAction, ProposalInput, ProposalSource, RewardTier, StartPath, TaskDraft, VentureStage, VoteChoice,
 } from './types';
 
 // ---------------------------------------------------------------- inputs
@@ -43,6 +44,8 @@ export type Command =
   | { type: 'AddIdea'; idea: IdeaDraft }
   | { type: 'WithdrawIdea'; ideaId: string; reason?: string | null }
   | { type: 'RequestMoreIdeas' }
+  | { type: 'LogConversation'; who: string; notes: string; confirmed: boolean; committed: boolean; taskId?: string | null }
+  | { type: 'RemoveConversation'; conversationId: string }
   | { type: 'OpenIdeaBallot'; budget: number; deadlineHours?: number | null }
   | { type: 'CastIdeaBallot'; ballotId: string; ideaIds: string[] }
   | { type: 'CancelIdeaBallot'; ballotId: string; reason: string }
@@ -57,7 +60,7 @@ export type Command =
 /** Commands only the server-side agent worker may issue. The browser API rejects them. */
 export const AGENT_ONLY_COMMANDS: Command['type'][] = ['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'FinishAgentRun', 'MarkInterruptedRuns'];
 
-import { FOUNDING_TITLES, describeFoundingValue } from './catalog';
+import { FOUNDING_TITLES, describeFoundingValue, describeProofGoal } from './catalog';
 import { SHORT, LONG, text, int, addHours, audit, unlock, getProposal, getTask, label, reserveCredits, releaseReservation } from './helpers';
 import { outstanding } from './rules';
 
@@ -88,8 +91,38 @@ export function emptyState(): OrgState {
     founding: { decided: {}, advice: {} },
     ideas: [],
     ideaBallots: [],
+    conversations: [],
     nextProposalNumber: 1,
   };
+}
+
+/**
+ * Bring a saved state up to date: fill fields added later and move retired data (D50: the
+ * validation bar left the founding track and became each venture's proof goal).
+ */
+export function upgradeState(saved: Partial<OrgState>): OrgState {
+  const s = { ...emptyState(), ...saved } as OrgState;
+  s.conversations = s.conversations ?? [];
+  const decided = (s.founding?.decided ?? {}) as Record<string, { value: { conversations?: number; confirmations?: number; commitments?: number } } | undefined>;
+  const bar = decided['validation_bar']?.value;
+  const legacyGoal: ProofGoal | null = bar && bar.conversations && bar.confirmations
+    ? { conversations: bar.conversations, confirmations: bar.confirmations, commitments: bar.commitments ?? 0 } : null;
+  for (const v of s.ventures) {
+    if (!v.proofGoal) v.proofGoal = legacyGoal ?? { ...DEFAULT_PROOF_GOAL };
+    if (v.proofSuggestion === undefined) v.proofSuggestion = null;
+  }
+  if (s.founding) {
+    delete (s.founding.decided as Record<string, unknown>)['validation_bar'];
+    delete (s.founding.advice as Record<string, unknown>)['validation_bar'];
+  }
+  for (const p of s.proposals) {
+    const a = p.action as { kind: string; value?: { key?: string } };
+    if (a.kind === 'FOUNDING_DECISION' && a.value?.key === 'validation_bar') {
+      p.action = { kind: 'RECORD_DECISION' };
+      if (p.status === 'DRAFT' || p.status === 'OPEN') { p.status = 'CANCELLED'; p.resolutionNote = 'The validation bar is now each venture\u2019s proof goal.'; }
+    }
+  }
+  return s;
 }
 
 /**
@@ -131,6 +164,8 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'AddIdea': addIdea(s, cmd.idea, 'human', ctx); break;
     case 'WithdrawIdea': withdrawIdea(s, cmd.ideaId, cmd.reason ?? null, ctx); break;
     case 'RequestMoreIdeas': requestMoreIdeas(s, ctx); break;
+    case 'LogConversation': logConversation(s, cmd, ctx); break;
+    case 'RemoveConversation': removeConversation(s, cmd.conversationId, ctx); break;
     case 'OpenIdeaBallot': openIdeaBallot(s, cmd.budget, cmd.deadlineHours, ctx); break;
     case 'CastIdeaBallot': castIdeaBallot(s, cmd.ballotId, cmd.ideaIds, ctx); break;
     case 'CancelIdeaBallot': cancelIdeaBallot(s, cmd.ballotId, cmd.reason, ctx); break;
@@ -188,7 +223,8 @@ function completeSetup(s: OrgState, cmd: Extract<Command, { type: 'CompleteSetup
   const ev = audit(s, ctx, 'charter_activated', 'organization', s.organization.id, `Charter activated for ${name}: 10,000 credits treasury (500-credit founding allowance), 1,000 shares to ${founderName}`);
   unlock(s, ctx, 'founder', ev);
   // D47: the profile is filled in during setup. The profile task (D32) remains only for setups without one.
-  if (Object.values(profile).some(v => v)) return;
+  // D49: with a profile, workers start recommending the founding decisions right away.
+  if (Object.values(profile).some(v => v)) { enqueueRun(s, ctx, 'founding_advice', 'Setup complete', null); return; }
   const units = tierUnits(DEFAULT_RULES, 'small');
   const taskId = ctx.newId();
   s.rewardReserve.reservedUnits += units;
@@ -285,6 +321,9 @@ function cleanAction(s: OrgState, a: ProposalAction): ProposalAction {
     }
     case 'FOUNDING_DECISION':
       return { kind: a.kind, value: cleanFoundingValue(a.value) };
+    case 'SET_PROOF_GOAL':
+      if (!s.ventures.some(v => v.id === a.ventureId)) fail('not_found', 'Venture not found.');
+      return { kind: a.kind, ventureId: a.ventureId, goal: cleanProofGoal(a.goal) };
     case 'RECORD_DECISION':
       return { kind: a.kind };
     default:
@@ -316,6 +355,12 @@ function checkPreconditions(s: OrgState, a: ProposalAction) {
     case 'CHANGE_VENTURE_STAGE': {
       const v = s.ventures.find(x => x.id === a.ventureId) ?? fail('not_found', 'Venture not found.');
       checkTransition(v.stage, a.toStage, a.pivotHypothesis !== null, v.stageBeforePause);
+      checkProofForBuild(s, v.id, v.stage, a.toStage);
+      break;
+    }
+    case 'SET_PROOF_GOAL': {
+      const v = s.ventures.find(x => x.id === a.ventureId) ?? fail('not_found', 'Venture not found.');
+      if (!TESTING_STAGES.includes(v.stage)) fail('invalid_state', `The proof goal applies while a venture is in Discovery or Validation; “${v.name}” is in ${v.stage.toLowerCase()}.`);
       break;
     }
     case 'REWARD_EXCEPTION':
@@ -478,7 +523,10 @@ function executeApproved(s: OrgState, p: Proposal, ctx: CommandContext) {
 
 function createVenture(s: OrgState, ctx: CommandContext, v: VentureDraft, budget: number, src: { proposalId: string | null; ballotId: string | null }): string {
   const id = ctx.newId();
-  s.ventures.push({ id, ...v, stage: 'DISCOVERY', stageBeforePause: null, pivots: [], createdByProposalId: src.proposalId, createdByBallotId: src.ballotId, createdAt: ctx.now, archivedAt: null });
+  const goal = { ...DEFAULT_PROOF_GOAL };
+  const c = proofCriteria(goal);
+  v = { ...v, successCriteria: v.successCriteria || c.success, stopCriteria: v.stopCriteria || c.stop };
+  s.ventures.push({ id, ...v, proofGoal: goal, proofSuggestion: null, stage: 'DISCOVERY', stageBeforePause: null, pivots: [], createdByProposalId: src.proposalId, createdByBallotId: src.ballotId, createdAt: ctx.now, archivedAt: null });
   if (budget > 0) reserveCredits(s, ctx, { scope: 'venture', ventureId: id, proposalId: src.proposalId, allowedUse: `Research and validation for ${v.name}`, amount: budget, expiresAt: null });
   const ev = audit(s, ctx, 'venture_created', 'venture', id, `Venture created: ${v.name}${budget > 0 ? ` (${budget.toLocaleString('en-US')} credits reserved)` : ''}`, 'system');
   unlock(s, ctx, 'first_venture', ev);
@@ -545,21 +593,65 @@ function applyAction(s: OrgState, p: Proposal, ctx: CommandContext) {
       audit(s, ctx, 'founding_decided', 'founding', a.value.key, `Founding decision: ${FOUNDING_TITLES[a.value.key]} = ${describeFoundingValue(a.value)}`, 'system');
       if (!wasComplete && foundingComplete(s)) {
         audit(s, ctx, 'founding_complete', 'founding', null, 'Founding track complete. Workers can start venture work.', 'system');
-        const v = activeVenture(s);
-        if (v) {
-          const bar = s.founding.decided.validation_bar?.value;
-          if (bar && bar.key === 'validation_bar') {
-            if (!v.successCriteria) v.successCriteria = `${bar.confirmations} of ${bar.conversations} real conversations confirm the problem${bar.commitments ? ` and ${bar.commitments} commit` : ''}`;
-            if (!v.stopCriteria) v.stopCriteria = `Fewer than ${bar.confirmations} of ${bar.conversations} confirm the problem`;
-          }
-          enqueueRun(s, ctx, 'execute', 'Founding track complete', null);
-        }
+        if (activeVenture(s)) enqueueRun(s, ctx, 'execute', 'Founding track complete', null);
       }
+      break;
+    }
+    case 'SET_PROOF_GOAL': {
+      const v = s.ventures.find(x => x.id === a.ventureId)!;
+      v.proofGoal = { ...a.goal };
+      const c = proofCriteria(a.goal);
+      v.successCriteria = c.success; v.stopCriteria = c.stop;
+      audit(s, ctx, 'proof_goal_set', 'venture', v.id, `${v.name}: proof goal set to ${describeProofGoal(a.goal)}`, 'system');
       break;
     }
     case 'RECORD_DECISION':
       break;
   }
+}
+
+/** D50: a venture can't move from testing to building until its proof goal is met. */
+function checkProofForBuild(s: OrgState, ventureId: string, from: VentureStage, to: VentureStage) {
+  if (!TESTING_STAGES.includes(from) || TESTING_STAGES.includes(to) || to === 'PAUSED' || to === 'STOPPED' || to === 'COMPLETED') return;
+  const p = proofStatus(s, ventureId);
+  if (p.state !== 'met') {
+    fail('invalid_state', `Not enough customer proof to build yet: ${p.confirmed} of ${p.goal.confirmations} confirmations and ${p.committed} of ${p.goal.commitments} commitments from ${p.talked} conversations. Keep testing, change the proof goal by vote, pivot or stop.`);
+  }
+}
+
+export function cleanProofGoal(g: ProofGoal): ProofGoal {
+  const conversations = int(g?.conversations, 'Conversations', 3, 100);
+  const confirmations = int(g?.confirmations, 'Confirmations', 1, conversations);
+  const commitments = int(g?.commitments ?? 0, 'Commitments', 0, confirmations);
+  return { conversations, confirmations, commitments };
+}
+
+function logConversation(s: OrgState, cmd: Extract<Command, { type: 'LogConversation' }>, ctx: CommandContext) {
+  const v = activeVenture(s) ?? fail('no_active_venture', 'There is no active venture to log a conversation for.');
+  const who = text(cmd.who, 'Who you talked to', { required: true, max: 120 });
+  const notes = text(cmd.notes, 'What they said', { required: true, max: 2000 });
+  const committed = !!cmd.committed;
+  const confirmed = !!cmd.confirmed || committed; // committing implies they have the problem
+  const taskId = cmd.taskId ? (s.humanTasks.find(t => t.id === cmd.taskId)?.id ?? fail('not_found', 'Task not found.')) : null;
+  const before = proofStatus(s, v.id).state;
+  const id = ctx.newId();
+  s.conversations.push({ id, ventureId: v.id, who, notes, confirmed, committed, taskId, loggedBy: ctx.actorId, at: ctx.now });
+  const after = proofStatus(s, v.id);
+  const ev = audit(s, ctx, 'conversation_logged', 'venture', v.id, `Conversation logged for ${v.name}${committed ? ': committed' : confirmed ? ': confirmed the problem' : ''} (${after.talked} of ${after.goal.conversations})`);
+  unlock(s, ctx, 'evidence_based', ev);
+  if (before !== after.state && TESTING_STAGES.includes(v.stage)) {
+    if (after.state === 'met') audit(s, ctx, 'proof_goal_met', 'venture', v.id, `${v.name}: proof goal met. The owners can vote to build, keep testing or stop.`, 'system');
+    if (after.state === 'missed') audit(s, ctx, 'proof_goal_missed', 'venture', v.id, `${v.name}: ${after.talked} conversations without meeting the proof goal. The owners can keep testing, pivot or stop.`, 'system');
+  }
+}
+
+function removeConversation(s: OrgState, id: string, ctx: CommandContext) {
+  const i = s.conversations.findIndex(c => c.id === id);
+  if (i < 0) fail('not_found', 'Conversation not found.');
+  const c = s.conversations[i];
+  if (c.loggedBy !== ctx.actorId) fail('forbidden', 'Only the owner who logged a conversation can remove it.');
+  s.conversations.splice(i, 1);
+  audit(s, ctx, 'conversation_removed', 'venture', c.ventureId, `Conversation removed (${c.who})`);
 }
 
 export function cleanFoundingValue(v: FoundingValue): FoundingValue {
@@ -579,12 +671,6 @@ export function cleanFoundingValue(v: FoundingValue): FoundingValue {
       const criteria = (v.criteria ?? []).map(x => text(x, 'Criterion', { max: 200 })).filter(Boolean);
       if (criteria.length < 1 || criteria.length > 15) fail('invalid_input', 'Choose 1 to 15 criteria.');
       return { key: 'selection_criteria', criteria, ...extra };
-    }
-    case 'validation_bar': {
-      const conversations = int(v.conversations, 'Conversations', 3, 100);
-      const confirmations = int(v.confirmations, 'Confirmations', 1, conversations);
-      const commitments = v.commitments === undefined || v.commitments === null ? 0 : int(v.commitments, 'Commitments', 0, conversations);
-      return { key: 'validation_bar', conversations, confirmations, commitments, ...extra };
     }
     default:
       return fail('invalid_input', 'Unknown founding decision.');
@@ -785,8 +871,9 @@ function pickReservation(s: OrgState, purpose: AgentPurpose): string | null {
 }
 
 function enqueueRun(s: OrgState, ctx: CommandContext, purpose: AgentPurpose, trigger: string, triggerRef: string | null, retryOf: string | null = null) {
-  // Founding gate (D40, reordered D47): before the founding decisions are made, workers may only
-  // find and check ideas and give founding advice. Venture work waits for all four decisions.
+  // Founding gate (D40, reordered D49): founding advice can always run; finding and checking ideas
+  // waits for the three direction decisions; venture work waits for all four.
+  if (purpose !== 'founding_advice' && !directionComplete(s)) return;
   if (!OPERATIONS_PURPOSES.includes(purpose) && !foundingComplete(s)) return;
   const ventureId = OPERATIONS_PURPOSES.includes(purpose) ? null : activeVenture(s)?.id ?? null;
   if (s.agentRuns.some(r => r.state === 'queued' && r.purpose === purpose && r.ventureId === ventureId)) return;
@@ -862,6 +949,11 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
     case 'draft_proposal': {
       if (o.input?.action?.kind === 'CREATE_VENTURE') fail('forbidden', 'New ventures are chosen from the idea pool. Use suggest_idea instead of drafting a Create-venture proposal.');
       if (o.input?.action?.kind === 'FOUNDING_DECISION') fail('forbidden', 'Founding decisions are made by the founders on the Founding page.');
+      const act = o.input?.action;
+      if (act?.kind === 'CHANGE_VENTURE_STAGE') {
+        const v = s.ventures.find(x => x.id === act.ventureId);
+        if (v) checkProofForBuild(s, v.id, v.stage, act.toStage);
+      }
       const drafted = s.proposals.filter(p => p.source === 'agent' && p.createdAt >= (r.startedAt ?? '')).length;
       if (drafted >= MAX_DRAFTS_PER_RUN) fail('forbidden', `A run may draft at most ${MAX_DRAFTS_PER_RUN} proposals.`);
       buildDraft(s, o.input, 'agent', ctx, o.selfReviewNotes || null);
@@ -889,6 +981,14 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       const value = cleanFoundingValue(o.value);
       s.founding.advice[value.key] = { value, rationale: text(o.rationale, 'Rationale', { max: 1500 }), runId: r.id, at: ctx.now };
       audit(s, ctx, 'founding_advice', 'founding', value.key, `Workers recommended: ${FOUNDING_TITLES[value.key]} = ${describeFoundingValue(value)}`, 'agent');
+      break;
+    }
+    case 'proof_suggestion': {
+      const v = activeVenture(s) ?? fail('no_active_venture', 'There is no active venture.');
+      if (!TESTING_STAGES.includes(v.stage)) fail('invalid_state', 'The proof goal applies while a venture is in Discovery or Validation.');
+      const goal = cleanProofGoal(o.goal);
+      v.proofSuggestion = { goal, rationale: text(o.rationale, 'Rationale', { max: 1500 }), runId: r.id, at: ctx.now };
+      audit(s, ctx, 'proof_suggested', 'venture', v.id, `Workers suggested a proof goal for ${v.name}: ${describeProofGoal(goal)}`, 'agent');
       break;
     }
     case 'suggest_idea': {
@@ -977,6 +1077,7 @@ function cleanCheck(verdict: IdeaVerdict, notes: string, citations: string[], ru
 }
 
 function addIdea(s: OrgState, d: IdeaDraft, source: 'human' | 'agent', ctx: CommandContext): Idea {
+  if (!directionComplete(s)) fail('invalid_state', 'Decide the mission, where we look and the idea criteria first. Ideas are judged against them.');
   const draft = cleanIdea(d);
   if (s.ideas.filter(i => i.state === 'candidate').length >= 20) fail('invalid_state', 'The idea pool is full (20). Withdraw some ideas first.');
   const idea: Idea = { id: ctx.newId(), ...draft, source, authorId: source === 'agent' ? 'agent' : ctx.actorId, state: 'candidate', check: null, ventureId: null, createdAt: ctx.now };
@@ -997,6 +1098,7 @@ function withdrawIdea(s: OrgState, id: string, reason: string | null, ctx: Comma
 }
 
 function requestMoreIdeas(s: OrgState, ctx: CommandContext) {
+  if (!directionComplete(s)) fail('invalid_state', 'Decide the mission, where we look and the idea criteria first.');
   if (activeVenture(s)) fail('invalid_state', 'A venture is already active. Pivot or stop it to choose a new one.');
   if (s.agentRuns.some(r => (r.state === 'queued' || r.state === 'running') && r.purpose === 'discover')) fail('invalid_state', 'Workers are already looking for ideas.');
   enqueueRun(s, ctx, 'discover', 'You asked for more ideas', null);
@@ -1015,6 +1117,7 @@ function newBallot(s: OrgState, ctx: CommandContext, round: 1 | 2, candidateIds:
 }
 
 function openIdeaBallot(s: OrgState, budget: number, deadlineHours: number | null | undefined, ctx: CommandContext) {
+  if (!directionComplete(s)) fail('invalid_state', 'Decide the mission, where we look and the idea criteria first.');
   if (activeVenture(s)) fail('venture_already_active', 'A venture is already active.');
   if (s.ideaBallots.some(b => b.status === 'OPEN')) fail('invalid_state', 'An idea vote is already open.');
   const candidates = s.ideas.filter(i => i.state === 'candidate').map(i => i.id);
@@ -1093,14 +1196,10 @@ function resolveIdeaBallot(s: OrgState, b: IdeaBallot, ctx: CommandContext, atDe
   const idea = s.ideas.find(i => i.id === leaders[0])!;
   if (activeVenture(s)) return noDecision('Another venture became active while the vote was open.');
   if (b.budget > creditSummary(s).available) return noDecision(`The starting budget (${b.budget} credits) is no longer available.`);
-  const bar = s.founding.decided.validation_bar?.value;
-  const success = bar && bar.key === 'validation_bar' ? `${bar.confirmations} of ${bar.conversations} real conversations confirm the problem${bar.commitments ? ` and ${bar.commitments} commit` : ''}` : '';
-  const stop = bar && bar.key === 'validation_bar' ? `Fewer than ${bar.confirmations} of ${bar.conversations} confirm the problem` : '';
-  const ventureId = createVenture(s, ctx, { name: idea.name, customer: idea.customer, problem: idea.problem, hypothesis: idea.hypothesis, founderFit: idea.founderFit, validationPlan: idea.howToTest, successCriteria: success, stopCriteria: stop }, b.budget, { proposalId: null, ballotId: b.id });
+  const ventureId = createVenture(s, ctx, { name: idea.name, customer: idea.customer, problem: idea.problem, hypothesis: idea.hypothesis, founderFit: idea.founderFit, validationPlan: idea.howToTest, successCriteria: '', stopCriteria: '' }, b.budget, { proposalId: null, ballotId: b.id });
   idea.state = 'chosen'; idea.ventureId = ventureId;
   b.status = 'DECIDED'; b.winnerId = idea.id;
   audit(s, ctx, 'idea_vote_resolved', 'idea_ballot', b.id, `Idea vote #${b.number}: “${idea.name}” chosen as the venture`, 'system');
-  // D47: the founding decisions come after the idea vote. Venture work starts once they are made.
-  if (foundingComplete(s)) enqueueRun(s, ctx, 'execute', `“${idea.name}” chosen by vote`, b.id);
-  else if (!s.agentRuns.some(r => r.purpose === 'founding_advice' && (r.state === 'queued' || r.state === 'running'))) enqueueRun(s, ctx, 'founding_advice', `“${idea.name}” chosen by vote`, b.id);
+  // D50: the venture opens right away with the default proof goal; workers suggest one for this idea.
+  enqueueRun(s, ctx, 'execute', `“${idea.name}” chosen by vote`, b.id);
 }

@@ -4,6 +4,7 @@ import { filter, map } from 'rxjs';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Store } from '../core/store';
 import { SHARED_PIPES, TERMS } from '../core/format';
+import { Theme, ThemeChoice } from '../core/theme';
 
 @Component({
   selector: 'app-shell',
@@ -65,6 +66,11 @@ import { SHARED_PIPES, TERMS } from '../core/format';
           <a routerLink="/settings" routerLinkActive="active">Settings</a>
           }
         </nav>
+        <div class="theme" role="radiogroup" aria-label="Appearance">
+          @for (t of themes; track t.value) {
+            <button type="button" role="radio" [attr.aria-checked]="theme.choice() === t.value" [class.on]="theme.choice() === t.value" (click)="theme.set(t.value)" [title]="t.label">{{ t.label }}</button>
+          }
+        </div>
       </aside>
       <div class="content">
         @if (!store.gettingStarted()) {
@@ -108,6 +114,11 @@ import { SHARED_PIPES, TERMS } from '../core/format';
     .metric-link { display: inline-flex; gap: .4rem; align-items: baseline; color: inherit; border-radius: 6px; padding: .1rem .3rem; }
     .metric-link:hover { background: var(--surface-2); text-decoration: none; }
     .metric { align-items: center !important; gap: .25rem !important; }
+    .theme { margin-top: auto; display: flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+    .theme button { all: unset; flex: 1; text-align: center; cursor: pointer; font-size: .75rem; padding: .3rem .2rem; border-radius: 5px; color: var(--text-3); }
+    .theme button:hover { color: var(--text); }
+    .theme button.on { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+    .theme button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     .locked { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem .65rem; border-radius: 6px; color: var(--text-3); cursor: not-allowed; opacity: .75; }
     .locked-note { margin: .7rem .65rem .1rem; font-size: .75rem; }
     .topbar { display: flex; align-items: center; gap: .75rem; padding: .7rem 2rem; border-bottom: 1px solid var(--border); background: var(--bg); position: sticky; top: 0; z-index: 10; flex-wrap: wrap; }
@@ -126,6 +137,8 @@ export class Shell {
   protected proposalCount = computed(() => this.store.drafts().length + this.store.openProposals().length);
   protected taskCount = computed(() => this.store.openQuestions().length + this.store.tasksToVerify().length);
   protected terms = TERMS;
+  protected theme = inject(Theme);
+  protected themes: { value: ThemeChoice; label: string }[] = [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }];
 
   private router = inject(Router);
   private url = toSignal(this.router.events.pipe(filter(e => e instanceof NavigationEnd), map(() => this.router.url)), { initialValue: this.router.url });

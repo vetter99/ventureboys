@@ -4,13 +4,14 @@ import { RouterLink } from '@angular/router';
 import { ACTION_LABELS, Finding, STAGE_LABELS, STAGE_ORDER, Venture, outstanding } from '@cw/domain';
 import { Store } from '../../core/store';
 import { IdeaPool } from './idea-pool';
+import { ProofPanel } from './proof-panel';
 import { SHARED_PIPES, safeUrl, statusTone, TERMS } from '../../core/format';
 
 type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
 
 @Component({
   selector: 'app-venture',
-  imports: [FormsModule, RouterLink, IdeaPool, ...SHARED_PIPES],
+  imports: [FormsModule, RouterLink, IdeaPool, ProofPanel, ...SHARED_PIPES],
   template: `
     <div class="page">
       @if (store.activeVenture(); as v) {
@@ -41,6 +42,7 @@ type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
 
         @switch (tab()) {
           @case ('overview') {
+            <app-proof-panel />
             <div class="grid main-side">
               <section class="card">
                 <dl class="facts">

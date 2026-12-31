@@ -1,5 +1,5 @@
 import {
-  CharterRules, CharterVersion, CreditReservation, FoundingKey, Fraction, Mission, OrgState, Proposal, ProposalAction,
+  CharterRules, CharterVersion, CreditReservation, FoundingKey, Fraction, Mission, OrgState, ProofGoal, Proposal, ProposalAction,
   RewardTier, VentureStage, Vote,
 } from './types';
 
@@ -35,7 +35,15 @@ export function categoryFor(action: ProposalAction) {
   return action.kind === 'AMEND_CHARTER' || action.kind === 'FOUNDING_DECISION' ? 'constitutional' : 'ordinary';
 }
 
-export const FOUNDING_KEYS: FoundingKey[] = ['mission', 'focus_areas', 'selection_criteria', 'validation_bar'];
+export const FOUNDING_KEYS: FoundingKey[] = ['mission', 'focus_areas', 'selection_criteria'];
+
+/** D49: the direction decisions come before ideas. D50: they are now all of the founding decisions. */
+export const DIRECTION_KEYS: FoundingKey[] = FOUNDING_KEYS;
+
+export function directionComplete(state: OrgState): boolean {
+  const d = state.founding?.decided ?? {};
+  return DIRECTION_KEYS.every(k => !!d[k]);
+}
 
 export function foundingComplete(state: OrgState): boolean {
   const d = state.founding?.decided ?? {};
@@ -171,4 +179,37 @@ export function formatShares(units: number): string {
 
 export function activeVenture(state: OrgState) {
   return state.ventures.find(v => ACTIVE_STAGES.includes(v.stage)) ?? null;
+}
+
+// ---------- customer proof (D50) ----------
+
+export const DEFAULT_PROOF_GOAL: ProofGoal = { conversations: 10, confirmations: 5, commitments: 2 };
+/** Stages in which the venture is still proving demand; building needs the proof goal met. */
+export const TESTING_STAGES: VentureStage[] = ['DISCOVERY', 'VALIDATION'];
+
+export interface ProofStatus {
+  goal: ProofGoal;
+  talked: number;
+  confirmed: number;
+  committed: number;
+  /** testing: still gathering. met: enough confirmations and commitments. missed: all conversations done without meeting it. */
+  state: 'testing' | 'met' | 'missed';
+}
+
+export function proofStatus(state: OrgState, ventureId: string): ProofStatus {
+  const v = state.ventures.find(x => x.id === ventureId);
+  const goal = v?.proofGoal ?? DEFAULT_PROOF_GOAL;
+  const log = (state.conversations ?? []).filter(c => c.ventureId === ventureId);
+  const talked = log.length;
+  const confirmed = log.filter(c => c.confirmed).length;
+  const committed = log.filter(c => c.committed).length;
+  const met = confirmed >= goal.confirmations && committed >= goal.commitments;
+  return { goal, talked, confirmed, committed, state: met ? 'met' : talked >= goal.conversations ? 'missed' : 'testing' };
+}
+
+export function proofCriteria(g: ProofGoal): { success: string; stop: string } {
+  return {
+    success: `${g.confirmations} of ${g.conversations} real conversations confirm the problem${g.commitments ? ` and ${g.commitments} make a real commitment` : ''}`,
+    stop: `${g.conversations} conversations without ${g.confirmations} confirming the problem${g.commitments ? ` and ${g.commitments} committing` : ''}`,
+  };
 }

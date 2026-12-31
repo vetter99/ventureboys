@@ -15,7 +15,7 @@ import { SHARED_PIPES, safeUrl } from '../../core/format';
           <h2 id="ballot">{{ b.round === 2 ? 'Runoff: pick one' : 'Idea vote' }} #{{ b.number }}</h2>
           <span class="faint small">{{ b.deadline ? 'ends ' + (b.deadline | ago: store.now()) : 'no deadline' }} · {{ b.ballots.length }} of {{ b.snapshot.weights.length }} voted</span>
         </div>
-        <p class="muted small">{{ b.round === 2 ? 'These ideas tied. Pick exactly one.' : 'Select every idea you would be happy to pursue. The idea approved by a majority of share weight with the most support wins; ties go to a runoff.' }} The winner gets a {{ b.budget | cr }} starting budget.</p>
+        <p class="muted small">{{ b.round === 2 ? 'These ideas tied. Pick exactly one.' : 'Select every idea you would be happy to pursue. The idea approved by a majority of share weight with the most support wins; ties go to a runoff.' }}</p>
         @for (id of b.candidateIds; track id) {
           @if (ideaById(id); as i) {
             <label class="choice">
@@ -92,7 +92,6 @@ import { SHARED_PIPES, safeUrl } from '../../core/format';
           <h2>Ready to choose?</h2>
           <p class="muted small">Opening the vote freezes this list. Every owner approves one or more ideas.</p>
           <div class="row">
-            <label class="field"><span class="small">Starting budget for the winner (credits) <span class="field-hint">{{ store.credits().available | cr }} available</span></span><input type="number" [(ngModel)]="ballotBudget" name="bbudget" min="0" style="width:10rem" /></label>
             <span class="grow"></span>
             <button class="primary" (click)="openBallot_()" [disabled]="store.busy()">Open the idea vote</button>
           </div>
@@ -125,7 +124,8 @@ export class IdeaPool {
   protected workersBusy = computed(() => this.store.busy() || !!this.store.runningRun() || this.store.queuedRuns().length > 0);
   protected adding = signal(false);
   protected draft: IdeaDraft = { name: '', customer: '', problem: '', hypothesis: '', founderFit: '', howToTest: '' };
-  protected ballotBudget = 300;
+  /** The winner's research budget is a fixed default, not a choice owners make here. */
+  private readonly ballotBudget = 300;
   protected picks = signal<string[]>([]);
   protected pool = computed(() => (this.store.state().ideas ?? []).filter(i => i.state === 'candidate').reverse());
   protected openBallot = computed(() => (this.store.state().ideaBallots ?? []).find(b => b.status === 'OPEN') ?? null);

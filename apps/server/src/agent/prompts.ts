@@ -1,5 +1,5 @@
 import {
-  AgentOutput, AgentPurpose, AgentRun, OrgState, ProposalAction, STAGE_LABELS, VentureStage, activeVenture,
+  AgentOutput, AgentPurpose, AgentRun, OrgState, ProposalAction, STAGE_LABELS, TESTING_STAGES, VentureStage, activeVenture, describeProofGoal, proofStatus,
   FOUNDING_TITLES, BUSINESS_PRINCIPLES, DEFAULT_CRITERIA, creditSummary, currentCharter, describeFoundingValue, outstanding, purposeText,
 } from '@cw/domain';
 import { ToolDef } from './model';
@@ -24,13 +24,13 @@ Side business principles. These are guardrails for everything you propose:
 ${PRINCIPLES_TEXT}`;
 
 const PURPOSE_INSTRUCTIONS: Record<AgentPurpose, string> = {
-  founding_advice: 'The founders chose their venture by vote and are now making four founding decisions before venture work starts. Based on the founder profile and the ACTIVE VENTURE below, call recommend_founding exactly once for EACH decision: mission (one of for_profit, philanthropy, hybrid, experimental), focus_areas (1-3 specific problems or communities, centered on the chosen venture\u2019s customers, that the founder knows or can reach), selection_criteria (3-6 short must-haves for any idea), and validation_bar (conversations, confirmations and commitments, e.g. 10, 5 and 2; commitments = people who try a manual version, pre-order or pay). Follow the side business principles: focus areas are problems and communities the founder knows from the inside that can be served online, not industries; criteria favor online delivery with no in-person work, paying customers within weeks, low cost and a few hours a week. Give a one-or-two sentence rationale tied to the profile for each. The founders decide; you only advise. Then finish.',
+  founding_advice: 'The founders make three founding decisions before looking for ideas: mission, focus areas and selection criteria. Based on the founder profile, call recommend_founding exactly once for EACH decision: mission (one of for_profit, philanthropy, hybrid, experimental), focus_areas (1-3 specific problems or communities the founder knows or can reach), selection_criteria (3-6 short must-haves for any idea; when a default criterion fits, copy its exact wording, and add new ones only for must-haves the defaults do not already cover). Follow the side business principles: focus areas are problems and communities the founder knows from the inside that can be served online, not industries; criteria favor online delivery with no in-person work, paying customers within weeks, low cost and a few hours a week. Give a one-or-two sentence rationale tied to the profile for each. The founders decide; you only advise. Then finish.',
   discover: 'Find 2-3 narrow side-business ideas that fit the founding decisions and the founder profile, can be delivered entirely online with technology, and are not already in the idea pool. If the owners withdrew ideas, read their reasons and avoid the same problems. Research each briefly on the web. For each one call suggest_idea with a specific customer, the problem, the idea stated as a testable hypothesis, why these founders, how to test it quickly (e.g. offer the service by hand to 3 customers, reached online), plus your honest check against the founders\u2019 selection criteria (verdict strong/mixed/weak, notes, citations of URLs you read). Then finish.',
   check_ideas: 'Check each idea listed under UNCHECKED IDEAS against the founding decisions, selection criteria and side business principles. Mark down ideas that need in-person work, big upfront cost or many hours a week. Do a little web research where useful. For each, call check_idea with its id, an honest verdict (strong, mixed or weak), short notes (what fits, what is risky, what to test first) and citations of URLs you read. Then finish.',
   validate_idea: 'Check the founders\u2019 own idea (in the idea pool) with check_idea, then suggest up to 2 alternative ideas with suggest_idea that fit the founding decisions better if you find any. Then finish.',
-  execute: 'A proposal for the active venture was approved. Do the next piece of work within its scope: research to deepen understanding, record_finding for what you learn (web_sourced with the URL, or hypothesis), create_artifact for useful documents (e.g. an interview script), and request_human_task for validation only a human can do (usually: talk to 3-5 potential customers by video call, email or message; never require in-person visits). Ask a question with ask_question only if you truly need the founder\'s judgment. Then finish.',
+  execute: 'Work on the active venture. If the venture is still testing and has NO WORKER SUGGESTION under PROOF GOAL, first call suggest_proof_goal once: how many real conversations, confirmations and commitments this particular idea needs before building (default 10, 5 and 2; e.g. raise commitments for a cheap service, lower conversations for a narrow niche), with a short rationale. Then do the next piece of work: research to deepen understanding, record_finding for what you learn (web_sourced with the URL, or hypothesis), create_artifact for useful documents (e.g. an interview script), and request_human_task for validation only a human can do (usually: talk to 3-5 potential customers by video call, email or message, and log each conversation on the venture page; never require in-person visits). While the venture is testing, do not plan or build the product: the owners can only vote to build once the proof goal is met. Ask a question with ask_question only if you truly need the founder\'s judgment. Then finish.',
   redraft: 'The founder rejected one of your proposals with feedback (below). Draft ONE improved proposal that addresses the feedback, or finish explaining why no proposal fits. Then finish.',
-  incorporate_evidence: 'The founder verified new evidence from a human task (below). Record any hypotheses it raises, then recommend the next step via draft_proposal: usually CHANGE_VENTURE_STAGE (continue to the next stage, pivot with a new hypothesis, or STOPPED) or AUTHORIZE_BUDGET. Base the recommendation strictly on the evidence. Then finish.',
+  incorporate_evidence: 'The founder verified new evidence from a human task (below). Record any hypotheses it raises, then recommend the next step via draft_proposal: usually CHANGE_VENTURE_STAGE (continue to the next stage, pivot with a new hypothesis, or STOPPED) or AUTHORIZE_BUDGET. Base the recommendation strictly on the evidence and the PROOF GOAL: moving to BUILD is only possible once the proof goal is met. Then finish.',
   incorporate_answer: 'The founder answered your question (below). Continue the work in light of the answer: findings, artifacts, human tasks or a proposal as appropriate. Then finish.',
   next_step: 'Assess the current state and propose the single most useful next step: a proposal, a human task, or a question. If there is no active venture, add ideas to the idea pool with suggest_idea instead. Then finish.',
 };
@@ -55,8 +55,23 @@ function foundingText(s: OrgState): string {
   const d = s.founding?.decided ?? {};
   const keys = Object.keys(FOUNDING_TITLES) as (keyof typeof FOUNDING_TITLES)[];
   const decided = keys.filter(k => d[k]);
-  if (!decided.length) return `FOUNDING DECISIONS: none decided yet (the owners make them after choosing a venture). Until then, judge ideas by the side business principles and these default criteria:\n${DEFAULT_CRITERIA.map(c => `- ${c}`).join('\n')}`;
+  if (!decided.length) return `FOUNDING DECISIONS: none decided yet. Until then, judge ideas by the side business principles and these default criteria:\n${DEFAULT_CRITERIA.map(c => `- ${c}`).join('\n')}`;
   return `FOUNDING DECISIONS (binding; stay within them):\n${keys.map(k => `- ${FOUNDING_TITLES[k]}: ${d[k] ? describeFoundingValue(d[k]!.value) : 'not decided yet'}`).join('\n')}`;
+}
+
+function proofText(s: OrgState, ventureId: string): string {
+  const v = s.ventures.find(x => x.id === ventureId)!;
+  const p = proofStatus(s, ventureId);
+  const log = (s.conversations ?? []).filter(c => c.ventureId === ventureId).slice(-12);
+  const state = !TESTING_STAGES.includes(v.stage) ? 'past testing'
+    : p.state === 'met' ? 'MET: the owners can now vote to build, keep testing or stop'
+    : p.state === 'missed' ? 'MISSED: all planned conversations done without enough proof; recommend keep testing with a sharper pitch, a pivot, or stopping'
+    : 'testing; do not build yet';
+  return lines([
+    `\nPROOF GOAL: ${describeProofGoal(p.goal)}. So far: ${p.talked} conversations, ${p.confirmed} confirmed, ${p.committed} committed. Status: ${state}.`,
+    TESTING_STAGES.includes(v.stage) && (v.proofSuggestion ? `- Worker suggestion already made: ${describeProofGoal(v.proofSuggestion.goal)}.` : '- NO WORKER SUGGESTION yet.'),
+    log.length > 0 && `CUSTOMER CONVERSATIONS (logged by the owners; real evidence):\n${log.map(c => `- ${c.who}${c.committed ? ' [committed]' : c.confirmed ? ' [confirmed problem]' : ' [did not confirm]'}: ${c.notes}`).join('\n')}`,
+  ]);
 }
 
 export function buildContext(s: OrgState, run: AgentRun): string {
@@ -99,6 +114,7 @@ export function buildContext(s: OrgState, run: AgentRun): string {
     ])}`,
     v ? `\nACTIVE VENTURE: ${v.name} (stage ${STAGE_LABELS[v.stage]}, id ${v.id})\n- Customer: ${v.customer}\n- Problem: ${v.problem}\n- Hypothesis: ${v.hypothesis}\n- Validation plan: ${v.validationPlan || '(none)'}\n- Stop if: ${v.stopCriteria || '(not set)'}`
       : '\nACTIVE VENTURE: none.',
+    v && proofText(s, v.id),
     ventureFindings.length > 0 && `\nFINDINGS SO FAR:\n${ventureFindings.map(f => `- [${f.label}] ${f.statement}${f.sourceUrl ? ` (${f.sourceUrl})` : ''}`).join('\n')}`,
     verified.length > 0 && `\nVERIFIED HUMAN EVIDENCE:\n${verified.map(t => `- ${t.title}: ${t.evidence}`).join('\n')}`,
     openTasks.length > 0 && `\nOPEN HUMAN TASKS (don't duplicate): ${openTasks.map(t => t.title).join('; ')}`,
@@ -145,12 +161,25 @@ export const TOOLS: ToolDef[] = [
       parameters: {
         type: 'object', required: ['decision', 'rationale'],
         properties: {
-          decision: { type: 'string', enum: ['mission', 'focus_areas', 'selection_criteria', 'validation_bar'] },
+          decision: { type: 'string', enum: ['mission', 'focus_areas', 'selection_criteria'] },
           mission: { type: 'string', enum: ['for_profit', 'philanthropy', 'hybrid', 'experimental'] },
           focus_areas: { type: 'array', items: str, description: '1-3 specific areas' },
           criteria: { type: 'array', items: str, description: '3-6 short must-haves' },
-          conversations: { type: 'integer' }, confirmations: { type: 'integer' }, commitments: { type: 'integer', description: 'people who try it, pre-order or pay' },
           rationale: { type: 'string', description: '1-2 sentences tied to the founder profile' },
+        },
+      },
+    },
+  },
+  {
+    type: 'function', function: {
+      name: 'suggest_proof_goal', description: 'Suggest how much customer proof the active venture needs before the owners can vote to build. The owners decide; this is advice.',
+      parameters: {
+        type: 'object', required: ['conversations', 'confirmations', 'commitments', 'rationale'],
+        properties: {
+          conversations: { type: 'integer', description: 'real conversations with potential customers (3-100)' },
+          confirmations: { type: 'integer', description: 'how many must confirm they have the problem now' },
+          commitments: { type: 'integer', description: 'how many must pay a deposit, pre-order or try a done-by-hand version' },
+          rationale: { type: 'string', description: '1-2 sentences on why this goal fits this idea' },
         },
       },
     },
@@ -225,15 +254,15 @@ export function toSimpleOutput(name: string, a: Args): AgentOutput | null {
       const d = s(a, 'decision');
       const value = d === 'mission' ? { key: 'mission' as const, mission: s(a, 'mission') as never }
         : d === 'focus_areas' ? { key: 'focus_areas' as const, areas: arr('focus_areas', 'areas', 'value', 'values') }
-        : d === 'selection_criteria' ? { key: 'selection_criteria' as const, criteria: arr('criteria', 'selection_criteria', 'must_haves', 'items', 'value', 'values') }
-        : (() => {
-          // Accept top-level numbers or a nested {validation_bar: {conversations, confirmations}}.
-          const nested = (a['validation_bar'] && typeof a['validation_bar'] === 'object' ? a['validation_bar'] : {}) as Args;
-          const pick = (k: string) => (Number.isFinite(n(a, k)) ? n(a, k) : n(nested, k));
-          const c = pick('commitments');
-          return { key: 'validation_bar' as const, conversations: pick('conversations'), confirmations: pick('confirmations'), ...(Number.isFinite(c) ? { commitments: c } : {}) };
-        })();
+        : { key: 'selection_criteria' as const, criteria: arr('criteria', 'selection_criteria', 'must_haves', 'items', 'value', 'values') };
       return { type: 'founding_recommendation', value, rationale: s(a, 'rationale') };
+    }
+    case 'suggest_proof_goal': {
+      // Accept top-level numbers or a nested {goal: {...}} / {proof_goal: {...}}.
+      const nested = ([a['goal'], a['proof_goal']].find(x => x && typeof x === 'object') ?? {}) as Args;
+      const pick = (k: string) => (Number.isFinite(n(a, k)) ? n(a, k) : n(nested, k));
+      const c = pick('commitments');
+      return { type: 'proof_suggestion', goal: { conversations: pick('conversations'), confirmations: pick('confirmations'), commitments: Number.isFinite(c) ? c : 0 }, rationale: s(a, 'rationale') };
     }
     default: return null;
   }

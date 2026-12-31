@@ -39,7 +39,7 @@ const STEPS = ['Organization', 'Rules', 'Your profile'];
               <label class="field"><span>Your name</span>
                 <input type="text" [(ngModel)]="founderName" name="founderName" maxlength="60" placeholder="How you'll appear in votes and history" />
               </label>
-              <p class="faint small">Next you gather ideas and vote on one. Then you make four founding decisions (mission, focus, idea criteria, validation bar) before the venture work starts.</p>
+              <p class="faint small">Next you set your direction: mission, where you look, and idea criteria. Then you gather ideas that fit and vote on one. The winner becomes your venture.</p>
             </div>
           }
           @case (1) {

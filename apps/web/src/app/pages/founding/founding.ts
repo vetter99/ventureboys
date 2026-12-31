@@ -2,9 +2,10 @@ import { Component, OnInit, computed, effect, inject, signal } from '@angular/co
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
-  DEFAULT_CRITERIA, FOUNDING_DECISIONS, FounderProfile, VoteChoice, BUSINESS_PRINCIPLES, FOUNDING_KEYS, FOUNDING_TITLES, FoundingKey, FoundingValue, MISSION_OPTIONS, Mission, describeFoundingValue,
+  DEFAULT_CRITERIA, dedupeCriteria, matchCriterion, DIRECTION_KEYS, FOUNDING_DECISIONS, FounderProfile, VoteChoice, BUSINESS_PRINCIPLES, FOUNDING_KEYS, FOUNDING_TITLES, FoundingKey, FoundingValue, MISSION_OPTIONS, Mission, describeFoundingValue,
 } from '@cw/domain';
 import { Store } from '../../core/store';
+import { Toasts } from '../../core/toasts';
 import { SHARED_PIPES } from '../../core/format';
 import { FOUNDER_DEFAULTS, PROFILE_FIELDS } from '../../core/founder-defaults';
 import { IdeaPool } from '../venture/idea-pool';
@@ -15,7 +16,7 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
 /**
  * Getting started: one guided page for everything before the first venture (profile, the fixed
  * founding track of D40, idea pool and idea vote). The rest of the app stays locked until then.
- * The fixed founding track (D40): four decisions, voted on, before workers start venture work. */
+ * The fixed founding track (D40): three decisions, voted on, before ideas (D49). Each venture then has its own proof goal (D50). */
 @Component({
   selector: 'app-founding',
   imports: [FormsModule, RouterLink, IdeaPool, ...SHARED_PIPES],
@@ -49,12 +50,12 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
       @if (stage() === 'open') {
         <section class="card accent stack" aria-labelledby="opened">
           <h2 id="opened">Your venture is open: {{ store.activeVenture()?.name }}</h2>
-          <p class="muted">Your founding decisions are made and the rest of the app is unlocked. The workers are starting research, and they'll ask you for human tasks like customer calls and bring you proposals to vote on.</p>
+          <p class="muted">The rest of the app is unlocked. Next, prove people want it before you build anything: talk to potential customers and log each conversation on the venture page. Building can be voted on once the venture's proof goal is met (by default, talk to 10 people, 5 confirm the problem, 2 commit). The workers suggest a goal for this idea and ask you for customer calls.</p>
           <div class="row"><a class="btn primary" routerLink="/">Go to the dashboard</a><a class="btn" routerLink="/venture">See the venture</a></div>
         </section>
       } @else if (stage() === 'profile') {
         <section class="card stack" aria-labelledby="profile-h">
-          <span class="faint small">Step 1 · Founder profile</span>
+          <span class="eyebrow">Step 1 · Founder profile</span>
           <h2 id="profile-h">Tell the workers about yourself</h2>
           <p class="muted">Their advice and ideas build on this. The problems you have run into matter most. You can change it any time in Settings.</p>
           <div class="notice warn small"><span>⚠</span><span>The workers' <strong>web searches and page visits leave this computer</strong>. Don't include secrets, bank details or other people's personal information.</span></div>
@@ -69,12 +70,12 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
       } @else if (stage() === 'founding') {
         <section class="card stack" aria-labelledby="q">
           <div class="row between">
-            <span class="faint small">Step 4 · Founding decision {{ index() + 1 }} of 4 · for {{ store.activeVenture()?.name }}</span>
+            <span class="eyebrow">Step 2 · Set your direction · {{ phaseIndex() + 1 }} of 3</span>
             @if (decided()[current()]) { <span class="chip good">Decided</span> }
           </div>
-          @if (!allDone() && !reviewing()) { <p class="muted small">You picked your venture. Four quick decisions set how the workers pursue it. Workers recommend each one; you decide.</p> }
+          @if (!reviewing()) { <p class="muted small">Three decisions set your direction. The workers look for ideas that fit them. Take them in any order; workers recommend each one, you decide.</p> }
           <ol class="track" aria-label="Founding decisions">
-            @for (fd of defs; track fd.key; let i = $index) {
+            @for (fd of phaseDefs(); track fd.key; let i = $index) {
               <li>
                 <button class="step" [class.current]="current() === fd.key" [class.done]="!!decided()[fd.key]" (click)="pick(fd.key)" [attr.aria-current]="current() === fd.key ? 'step' : null">
                   <span class="n">{{ decided()[fd.key] ? '✓' : i + 1 }}</span>{{ fd.title }}
@@ -128,15 +129,6 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
                   <div class="row"><input type="text" [(ngModel)]="customCriterion" name="customCriterion" maxlength="200" placeholder="Add your own must-have" style="flex:1" /><button class="small" (click)="addCriterion()">Add</button></div>
                 </div>
               }
-              @case ('validation_bar') {
-                <div class="row">
-                  <label class="field"><span class="small">Real conversations</span><input type="number" [(ngModel)]="form.conversations" name="conv" min="3" max="100" style="width:8rem" /></label>
-                  <label class="field"><span class="small">confirming the problem</span><input type="number" [(ngModel)]="form.confirmations" name="conf" min="1" style="width:8rem" /></label>
-                  <label class="field"><span class="small">making a real commitment</span><input type="number" [(ngModel)]="form.commitments" name="commit" min="0" style="width:8rem" /></label>
-                </div>
-                <p class="faint small">A commitment is someone who pays a deposit, pre-orders or becomes your first client. Compliments don't count.</p>
-                <p class="faint small">This becomes the default continue/stop rule for every venture.</p>
-              }
             }
 
             <div class="additions">
@@ -178,9 +170,9 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
         </section>
       } @else {
         <section class="stack tight">
-          <span class="faint small">{{ stage() === 'vote' ? 'Step 3 · Vote on an idea' : 'Step 2 · Gather ideas' }}</span>
+          <span class="eyebrow">{{ stage() === 'vote' ? 'Step 4 · Vote on an idea' : 'Step 3 · Gather ideas' }}</span>
           <h2>{{ stage() === 'vote' ? 'Pick the idea to pursue' : 'Gather ideas for your first vote' }}</h2>
-          <p class="muted">{{ stage() === 'vote' ? 'Approve every idea you would be happy with. The winner becomes your venture.' : 'Ask the workers for ideas that fit your profile, or add your own. Workers check every idea. When you like the list, open the idea vote.' }}</p>
+          <p class="muted">{{ stage() === 'vote' ? 'Approve every idea you would be happy with. The winner becomes your venture.' : 'Ask the workers for ideas that fit your mission, where you look and your criteria, or add your own. Workers check every idea. When you like the list, open the idea vote.' }}</p>
         </section>
         <app-idea-pool />
       }
@@ -195,7 +187,7 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
     .track .step.current .n { background: var(--accent); color: var(--accent-ink); }
     .track .step.done .n { background: var(--good-soft); color: var(--good); }
     .journey { display: flex; flex-direction: column; gap: .9rem; }
-    .timeline { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .timeline { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
     .timeline li { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: .3rem; padding: 0 .25rem; }
     .timeline li::before { content: ''; position: absolute; top: .8rem; left: -50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }
     .timeline li:first-child::before { display: none; }
@@ -224,6 +216,7 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
 })
 export class FoundingPage implements OnInit {
   protected store = inject(Store);
+  private toasts = inject(Toasts);
   protected defs = FOUNDING_DECISIONS;
   protected missions = MISSION_OPTIONS;
   protected describe = describeFoundingValue;
@@ -232,8 +225,8 @@ export class FoundingPage implements OnInit {
   protected customCriterion = '';
   protected extraCriteria = signal<string[]>([]);
   protected principles = BUSINESS_PRINCIPLES;
-  protected form = { mission: 'for_profit' as Mission, areas: [''], criteria: [...DEFAULT_CRITERIA.slice(0, 5)], conversations: 10, confirmations: 5, commitments: 2 };
-  protected additions: Record<FoundingKey, string[]> = { mission: [], focus_areas: [], selection_criteria: [], validation_bar: [] };
+  protected form = { mission: 'for_profit' as Mission, areas: [''], criteria: [...DEFAULT_CRITERIA.slice(0, 5)] };
+  protected additions: Record<FoundingKey, string[]> = { mission: [], focus_areas: [], selection_criteria: [] };
   protected newAddition = '';
 
   protected addArea() { if (this.form.areas.length < 5) this.form.areas = [...this.form.areas, '']; }
@@ -266,26 +259,30 @@ export class FoundingPage implements OnInit {
   /** A decided founding decision the owners chose to look at again. */
   protected reviewing = signal<FoundingKey | null>(null);
 
-  // D47 order: profile (in setup) → idea pool → idea vote → founding decisions → venture opens.
+  // D49/D50 order: profile (in setup) → mission, focus, criteria → idea pool → idea vote → venture opens.
+  protected directionDone = computed(() => DIRECTION_KEYS.every(k => !!this.decided()[k]));
+  protected phaseKeys = computed<FoundingKey[]>(() => DIRECTION_KEYS);
+  protected phaseDefs = computed(() => FOUNDING_DECISIONS.filter(d => this.phaseKeys().includes(d.key)));
+  protected phaseIndex = computed(() => Math.max(0, this.phaseKeys().indexOf(this.current())));
   protected stage = computed<Stage>(() => {
     if (!this.profileDone()) return 'profile';
+    if (!this.directionDone() || this.reviewing()) return 'founding';
     if (!this.ventureChosen()) return this.openBallot() ? 'vote' : 'ideas';
-    if (this.reviewing() || !this.allDone()) return 'founding';
     return 'open';
   });
 
   protected journey = computed<JourneyStep[]>(() => {
-    const decidedCount = FOUNDING_KEYS.filter(k => !!this.decided()[k]).length;
+    const directionCount = DIRECTION_KEYS.filter(k => !!this.decided()[k]).length;
     const ideas = (this.store.state().ideas ?? []).filter(i => i.state === 'candidate').length;
     const venture = this.ventureChosen();
-    const done = [this.profileDone(), venture || !!this.openBallot(), venture, venture && decidedCount === 4];
+    const done = [this.profileDone(), directionCount === 3, venture || !!this.openBallot(), venture];
     const firstOpen = done.indexOf(false);
     const state = (i: number): JourneyStep['state'] => (done[i] ? 'done' : i === firstOpen ? 'current' : 'upcoming');
     return [
       { title: 'Set up and profile', state: state(0) },
-      { title: 'Gather ideas', state: state(1), progress: !venture && ideas ? `${ideas} idea${ideas === 1 ? '' : 's'}` : undefined },
-      { title: 'Vote on an idea', state: state(2) },
-      { title: 'Founding decisions', state: state(3), progress: venture ? `${decidedCount} of 4` : undefined },
+      { title: 'Set your direction', state: state(1), progress: `${directionCount} of 3` },
+      { title: 'Gather ideas', state: state(2), progress: !venture && ideas ? `${ideas} idea${ideas === 1 ? '' : 's'}` : undefined },
+      { title: 'Vote on an idea', state: state(3) },
     ];
   });
   protected stepsDone = computed(() => this.journey().filter(s => s.state === 'done').length);
@@ -297,13 +294,13 @@ export class FoundingPage implements OnInit {
       const decided = this.decided();
       if (this.reviewing()) return;
       const cur = this.current();
-      if (decided[cur]) { const next = FOUNDING_KEYS.find(k => !decided[k]); if (next) this.current.set(next); }
+      if (decided[cur] || !this.phaseKeys().includes(cur)) { const next = this.phaseKeys().find(k => !decided[k]); if (next) this.current.set(next); }
     });
   }
 
   protected pick(key: FoundingKey) {
     this.current.set(key);
-    this.reviewing.set(this.allDone() || this.decided()[key] ? key : null);
+    this.reviewing.set(this.decided()[key] ? key : null);
   }
 
   // ---- profile (step 2)
@@ -357,7 +354,7 @@ export class FoundingPage implements OnInit {
   }
 
   ngOnInit() {
-    const firstOpen = FOUNDING_KEYS.find(k => !this.decided()[k]);
+    const firstOpen = this.phaseKeys().find(k => !this.decided()[k]);
     if (firstOpen) this.current.set(firstOpen);
     // Prefill from existing decisions, then from the workers' advice.
     for (const k of FOUNDING_KEYS) {
@@ -380,10 +377,13 @@ export class FoundingPage implements OnInit {
       case 'mission': this.form.mission = v.mission; break;
       case 'focus_areas': this.form.areas = v.areas.length ? [...v.areas] : ['']; break;
       case 'selection_criteria':
-        this.extraCriteria.set(v.criteria.filter(c => !DEFAULT_CRITERIA.includes(c)));
-        this.form.criteria = [...v.criteria];
+      {
+        // Workers often reword the built-in criteria; show those as the built-in option, not a second copy.
+        const criteria = dedupeCriteria(v.criteria);
+        this.extraCriteria.set(criteria.filter(c => !DEFAULT_CRITERIA.includes(c)));
+        this.form.criteria = criteria;
+      }
         break;
-      case 'validation_bar': this.form.conversations = v.conversations; this.form.confirmations = v.confirmations; this.form.commitments = v.commitments ?? 0; break;
     }
     if (v.additions?.length) this.additions[v.key] = [...v.additions];
   }
@@ -400,6 +400,13 @@ export class FoundingPage implements OnInit {
   protected addCriterion() {
     const c = this.customCriterion.trim();
     if (!c) return;
+    const existing = matchCriterion(c, this.criteriaOptions());
+    if (existing !== c) {
+      if (!this.form.criteria.includes(existing)) this.form.criteria = [...this.form.criteria, existing];
+      this.customCriterion = '';
+      this.toasts.success(`Already on the list, so it is checked: "${existing}"`);
+      return;
+    }
     if (!this.criteriaOptions().includes(c)) this.extraCriteria.update(x => [...x, c]);
     if (!this.form.criteria.includes(c)) this.form.criteria = [...this.form.criteria, c];
     this.customCriterion = '';
@@ -411,7 +418,6 @@ export class FoundingPage implements OnInit {
       case 'mission': return { key, mission: this.form.mission, additions };
       case 'focus_areas': return { key, areas: this.form.areas.map(a => a.trim()).filter(Boolean), additions };
       case 'selection_criteria': return { key, criteria: [...this.form.criteria], additions };
-      case 'validation_bar': return { key, conversations: Number(this.form.conversations), confirmations: Number(this.form.confirmations), commitments: Number(this.form.commitments), additions };
     }
   }
 }
