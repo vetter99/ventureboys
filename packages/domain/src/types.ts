@@ -102,7 +102,8 @@ export type ProposalCategory = 'ordinary' | 'constitutional';
 export type ProposalStatus = 'DRAFT' | 'OPEN' | 'APPROVED' | 'REJECTED' | 'EXPIRED' | 'CANCELLED' | 'DISMISSED';
 export type ExecutionStatus = 'NONE' | 'PENDING' | 'EXECUTING' | 'COMPLETED' | 'FAILED';
 
-export type VentureStage = 'DISCOVERY' | 'VALIDATION' | 'BUILD' | 'PILOT' | 'PAUSED' | 'STOPPED' | 'COMPLETED';
+/** D51: 'TESTING' replaced Discovery and Validation, which meant the same thing once ventures had a proof goal. */
+export type VentureStage = 'TESTING' | 'BUILD' | 'PILOT' | 'PAUSED' | 'STOPPED' | 'COMPLETED';
 
 export interface VentureDraft {
   name: string;

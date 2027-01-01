@@ -38,7 +38,7 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
             </section>
 
             <section class="card" aria-labelledby="effect">
-              <div class="card-head"><h2 id="effect">If approved</h2></div>
+              <div class="card-head"><h2 id="effect">{{ p.status === 'APPROVED' ? 'What it did' : p.status === 'DRAFT' || p.status === 'OPEN' ? 'If approved' : 'What it would have done' }}</h2></div>
               <div class="grid cols-2">
                 <div><h3 class="small muted" style="margin-bottom:.4rem">This will</h3><ul class="plain">@for (d of effect().does; track d) { <li>✓ {{ d }}</li> }</ul></div>
                 <div><h3 class="small muted" style="margin-bottom:.4rem">This will not</h3><ul class="plain">@for (d of effect().doesNot; track d) { <li class="muted">✕ {{ d }}</li> }</ul></div>

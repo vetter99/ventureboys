@@ -166,14 +166,18 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
           let verdict: { pass?: boolean; problems?: string[] } = {};
           try { verdict = JSON.parse(review.content); } catch { verdict = { pass: true, problems: ['Review output was unreadable.'] }; }
           const problems = (verdict.problems ?? []).filter(Boolean);
-          if (!verdict.pass && !revised.has(key)) {
+          // One revision per run, whatever the title; a draft that fails again is held back, not shown to the owners.
+          if (!verdict.pass && revised.size === 0) {
             revised.add(key);
             revisionRequested = true;
             tally.heldBack++;
             result = `Self-review found problems. Revise and call draft_proposal again:\n- ${problems.join('\n- ')}`;
+          } else if (!verdict.pass) {
+            step('note', `Draft held back: ${key}`, problems.join('; ') || 'Failed self-review twice.', 0, 'refused');
+            result = 'The revised draft still failed self-review, so it was NOT saved and the owners will not see it. Instead, record what you learned with record_finding, or request a human task that would get the missing evidence. Then finish.';
           } else {
-            const notes = verdict.pass ? `Passed self-review.${problems.length ? ' Minor notes: ' + problems.join('; ') : ''}` : `Submitted after one revision; open issues: ${problems.join('; ')}`;
-            if (revised.has(key)) tally.heldBack = Math.max(0, tally.heldBack - 1);
+            const notes = `Passed self-review.${problems.length ? ' Minor notes: ' + problems.join('; ') : ''}`;
+            if (revised.size) tally.heldBack = Math.max(0, tally.heldBack - 1);
             result = persist(toProposalOutput(args, store.state, notes));
           }
         } else if (name === 'finish' && run().purpose === 'check_ideas' && uncheckedAtStart.some(id => !checkedNow(id))) {

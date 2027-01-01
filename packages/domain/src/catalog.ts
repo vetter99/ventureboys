@@ -21,8 +21,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
 ];
 
 export const STAGE_LABELS: Record<VentureStage, string> = {
-  DISCOVERY: 'Discovery',
-  VALIDATION: 'Validation',
+  TESTING: 'Testing',
   BUILD: 'Build',
   PILOT: 'Pilot',
   PAUSED: 'Paused',
@@ -66,7 +65,7 @@ export function describeEffect(a: ProposalAction, ventureName: (id: string) => s
   switch (a.kind) {
     case 'CREATE_VENTURE':
       return {
-        does: [`Creates the venture “${a.venture.name}” in Discovery.`, a.budget > 0 ? `Reserves ${cr(a.budget)} for its research and validation.` : 'Reserves no credits.'],
+        does: [`Creates the venture “${a.venture.name}” in Testing.`, a.budget > 0 ? `Reserves ${cr(a.budget)} for its research and validation.` : 'Reserves no credits.'],
         doesNot: ['Does not spend credits by itself; agent work draws them down later.', 'Does not change ownership or anyone’s shares.'],
       };
     case 'AUTHORIZE_BUDGET':

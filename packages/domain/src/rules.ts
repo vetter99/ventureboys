@@ -20,8 +20,8 @@ export const DEFAULT_RULES: CharterRules = {
   dailySearchCap: 100,
 };
 
-export const ACTIVE_STAGES: VentureStage[] = ['DISCOVERY', 'VALIDATION', 'BUILD', 'PILOT', 'PAUSED'];
-export const STAGE_ORDER: VentureStage[] = ['DISCOVERY', 'VALIDATION', 'BUILD', 'PILOT'];
+export const ACTIVE_STAGES: VentureStage[] = ['TESTING', 'BUILD', 'PILOT', 'PAUSED'];
+export const STAGE_ORDER: VentureStage[] = ['TESTING', 'BUILD', 'PILOT'];
 
 // ---------- charter ----------
 
@@ -185,7 +185,7 @@ export function activeVenture(state: OrgState) {
 
 export const DEFAULT_PROOF_GOAL: ProofGoal = { conversations: 10, confirmations: 5, commitments: 2 };
 /** Stages in which the venture is still proving demand; building needs the proof goal met. */
-export const TESTING_STAGES: VentureStage[] = ['DISCOVERY', 'VALIDATION'];
+export const TESTING_STAGES: VentureStage[] = ['TESTING'];
 
 export interface ProofStatus {
   goal: ProofGoal;

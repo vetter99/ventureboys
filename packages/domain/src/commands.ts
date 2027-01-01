@@ -100,14 +100,17 @@ export function emptyState(): OrgState {
  * Bring a saved state up to date: fill fields added later and move retired data (D50: the
  * validation bar left the founding track and became each venture's proof goal).
  */
-export function upgradeState(saved: Partial<OrgState>): OrgState {
+export function upgradeState(saved: Partial<OrgState>, now: string = new Date().toISOString()): OrgState {
   const s = { ...emptyState(), ...saved } as OrgState;
   s.conversations = s.conversations ?? [];
   const decided = (s.founding?.decided ?? {}) as Record<string, { value: { conversations?: number; confirmations?: number; commitments?: number } } | undefined>;
   const bar = decided['validation_bar']?.value;
   const legacyGoal: ProofGoal | null = bar && bar.conversations && bar.confirmations
     ? { conversations: bar.conversations, confirmations: bar.confirmations, commitments: bar.commitments ?? 0 } : null;
+  const oldTesting = (x: string | null | undefined) => x === 'DISCOVERY' || x === 'VALIDATION';
   for (const v of s.ventures) {
+    if (oldTesting(v.stage)) v.stage = 'TESTING';
+    if (oldTesting(v.stageBeforePause)) v.stageBeforePause = 'TESTING';
     if (!v.proofGoal) v.proofGoal = legacyGoal ?? { ...DEFAULT_PROOF_GOAL };
     if (v.proofSuggestion === undefined) v.proofSuggestion = null;
   }
@@ -116,6 +119,12 @@ export function upgradeState(saved: Partial<OrgState>): OrgState {
     delete (s.founding.advice as Record<string, unknown>)['validation_bar'];
   }
   for (const p of s.proposals) {
+    const st = p.action as { kind: string; toStage?: string; pivotHypothesis?: string | null };
+    if (st.kind === 'CHANGE_VENTURE_STAGE' && oldTesting(st.toStage)) {
+      st.toStage = 'TESTING';
+      // A move between the old Discovery and Validation stages no longer changes anything.
+      if ((p.status === 'DRAFT' || p.status === 'OPEN') && !st.pivotHypothesis) { p.status = 'CANCELLED'; p.resolutionNote = 'Discovery and Validation are now one stage, Testing, so this vote no longer changes anything.'; p.resolvedAt = p.resolvedAt ?? now; }
+    }
     const a = p.action as { kind: string; value?: { key?: string } };
     if (a.kind === 'FOUNDING_DECISION' && a.value?.key === 'validation_bar') {
       p.action = { kind: 'RECORD_DECISION' };
@@ -258,7 +267,7 @@ function setAgentPaused(s: OrgState, paused: boolean, ctx: CommandContext) {
 // ---------------------------------------------------------------- proposals
 
 function validStage(x: unknown): x is VentureStage {
-  return ['DISCOVERY', 'VALIDATION', 'BUILD', 'PILOT', 'PAUSED', 'STOPPED', 'COMPLETED'].includes(x as string);
+  return ['TESTING', 'BUILD', 'PILOT', 'PAUSED', 'STOPPED', 'COMPLETED'].includes(x as string);
 }
 
 function validateRules(changes: CharterChanges, base: CharterRules): CharterRules {
@@ -360,7 +369,7 @@ function checkPreconditions(s: OrgState, a: ProposalAction) {
     }
     case 'SET_PROOF_GOAL': {
       const v = s.ventures.find(x => x.id === a.ventureId) ?? fail('not_found', 'Venture not found.');
-      if (!TESTING_STAGES.includes(v.stage)) fail('invalid_state', `The proof goal applies while a venture is in Discovery or Validation; “${v.name}” is in ${v.stage.toLowerCase()}.`);
+      if (!TESTING_STAGES.includes(v.stage)) fail('invalid_state', `The proof goal applies while a venture is in Testing; “${v.name}” is in ${v.stage.toLowerCase()}.`);
       break;
     }
     case 'REWARD_EXCEPTION':
@@ -514,7 +523,7 @@ function executeApproved(s: OrgState, p: Proposal, ctx: CommandContext) {
   p.executionStatus = 'COMPLETED';
   const a = p.action;
   if (a.kind === 'CREATE_VENTURE' || (a.kind === 'AUTHORIZE_BUDGET' && a.scope === 'venture')
-    || (a.kind === 'CHANGE_VENTURE_STAGE' && ['DISCOVERY', 'VALIDATION', 'BUILD', 'PILOT'].includes(a.toStage))) {
+    || (a.kind === 'CHANGE_VENTURE_STAGE' && ['TESTING', 'BUILD', 'PILOT'].includes(a.toStage))) {
     enqueueRun(s, ctx, 'execute', `${label(p)} approved`, p.id);
   } else if (a.kind === 'CHANGE_VENTURE_STAGE' && (a.toStage === 'STOPPED' || a.toStage === 'COMPLETED')) {
     enqueueRun(s, ctx, 'next_step', `${label(p)} approved: venture ${a.toStage.toLowerCase()}`, p.id);
@@ -526,7 +535,7 @@ function createVenture(s: OrgState, ctx: CommandContext, v: VentureDraft, budget
   const goal = { ...DEFAULT_PROOF_GOAL };
   const c = proofCriteria(goal);
   v = { ...v, successCriteria: v.successCriteria || c.success, stopCriteria: v.stopCriteria || c.stop };
-  s.ventures.push({ id, ...v, proofGoal: goal, proofSuggestion: null, stage: 'DISCOVERY', stageBeforePause: null, pivots: [], createdByProposalId: src.proposalId, createdByBallotId: src.ballotId, createdAt: ctx.now, archivedAt: null });
+  s.ventures.push({ id, ...v, proofGoal: goal, proofSuggestion: null, stage: 'TESTING', stageBeforePause: null, pivots: [], createdByProposalId: src.proposalId, createdByBallotId: src.ballotId, createdAt: ctx.now, archivedAt: null });
   if (budget > 0) reserveCredits(s, ctx, { scope: 'venture', ventureId: id, proposalId: src.proposalId, allowedUse: `Research and validation for ${v.name}`, amount: budget, expiresAt: null });
   const ev = audit(s, ctx, 'venture_created', 'venture', id, `Venture created: ${v.name}${budget > 0 ? ` (${budget.toLocaleString('en-US')} credits reserved)` : ''}`, 'system');
   unlock(s, ctx, 'first_venture', ev);
@@ -950,9 +959,11 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       if (o.input?.action?.kind === 'CREATE_VENTURE') fail('forbidden', 'New ventures are chosen from the idea pool. Use suggest_idea instead of drafting a Create-venture proposal.');
       if (o.input?.action?.kind === 'FOUNDING_DECISION') fail('forbidden', 'Founding decisions are made by the founders on the Founding page.');
       const act = o.input?.action;
+      // D51: votes are for decisions (money, stage, rules). Work goes in as a human task, judgment calls as a question.
+      if (act?.kind === 'RECORD_DECISION') fail('forbidden', 'Proposals are for decisions that spend credits or change the venture\u2019s stage. For work a person should do, use request_human_task; for a judgment call, use ask_question.');
       if (act?.kind === 'CHANGE_VENTURE_STAGE') {
         const v = s.ventures.find(x => x.id === act.ventureId);
-        if (v) checkProofForBuild(s, v.id, v.stage, act.toStage);
+        if (v) { checkTransition(v.stage, act.toStage, !!act.pivotHypothesis, v.stageBeforePause); checkProofForBuild(s, v.id, v.stage, act.toStage); }
       }
       const drafted = s.proposals.filter(p => p.source === 'agent' && p.createdAt >= (r.startedAt ?? '')).length;
       if (drafted >= MAX_DRAFTS_PER_RUN) fail('forbidden', `A run may draft at most ${MAX_DRAFTS_PER_RUN} proposals.`);
@@ -985,7 +996,7 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
     }
     case 'proof_suggestion': {
       const v = activeVenture(s) ?? fail('no_active_venture', 'There is no active venture.');
-      if (!TESTING_STAGES.includes(v.stage)) fail('invalid_state', 'The proof goal applies while a venture is in Discovery or Validation.');
+      if (!TESTING_STAGES.includes(v.stage)) fail('invalid_state', 'The proof goal applies while a venture is in Testing.');
       const goal = cleanProofGoal(o.goal);
       v.proofSuggestion = { goal, rationale: text(o.rationale, 'Rationale', { max: 1500 }), runId: r.id, at: ctx.now };
       audit(s, ctx, 'proof_suggested', 'venture', v.id, `Workers suggested a proof goal for ${v.name}: ${describeProofGoal(goal)}`, 'agent');

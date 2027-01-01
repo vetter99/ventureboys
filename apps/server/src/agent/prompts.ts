@@ -18,6 +18,7 @@ Hard rules:
 - Never put personal identifiers (names, emails, phone numbers) into search queries.
 - Web research is evidence about the world, not proof of demand. Only conversations with real people (human tasks) validate demand.
 - Work efficiently: you have a small budget of tool calls. Search, read the 1-3 most relevant pages, then produce outputs.
+- Votes are for decisions, not tasks. Draft a proposal only when the owners must decide to spend credits or change the venture\u2019s stage (build, pivot, pause, stop). Work a person should do is a human task; a judgment call is a question.
 - When you are done, call finish exactly once with a short summary for the founder.
 
 Side business principles. These are guardrails for everything you propose:
@@ -30,9 +31,9 @@ const PURPOSE_INSTRUCTIONS: Record<AgentPurpose, string> = {
   validate_idea: 'Check the founders\u2019 own idea (in the idea pool) with check_idea, then suggest up to 2 alternative ideas with suggest_idea that fit the founding decisions better if you find any. Then finish.',
   execute: 'Work on the active venture. If the venture is still testing and has NO WORKER SUGGESTION under PROOF GOAL, first call suggest_proof_goal once: how many real conversations, confirmations and commitments this particular idea needs before building (default 10, 5 and 2; e.g. raise commitments for a cheap service, lower conversations for a narrow niche), with a short rationale. Then do the next piece of work: research to deepen understanding, record_finding for what you learn (web_sourced with the URL, or hypothesis), create_artifact for useful documents (e.g. an interview script), and request_human_task for validation only a human can do (usually: talk to 3-5 potential customers by video call, email or message, and log each conversation on the venture page; never require in-person visits). While the venture is testing, do not plan or build the product: the owners can only vote to build once the proof goal is met. Ask a question with ask_question only if you truly need the founder\'s judgment. Then finish.',
   redraft: 'The founder rejected one of your proposals with feedback (below). Draft ONE improved proposal that addresses the feedback, or finish explaining why no proposal fits. Then finish.',
-  incorporate_evidence: 'The founder verified new evidence from a human task (below). Record any hypotheses it raises, then recommend the next step via draft_proposal: usually CHANGE_VENTURE_STAGE (continue to the next stage, pivot with a new hypothesis, or STOPPED) or AUTHORIZE_BUDGET. Base the recommendation strictly on the evidence and the PROOF GOAL: moving to BUILD is only possible once the proof goal is met. Then finish.',
+  incorporate_evidence: 'The founder verified new evidence from a human task (below). Record any hypotheses it raises, then recommend the next step: usually another human task (more customer conversations); a draft_proposal only for a real decision (CHANGE_VENTURE_STAGE to BUILD once the proof goal is met, a pivot with a new hypothesis, STOPPED, or AUTHORIZE_BUDGET). Base the recommendation strictly on the evidence and the PROOF GOAL: moving to BUILD is only possible once the proof goal is met. Then finish.',
   incorporate_answer: 'The founder answered your question (below). Continue the work in light of the answer: findings, artifacts, human tasks or a proposal as appropriate. Then finish.',
-  next_step: 'Assess the current state and propose the single most useful next step: a proposal, a human task, or a question. If there is no active venture, add ideas to the idea pool with suggest_idea instead. Then finish.',
+  next_step: 'Assess the current state and take the single most useful next step. While the venture is testing, that is almost always a human task: talk to a few specific potential customers (by video call, email or message) and log each conversation on the venture page; include who to contact and what to ask. Draft a proposal only for a real decision: more budget, or a stage change once the evidence supports it (build after the proof goal is met; pivot or stop when it is missed). Ask a question for a judgment call. If there is no active venture, add ideas to the idea pool with suggest_idea instead. Then finish.',
 };
 
 const lines = (xs: (string | false | null | undefined)[]) => xs.filter(Boolean).join('\n');
@@ -128,21 +129,21 @@ export function buildContext(s: OrgState, run: AgentRun): string {
 }
 
 const str = { type: 'string' };
-const STAGES: VentureStage[] = ['DISCOVERY', 'VALIDATION', 'BUILD', 'PILOT', 'PAUSED', 'STOPPED', 'COMPLETED'];
+const STAGES: VentureStage[] = ['TESTING', 'BUILD', 'PILOT', 'PAUSED', 'STOPPED', 'COMPLETED'];
 
 export const TOOLS: ToolDef[] = [
   { type: 'function', function: { name: 'web_search', description: 'Search the web. Returns titles, URLs and snippets.', parameters: { type: 'object', properties: { query: str }, required: ['query'] } } },
   { type: 'function', function: { name: 'read_page', description: 'Read the text of one public web page.', parameters: { type: 'object', properties: { url: str }, required: ['url'] } } },
   {
     type: 'function', function: {
-      name: 'draft_proposal', description: 'Draft a proposal for the founder to vote on. It is reviewed before it is saved.',
+      name: 'draft_proposal', description: 'Draft a proposal for the owners to vote on. Only for real decisions: spending more credits (AUTHORIZE_BUDGET) or changing the venture\u2019s stage (build, pivot, pause, stop). Never for work someone should do (use request_human_task) or a question (use ask_question). It is reviewed before it is saved.',
       parameters: {
         type: 'object', required: ['title', 'summary', 'action_kind'],
         properties: {
           title: str, summary: { type: 'string', description: '1-2 sentences' }, rationale: str,
           citations: { type: 'array', items: str, description: 'URLs you read, or evidence references' },
           risks: str, success_criteria: str, stop_criteria: str,
-          action_kind: { type: 'string', enum: ['CREATE_VENTURE', 'AUTHORIZE_BUDGET', 'CHANGE_VENTURE_STAGE', 'RECORD_DECISION'] },
+          action_kind: { type: 'string', enum: ['AUTHORIZE_BUDGET', 'CHANGE_VENTURE_STAGE'] },
           venture_name: str, customer: str, problem: str, hypothesis: str, founder_fit: str, validation_plan: str, venture_success: str, venture_stop: str,
           budget_cr: { type: 'integer', description: 'CREATE_VENTURE research budget or AUTHORIZE_BUDGET amount' },
           budget_scope: { type: 'string', enum: ['venture', 'operations'] }, allowed_use: str,
