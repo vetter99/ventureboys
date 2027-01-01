@@ -69,7 +69,9 @@ export class Store {
   readonly foundingComplete = computed(() => this.foundingLeft().length === 0);
   /** Until the first venture is chosen and the founding decisions are made, only getting started and Settings are open. */
   /** No venture right now (none chosen yet, or the last one was stopped): back to Getting started (D56). */
-  readonly gettingStarted = computed(() => !!this.org() && (!this.activeVenture() || !this.foundingComplete()));
+  /** D62: a venture is chosen but its team isn't picked yet. */
+  readonly staffing = computed(() => { const v = this.activeVenture(); return !!v && !v.teamReadyAt; });
+  readonly gettingStarted = computed(() => !!this.org() && (!this.activeVenture() || !this.foundingComplete() || this.staffing()));
   /** Ventures that were stopped or completed. */
   readonly pastVentures = computed(() => this.state().ventures.filter(v => v.stage === 'STOPPED' || v.stage === 'COMPLETED'));
   readonly runs = computed(() => this.state().agentRuns ?? []);

@@ -15,6 +15,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { key: 'field_work', name: 'Field Work', description: 'Verified your first real-world human task.', locked: false },
   { key: 'evidence_based', name: 'Evidence-Based', description: 'Changed a venture stage backed by founder evidence.', locked: false },
   { key: 'pivot', name: 'Pivot', description: 'Authorized a pivot or a stop.', locked: false },
+  { key: 'team_assembled', name: 'Team Assembled', description: 'Picked a team for your venture and put them to work.', locked: false },
   { key: 'first_build', name: 'First Build', description: 'Your team built the first version of your product.', locked: false },
   { key: 'launched', name: 'Launched', description: 'A product is live on the internet for anyone to use. Coming when workers can ship.', locked: true },
   { key: 'first_user', name: 'First Real User', description: 'Someone outside the organization uses the product. Coming when workers can ship.', locked: true },
@@ -342,11 +343,13 @@ export interface ModelTierDef {
   cacheReadPerM: number;
   cacheWritePerM: number;
   summary: string;
+  /** Rough cost of one run, for owners choosing a team. */
+  runCostHint: string;
 }
 export const MODEL_TIERS: ModelTierDef[] = [
-  { key: 'local', name: 'Local', provider: 'ollama', model: 'qwen3:14b', modelLabel: 'qwen3:14b on this computer', effort: null, inputPerM: 0, outputPerM: 0, cacheReadPerM: 0, cacheWritePerM: 0, summary: 'Free, private, slower and less reliable.' },
-  { key: 'standard', name: 'Standard', provider: 'anthropic', model: 'claude-sonnet-5-5', modelLabel: 'Claude Sonnet 5.5', effort: 'medium', inputPerM: 2, outputPerM: 10, cacheReadPerM: 0.1, cacheWritePerM: 2.5, summary: 'Strong research and writing at a moderate cost.' },
-  { key: 'advanced', name: 'Advanced', provider: 'anthropic', model: 'claude-opus-5-5', modelLabel: 'Claude Opus 5.5', effort: 'high', inputPerM: 4, outputPerM: 20, cacheReadPerM: 0.2, cacheWritePerM: 5, summary: 'The strongest model, best for building pages.' },
+  { key: 'local', name: 'Local', provider: 'ollama', model: 'qwen3:14b', modelLabel: 'qwen3:14b on this computer', effort: null, inputPerM: 0, outputPerM: 0, cacheReadPerM: 0, cacheWritePerM: 0, summary: 'Free, private, slower and less reliable.', runCostHint: 'Free' },
+  { key: 'standard', name: 'Standard', provider: 'anthropic', model: 'claude-sonnet-5-5', modelLabel: 'Claude Sonnet 5.5', effort: 'medium', inputPerM: 2, outputPerM: 10, cacheReadPerM: 0.1, cacheWritePerM: 2.5, summary: 'Strong research and writing at a moderate cost.', runCostHint: 'About $0.05 to $0.25 a run' },
+  { key: 'advanced', name: 'Advanced', provider: 'anthropic', model: 'claude-opus-5-5', modelLabel: 'Claude Opus 5.5', effort: 'high', inputPerM: 4, outputPerM: 20, cacheReadPerM: 0.2, cacheWritePerM: 5, summary: 'The strongest model, best for building pages.', runCostHint: 'About $0.30 to $0.60 a build' },
 ];
 export const tierDef = (t: ModelTier | null | undefined): ModelTierDef => MODEL_TIERS.find(x => x.key === t) ?? MODEL_TIERS[0];
 /** Which tier each job needs. Edit to change what connecting Claude unlocks. */
@@ -365,6 +368,24 @@ export const MAX_DAILY_CAP_USD = 100;
 export const HOSTED_AUTO_RUNS_PER_DAY = 4;
 /** Shown when hosted workers pause for the day. */
 export const SPEND_CAP_MESSAGE = 'Daily spend cap reached, resumes tomorrow.';
+
+/**
+ * D62: the team suggested for a venture, best first (at most 3, the per-owner beta limit).
+ * A fixed rule set for now: an engineer always builds, a marketer always finds users,
+ * and the product's own words decide the third seat.
+ */
+export function recommendedTeam(v: { name: string; customer: string; problem: string; hypothesis: string }): { job: WorkerJob; why: string }[] {
+  const words = `${v.name} ${v.problem} ${v.hypothesis}`;
+  const who = v.customer.split(/[,.;(]/)[0].trim().toLowerCase() || 'your customers';
+  const team: { job: WorkerJob; why: string }[] = [
+    { job: 'software_engineer', why: 'Builds the one-page product and fixes what you ask for.' },
+    { job: 'growth_marketer', why: `Finds where ${who} already hang out and plans how to reach them without spamming.` },
+  ];
+  if (/scor|predict|stat|data|rank|handicap|number|metric|rate|odds|calculat/i.test(words)) team.push({ job: 'data_analyst', why: 'Checks that the scoring and numbers hold up, and picks the few numbers that show whether it works.' });
+  else if (/search|google|seo|calculator|converter|chart|generator|lookup/i.test(words)) team.push({ job: 'seo_specialist', why: 'Targets the searches people already make for this, so it can be found.' });
+  else team.push({ job: 'market_research_analyst', why: 'Checks real demand and what competitors miss.' });
+  return team;
+}
 
 export const jobTitle = (j: WorkerJob | null | undefined) => WORKER_JOBS.find(x => x.key === j)?.title ?? 'Worker';
 

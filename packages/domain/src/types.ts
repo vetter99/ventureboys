@@ -344,6 +344,8 @@ export interface Venture {
   createdByBallotId?: string | null;
   createdAt: ISODate;
   archivedAt: ISODate | null;
+  /** D62: when the owners picked the team and started work. Nothing runs on a venture before this. */
+  teamReadyAt?: ISODate | null;
 }
 
 export type FindingLabel = 'web_sourced' | 'founder_evidence' | 'hypothesis';
@@ -556,7 +558,7 @@ export interface AuditEvent {
 export type AchievementKey =
   | 'founder' | 'first_vote' | 'first_venture' | 'field_work' | 'evidence_based' | 'pivot'
   // D52: tangible milestones, tracked once workers can ship products
-  | 'first_build' | 'launched' | 'first_user' | 'users_100' | 'users_1000' | 'page_one'
+  | 'team_assembled' | 'first_build' | 'launched' | 'first_user' | 'users_100' | 'users_1000' | 'page_one'
   | 'first_dollar' | 'month_100' | 'break_even' | 'month_1000';
 
 export interface AchievementUnlock {

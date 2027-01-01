@@ -8,14 +8,16 @@ import { Store } from '../../core/store';
 import { SHARED_PIPES } from '../../core/format';
 import { RunLog } from './run-log';
 import { CompanyCosts } from '../settings/costs';
+import { TeamPicker } from './team-picker';
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]!.toUpperCase()).join('');
 
 /** D53: hire, direct and let go of your AI workers. */
 @Component({
   selector: 'app-worker-team',
-  imports: [FormsModule, RouterLink, RunLog, CompanyCosts, ...SHARED_PIPES],
+  imports: [FormsModule, RouterLink, RunLog, CompanyCosts, TeamPicker, ...SHARED_PIPES],
   template: `
+    @if (store.staffing()) { <div style="margin-bottom:1rem"><app-team-picker /></div> }
     <section class="card" aria-labelledby="team-h">
       <div class="card-head">
         <h2 id="team-h">Your team</h2>
@@ -88,7 +90,9 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 
     <section class="card" aria-labelledby="hire-h" style="margin-top:1rem">
       <div class="card-head"><h2 id="hire-h">Hire a worker</h2></div>
-      @if (mine().length >= max) {
+      @if (!store.activeVenture()) {
+        <p class="notice small"><span>Your team forms once you pick a venture: you'll choose who works on it right after the idea vote. Until then, {{ starter() }} does the groundwork, like sharpening ideas.</span></p>
+      } @else if (mine().length >= max) {
         <p class="notice small"><span>You have {{ max }} workers, the most each owner can have during the beta. Let one go to hire someone else.</span></p>
       } @else {
         <div class="tabs" role="tablist" aria-label="How to hire">
@@ -192,6 +196,7 @@ export class WorkerTeam {
   protected draft: WorkerInput = this.blank();
   protected edit: WorkerInput = this.blank();
 
+  protected starter = computed(() => this.team().find(w => w.templateKey === 'starter')?.name ?? 'the team');
   protected me = computed(() => this.store.founder()?.id ?? null);
   protected team = computed(() => this.store.workers());
   /** The starter worker (Alex Rivera) doesn't count toward the hiring limit (D60). */

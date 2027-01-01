@@ -189,6 +189,7 @@ export class AgentPage {
       case 'no_team': return 'Nobody is hired yet. Hire a worker below and the team starts working by itself.';
       case 'waiting': return 'The team is waiting on you before it moves on:';
       case 'stuck': return 'The last piece of work ran into a problem, so the team stopped. Check the Work log and retry it, or give a worker an assignment.';
+      case 'staffing': return 'Your venture is chosen. Pick its team and press Start work; nothing runs on it until then.';
       case 'spend_cap': return 'Daily spend cap reached, resumes tomorrow. Only hosted workers are on the team right now; hire a Local worker or raise the cap in Settings → Models to keep going today.';
       case 'not_connected': return 'Claude isn\u2019t connected, so the hosted workers are waiting. Connect it in Settings → Models, or hire a Local worker.';
       case 'hosted_limit': return 'The hosted workers did their automatic turns for today. Assignments still run, and Local workers keep going.';

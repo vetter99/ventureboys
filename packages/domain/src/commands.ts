@@ -51,6 +51,7 @@ export type Command =
   | { type: 'UseSharpenedIdea'; ideaId: string }
   | { type: 'DismissSharpenedIdea'; ideaId: string }
   | { type: 'RequestBuild'; instruction?: string | null }
+  | { type: 'StartVentureWork'; hires: WorkerInput[] }
   | { type: 'UpdateModelSettings'; dailyCapUsd: number; fallbackToLocal: boolean }
   | { type: 'SetModelConnection'; connected: boolean; label: string | null }
   | { type: 'RecordModelUsage'; runId: string | null; workerId: string | null; tier: ModelTier; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }
@@ -139,6 +140,8 @@ export function upgradeState(saved: Partial<OrgState>, now: string = new Date().
   const legacyGoal: ProofGoal | null = bar && bar.conversations && bar.confirmations
     ? { conversations: bar.conversations, confirmations: bar.confirmations, commitments: bar.commitments ?? 0 } : null;
   const oldTesting = (x: string | null | undefined) => x === 'DISCOVERY' || x === 'VALIDATION';
+  // D62: ventures from before team picking count as already staffed, so their work carries on.
+  for (const v of s.ventures) if (v.teamReadyAt === undefined) v.teamReadyAt = v.createdAt;
   for (const v of s.ventures) {
     if (oldTesting(v.stage)) v.stage = 'TESTING';
     if (oldTesting(v.stageBeforePause)) v.stageBeforePause = 'TESTING';
@@ -226,6 +229,7 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'UseSharpenedIdea': useSharpened(s, cmd.ideaId, true, ctx); break;
     case 'DismissSharpenedIdea': useSharpened(s, cmd.ideaId, false, ctx); break;
     case 'RequestBuild': requestBuild(s, cmd.instruction ?? null, ctx); break;
+    case 'StartVentureWork': startWithTeam(s, cmd.hires ?? [], ctx); break;
     case 'UpdateModelSettings': updateModelSettings(s, cmd.dailyCapUsd, cmd.fallbackToLocal, ctx); break;
     case 'SetModelConnection': setModelConnection(s, cmd.connected, cmd.label, ctx); break;
     case 'RecordModelUsage': recordModelUsage(s, cmd, ctx); break;
@@ -599,7 +603,7 @@ function executeApproved(s: OrgState, p: Proposal, ctx: CommandContext) {
 function createVenture(s: OrgState, ctx: CommandContext, v: VentureDraft, budget: number, src: { proposalId: string | null; ballotId: string | null }): string {
   const id = ctx.newId();
   const goal = { ...DEFAULT_PROOF_GOAL };
-  s.ventures.push({ id, ...v, proofGoal: goal, proofSuggestion: null, stage: 'TESTING', stageBeforePause: null, pivots: [], createdByProposalId: src.proposalId, createdByBallotId: src.ballotId, createdAt: ctx.now, archivedAt: null });
+  s.ventures.push({ id, ...v, proofGoal: goal, proofSuggestion: null, stage: 'TESTING', stageBeforePause: null, pivots: [], createdByProposalId: src.proposalId, createdByBallotId: src.ballotId, createdAt: ctx.now, archivedAt: null, teamReadyAt: null });
   if (budget > 0) reserveCredits(s, ctx, { scope: 'venture', ventureId: id, proposalId: src.proposalId, allowedUse: `Research and validation for ${v.name}`, amount: budget, expiresAt: null });
   const ev = audit(s, ctx, 'venture_created', 'venture', id, `Venture created: ${v.name}${budget > 0 ? ` (${budget.toLocaleString('en-US')} credits reserved)` : ''}`, 'system');
   unlock(s, ctx, 'first_venture', ev);
@@ -949,6 +953,8 @@ function pickReservation(s: OrgState, purpose: AgentPurpose): string | null {
 /** D59: a venture's first job is a first version the owners can see; after that, regular venture work. */
 function startVentureWork(s: OrgState, ctx: CommandContext, trigger: string, ref: string | null) {
   const v = activeVenture(s);
+  // D62: a new venture waits until the owners pick its team and press Start work.
+  if (v && !v.teamReadyAt) return;
   const built = !!v && s.builds.some(b => b.ventureId === v.id);
   enqueueRun(s, ctx, built ? 'execute' : 'build', trigger, ref);
 }
@@ -1055,6 +1061,24 @@ function assignWork(s: OrgState, workerId: string, instruction: string, ctx: Com
 export const AUTO_RUNS_PER_DAY = 12;
 
 // ---------- D60: model tiers, spend and the daily cap ----------
+
+function starterName(s: OrgState) {
+  return s.workers.find(w => w.templateKey === 'starter' && w.state === 'active')?.name ?? 'the team';
+}
+
+/** D62: the owners pick the venture's team (hiring any new workers) and put them to work. */
+function startWithTeam(s: OrgState, hires: WorkerInput[], ctx: CommandContext) {
+  const v = activeVenture(s) ?? fail('no_active_venture', 'Choose a venture first.');
+  if (v.teamReadyAt) fail('invalid_state', 'Work on this venture has already started.');
+  if (!Array.isArray(hires) || hires.length > MAX_WORKERS_PER_OWNER) fail('invalid_input', `Hire at most ${MAX_WORKERS_PER_OWNER} workers at once.`);
+  for (const h of hires) hireWorker(s, h, ctx);
+  const team = s.workers.filter(w => w.state === 'active');
+  if (!team.length) fail('invalid_state', 'Hire at least one worker to start.');
+  v.teamReadyAt = ctx.now;
+  const ev = audit(s, ctx, 'team_assembled', 'venture', v.id, `${ownerName(s, ctx.actorId)} started work on ${v.name} with ${team.map(w => `${w.name} (${jobTitle(w.job)})`).join(', ')}`);
+  unlock(s, ctx, 'team_assembled', ev);
+  startVentureWork(s, ctx, 'Team assembled', v.id);
+}
 
 export function defaultModelSettings(): ModelSettings {
   return { dailyCapUsd: DEFAULT_DAILY_CAP_USD, fallbackToLocal: false, connected: false, connectionLabel: null };
@@ -1169,6 +1193,7 @@ export function waitingOnOwners(s: OrgState) {
 export function autoHold(s: OrgState, now: string): string | null {
   if (!s.organization || s.organization.agentPaused) return 'paused';
   if (!foundingComplete(s) || !activeVenture(s)) return 'no_venture';
+  if (!activeVenture(s)!.teamReadyAt) return 'staffing';
   if (!s.workers.some(w => w.state === 'active')) return 'no_team';
   if (s.agentRuns.some(r => r.state === 'queued' || r.state === 'running')) return 'busy';
   const w = waitingOnOwners(s);
@@ -1218,6 +1243,8 @@ function cleanWorker(i: WorkerInput): WorkerInput {
 }
 
 function hireWorker(s: OrgState, input: WorkerInput, ctx: CommandContext) {
+  // D62: the team forms for a venture. Before one is chosen, the starter worker does the groundwork.
+  if (!activeVenture(s)) fail('invalid_state', `Your team forms once you pick a venture. Until then, ${starterName(s)} does the groundwork.`);
   const w = cleanWorker(input);
   const mine = s.workers.filter(x => x.state === 'active' && x.hiredBy === ctx.actorId && x.templateKey !== 'starter');
   if (mine.length >= MAX_WORKERS_PER_OWNER) fail('invalid_state', `Each owner can have up to ${MAX_WORKERS_PER_OWNER} workers during the beta. Let one go to hire another.`);

@@ -9,9 +9,10 @@ import { Toasts } from '../../core/toasts';
 import { SHARED_PIPES } from '../../core/format';
 import { FOUNDER_DEFAULTS, PROFILE_FIELDS } from '../../core/founder-defaults';
 import { IdeaPool } from '../venture/idea-pool';
+import { TeamPicker } from '../agent/team-picker';
 
 interface JourneyStep { title: string; state: 'done' | 'current' | 'upcoming'; progress?: string }
-type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
+type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'team' | 'open';
 
 /**
  * Getting started: one guided page for everything before the first venture (profile, the fixed
@@ -20,12 +21,12 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
 import { Working } from '../agent/working';
 @Component({
   selector: 'app-founding',
-  imports: [Working, FormsModule, RouterLink, IdeaPool, ...SHARED_PIPES],
+  imports: [Working, FormsModule, RouterLink, IdeaPool, TeamPicker, ...SHARED_PIPES],
   template: `
     <div class="page" style="max-width:860px">
       <header class="stack tight">
         <h1>{{ lastStopped() ? 'Pick your next venture' : 'Getting started' }}</h1>
-        <p class="sub">{{ lastStopped() ? 'Your last venture was stopped, so you are back to choosing one. Your profile and direction carry over; the rest of the app opens again once the next venture is chosen.' : 'A few steps to choose your first venture. The rest of the app opens once you do.' }}</p>
+        <p class="sub">{{ lastStopped() ? 'Your last venture was stopped, so you are back to choosing one. Your profile and direction carry over; the rest of the app opens again once the next venture is chosen.' : 'A few steps to choose your first venture and its team. The rest of the app opens once they start work.' }}</p>
         @if (lastStopped(); as v) { <p class="notice small"><span>{{ v.name }} was stopped. Its history stays in the records. Your team can help: ask them for ideas, or give a worker an assignment on <a routerLink="/team">Your team</a>.</span></p> }
       </header>
 
@@ -63,6 +64,8 @@ import { Working } from '../agent/working';
           <p class="muted">The rest of the app is unlocked. Your team now works on the venture by itself, taking turns, and stops when something needs you: a vote, a question or a task. Big decisions, like building, come to you as proposals with the evidence for and against.</p>
           <div class="row"><a class="btn primary" routerLink="/">Go to the dashboard</a><a class="btn" routerLink="/venture">See the venture</a></div>
         </section>
+      } @else if (stage() === 'team') {
+        <app-team-picker />
       } @else if (stage() === 'profile') {
         <section class="card stack" aria-labelledby="profile-h">
           <span class="eyebrow">{{ editingProfile() ? 'Your profile' : 'Step 1 · Founder profile' }}</span>
@@ -203,7 +206,7 @@ import { Working } from '../agent/working';
     .track .step.current .n { background: var(--accent); color: var(--accent-ink); }
     .track .step.done .n { background: var(--good-soft); color: var(--good); }
     .journey { display: flex; flex-direction: column; gap: .9rem; }
-    .timeline { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    .timeline { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
     .timeline li { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; gap: .3rem; padding: 0 .25rem; }
     .timeline li::before { content: ''; position: absolute; top: .8rem; left: -50%; width: 100%; height: 2px; background: var(--border); z-index: 0; }
     .timeline li:first-child::before { display: none; }
@@ -292,6 +295,7 @@ export class FoundingPage implements OnInit {
     if (!this.profileDone() || this.editingProfile()) return 'profile';
     if (!this.directionDone() || this.reviewing()) return 'founding';
     if (!this.ventureChosen()) return this.openBallot() ? 'vote' : 'ideas';
+    if (this.store.staffing()) return 'team';
     return 'open';
   });
 
@@ -299,7 +303,7 @@ export class FoundingPage implements OnInit {
     const directionCount = DIRECTION_KEYS.filter(k => !!this.decided()[k]).length;
     const ideas = (this.store.state().ideas ?? []).filter(i => i.state === 'candidate').length;
     const venture = this.ventureChosen();
-    const done = [this.profileDone(), directionCount === 3, venture || !!this.openBallot(), venture];
+    const done = [this.profileDone(), directionCount === 3, venture || !!this.openBallot(), venture, venture && !this.store.staffing()];
     const firstOpen = done.indexOf(false);
     const state = (i: number): JourneyStep['state'] => (done[i] ? 'done' : i === firstOpen ? 'current' : 'upcoming');
     return [
@@ -307,14 +311,16 @@ export class FoundingPage implements OnInit {
       { title: 'Set your direction', state: state(1), progress: `${directionCount} of 3` },
       { title: 'Gather ideas', state: state(2), progress: !venture && ideas ? `${ideas} idea${ideas === 1 ? '' : 's'}` : undefined },
       { title: 'Vote on an idea', state: state(3) },
+      { title: 'Build your team', state: state(4) },
     ];
   });
   /** Which timeline step the page is showing. */
-  protected viewing = computed(() => ({ profile: 0, founding: 1, ideas: 2, vote: 3, open: -1 } as Record<Stage, number>)[this.stage()]);
+  protected viewing = computed(() => ({ profile: 0, founding: 1, ideas: 2, vote: 3, team: 4, open: -1 } as Record<Stage, number>)[this.stage()]);
   /** Finished steps and the current one can be opened again from the timeline. */
   protected canGo(i: number) {
     const st = this.journey()[i]?.state;
     if (this.stage() === 'open' || !st || st === 'upcoming') return false;
+    if (this.ventureChosen() && (i === 2 || i === 3)) return false;
     if (i >= 2) return this.directionDone() && this.profileDone();
     return true;
   }
