@@ -14,8 +14,11 @@ import { Working } from '../pages/agent/working';
       <aside class="sidebar">
         <div class="brand">
           <span class="logo" aria-hidden="true">◆</span>
-          <div>
-            <div class="org">{{ store.org()?.name }}</div>
+          <div class="ids">
+            <div><div class="eyebrow">Company</div><div class="org">{{ store.org()?.name }}</div></div>
+            @if (store.activeVenture(); as v) {
+              <a class="venture" routerLink="/records/venture" title="Venture details"><span class="eyebrow">Current venture</span><span class="vname">{{ v.name }}</span></a>
+            }
           </div>
         </div>
         <nav aria-label="Main">
@@ -44,7 +47,6 @@ import { Working } from '../pages/agent/working';
       <div class="content">
         @if (!store.gettingStarted()) {
         <header class="topbar">
-          @if (store.activeVenture(); as v) { <a class="chip" routerLink="/records/venture">{{ v.name }}</a> }
           <span class="grow"></span>
           <span class="metric">
             <a class="metric-link" routerLink="/records/shares"><span class="faint small">Your shares</span> <strong>{{ store.myUnits() | sh }}</strong> <span class="chip">{{ store.myPct() }}</span></a>
@@ -61,7 +63,13 @@ import { Working } from '../pages/agent/working';
     .skip:focus { left: .5rem; }
     .layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
     .sidebar { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 1.25rem; padding: 1.25rem .9rem; border-right: 1px solid var(--border); background: var(--surface); }
-    .brand { display: flex; gap: .65rem; align-items: center; padding: 0 .4rem; }
+    .brand { display: flex; gap: .65rem; align-items: flex-start; padding: 0 .4rem; }
+    .logo { margin-top: .85rem; }
+    .ids { display: flex; flex-direction: column; gap: .7rem; min-width: 0; }
+    .eyebrow { display: block; font-size: .66rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin-bottom: .1rem; }
+    .venture { display: block; color: var(--text-2); border-radius: 6px; margin: -.2rem -.35rem; padding: .2rem .35rem; }
+    .venture:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
+    .vname { display: block; font-size: .88rem; line-height: 1.3; word-break: break-word; }
     .logo { color: var(--accent); font-size: 1.3rem; }
     .org { font-weight: 600; line-height: 1.2; word-break: break-word; }
     nav { display: flex; flex-direction: column; gap: .15rem; }
