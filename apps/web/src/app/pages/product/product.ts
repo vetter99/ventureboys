@@ -11,7 +11,7 @@ import { Working } from '../agent/working';
  * origin), no navigation away. Only their own inline styles and scripts run.
  */
 const LOCKDOWN = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; form-action 'none'; base-uri 'none'">`;
-function lockedDown(html: string): string {
+export function lockedDown(html: string): string {
   return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => `${m}${LOCKDOWN}`) : `${LOCKDOWN}${html}`;
 }
 

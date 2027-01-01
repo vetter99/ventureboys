@@ -48,7 +48,7 @@ import { SHARED_PIPES } from '../../core/format';
               <span class="small muted">That's useful to know before spending time building. Keep testing with a sharper pitch or a narrower customer, pivot the idea, or stop.</span>
               <div class="row">
                 <button class="small" (click)="keepTesting()" [disabled]="store.busy()">Keep testing</button>
-                <a class="btn small" routerLink="/decisions/new" [queryParams]="{ kind: 'CHANGE_VENTURE_STAGE' }">Pivot</a>
+                <a class="btn small" routerLink="/records/decisions/new" [queryParams]="{ kind: 'CHANGE_VENTURE_STAGE' }">Pivot</a>
                 <button class="ghost small" (click)="confirmStop.set(true)" [disabled]="store.busy() || !!pendingStage()">Stop</button>
               </div>
             </div>
@@ -59,7 +59,7 @@ import { SHARED_PIPES } from '../../core/format';
               <div class="row"><button class="small" (click)="confirmStop.set(false)">Cancel</button><button class="danger small" (click)="proposeStage('STOPPED')" [disabled]="store.busy()">{{ solo() ? 'Stop the venture' : 'Vote to stop' }}</button></div>
             </div>
           }
-          @if (pendingStage(); as p) { <p class="small"><a [routerLink]="['/decisions', p.id]">Vote open: {{ p.title }} →</a></p> }
+          @if (pendingStage(); as p) { <p class="small"><a [routerLink]="['/records/decisions', p.id]">Vote open: {{ p.title }} →</a></p> }
 
           @if (suggestion(); as sg) {
             <div class="advice">
@@ -69,7 +69,7 @@ import { SHARED_PIPES } from '../../core/format';
               @if (sg.rationale) { <p class="muted small">{{ sg.rationale }}</p> }
             </div>
           }
-          @if (pendingGoal(); as p) { <p class="small"><a [routerLink]="['/decisions', p.id]">Vote open: {{ p.title }} →</a></p> }
+          @if (pendingGoal(); as p) { <p class="small"><a [routerLink]="['/records/decisions', p.id]">Vote open: {{ p.title }} →</a></p> }
 
           <div class="row">
             <button class="primary" (click)="logging.set(!logging())">{{ logging() ? 'Close' : 'Log a conversation' }}</button>

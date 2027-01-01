@@ -22,28 +22,17 @@ import { Working } from '../pages/agent/working';
           @if (store.gettingStarted()) {
             <a routerLink="/founding" routerLinkActive="active">Getting started</a>
             <p class="locked-note faint small">{{ store.pastVentures().length ? 'Opens once your next venture is chosen' : 'Opens once your venture is set up' }}</p>
-            <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Dashboard</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
-            <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Decisions</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
-            <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Venture</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
-            <a routerLink="/team" routerLinkActive="active">Your team <app-working compact /></a>
-            <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Human tasks</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
-            <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Shares</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+            <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Home</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+            <a routerLink="/team" routerLinkActive="active">Team <app-working compact /></a>
+            <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Records</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
             <a routerLink="/settings" routerLinkActive="active">Settings</a>
           } @else {
-          <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Dashboard
-            @if (store.decisionCount()) { <span class="count" [attr.aria-label]="store.decisionCount() + ' decisions waiting'">{{ store.decisionCount() }}</span> }
-          </a>
-          <a routerLink="/decisions" routerLinkActive="active">Decisions
-            @if (proposalCount()) { <span class="count">{{ proposalCount() }}</span> }
-          </a>
-          <a routerLink="/venture" routerLinkActive="active">Venture</a>
-          <a routerLink="/product" routerLinkActive="active">Product</a>
-          <a routerLink="/team" routerLinkActive="active">Your team <app-working compact /></a>
-          <a routerLink="/tasks" routerLinkActive="active">Human tasks
-            @if (taskCount()) { <span class="count" [title]="taskCount() + (taskCount() === 1 ? ' task is' : ' tasks are') + ' open to claim'" [attr.aria-label]="taskCount() + ' open to claim'">{{ taskCount() }}</span> }
-          </a>
-          <a routerLink="/finances/shares" routerLinkActive="active">Shares</a>
-          <a routerLink="/settings" routerLinkActive="active">Settings</a>
+            <a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Home
+              @if (needCount()) { <span class="count" [attr.aria-label]="needCount() + ' things need you'">{{ needCount() }}</span> }
+            </a>
+            <a routerLink="/team" routerLinkActive="active">Team <app-working compact /></a>
+            <a routerLink="/records" routerLinkActive="active">Records</a>
+            <a routerLink="/settings" routerLinkActive="active">Settings</a>
           }
         </nav>
         <div class="theme" role="radiogroup" aria-label="Appearance">
@@ -55,10 +44,10 @@ import { Working } from '../pages/agent/working';
       <div class="content">
         @if (!store.gettingStarted()) {
         <header class="topbar">
-          @if (store.activeVenture(); as v) { <a class="chip" routerLink="/venture">{{ v.name }}</a> }
+          @if (store.activeVenture(); as v) { <a class="chip" routerLink="/records/venture">{{ v.name }}</a> }
           <span class="grow"></span>
           <span class="metric">
-            <a class="metric-link" routerLink="/finances/shares"><span class="faint small">Your shares</span> <strong>{{ store.myUnits() | sh }}</strong> <span class="chip">{{ store.myPct() }}</span></a>
+            <a class="metric-link" routerLink="/records/shares"><span class="faint small">Your shares</span> <strong>{{ store.myUnits() | sh }}</strong> <span class="chip">{{ store.myPct() }}</span></a>
             <app-tip align="end" label="your shares" [text]="terms.shares + ' ' + terms.sharePct" />
           </span>
         </header>
@@ -103,9 +92,8 @@ import { Working } from '../pages/agent/working';
 })
 export class Shell {
   protected store = inject(Store);
-  protected proposalCount = computed(() => this.store.drafts().length + this.store.openProposals().length);
-  /** Human tasks open for anyone to claim. */
-  protected taskCount = computed(() => this.store.state().humanTasks.filter(x => x.state === 'open').length);
+  /** Everything on Home's "Needs you" list. */
+  protected needCount = computed(() => this.store.decisionCount() + this.store.activeTasks().filter(t => t.special !== 'founder_profile').length);
   protected terms = TERMS;
   protected theme = inject(Theme);
   protected themes: { value: ThemeChoice; label: string }[] = [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }];

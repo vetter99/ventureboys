@@ -1,5 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { JOB_TIER, MAX_WORKERS_PER_OWNER, WORKER_TEMPLATES, WorkerInput, WorkerJob, jobTitle, modelSpend, recommendedTeam, tierDef } from '@cw/domain';
 import { Store } from '../../core/store';
 
@@ -77,6 +77,7 @@ interface Pick { job: WorkerJob; why: string; worker: WorkerInput; state: 'pick'
 })
 export class TeamPicker {
   protected store = inject(Store);
+  private router = inject(Router);
   protected max = MAX_WORKERS_PER_OWNER;
   protected venture = computed(() => { const v = this.store.activeVenture(); return v && !v.teamReadyAt ? v : null; });
   protected team = computed(() => this.store.workers());
@@ -135,6 +136,6 @@ export class TeamPicker {
   protected async start() {
     const hires = this.picks().filter(p => this.chosen().has(p.job)).map(p => p.worker);
     const v = this.venture();
-    await this.store.dispatch({ type: 'StartVentureWork', hires }, `Work on ${v?.name ?? 'the venture'} has started.`);
+    if (await this.store.dispatch({ type: 'StartVentureWork', hires }, `Work on ${v?.name ?? 'the venture'} has started.`)) void this.router.navigateByUrl('/');
   }
 }

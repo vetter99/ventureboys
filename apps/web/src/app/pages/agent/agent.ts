@@ -1,8 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { AUTO_RUNS_PER_DAY, AgentRun, autoHold, purposeText, waitingOnOwners } from '@cw/domain';
+import { AgentRun, autoHold, purposeText, waitingOnOwners } from '@cw/domain';
 import { Store } from '../../core/store';
 import { usd } from '../settings/costs';
+import { holdMessage } from '../../core/team-status';
 import { SHARED_PIPES } from '../../core/format';
 import { WorkerTeam } from './team';
 import { RunLog } from './run-log';
@@ -49,7 +50,7 @@ import { RunLog } from './run-log';
           <p class="muted">{{ holdText() }}</p>
           @if (hold() === 'waiting') {
             <div class="row small" style="flex-wrap:wrap; gap:.4rem .9rem; margin-top:.5rem">
-              @if (waiting().votes) { <a routerLink="/decisions">{{ waiting().votes }} vote{{ waiting().votes === 1 ? '' : 's' }} →</a> }
+              @if (waiting().votes) { <a routerLink="/records/decisions">{{ waiting().votes }} vote{{ waiting().votes === 1 ? '' : 's' }} →</a> }
               @if (waiting().questions) { <a routerLink="/tasks">{{ waiting().questions }} question{{ waiting().questions === 1 ? '' : 's' }} →</a> }
               @if (waiting().tasks) { <a routerLink="/tasks">{{ waiting().tasks }} human task{{ waiting().tasks === 1 ? '' : 's' }} →</a> }
             </div>
@@ -182,21 +183,7 @@ export class AgentPage {
   protected usd = usd;
   protected hold = computed(() => autoHold(this.store.state(), this.store.now()));
   protected waiting = computed(() => waitingOnOwners(this.store.state()));
-  protected holdText = computed(() => {
-    switch (this.hold()) {
-      case 'paused': return 'The team is paused. Waiting work starts again when you resume.';
-      case 'no_venture': return 'Nobody is working right now. Once you have a venture, the team works on it by itself. You can still give a worker an assignment.';
-      case 'no_team': return 'Nobody is hired yet. Hire a worker below and the team starts working by itself.';
-      case 'waiting': return 'The team is waiting on you before it moves on:';
-      case 'stuck': return 'The last piece of work ran into a problem, so the team stopped. Check the Work log and retry it, or give a worker an assignment.';
-      case 'staffing': return 'Your venture is chosen. Pick its team and press Start work; nothing runs on it until then.';
-      case 'spend_cap': return 'Daily spend cap reached, resumes tomorrow. Only hosted workers are on the team right now; hire a Local worker or raise the cap in Settings → Models to keep going today.';
-      case 'not_connected': return 'Claude isn\u2019t connected, so the hosted workers are waiting. Connect it in Settings → Models, or hire a Local worker.';
-      case 'hosted_limit': return 'The hosted workers did their automatic turns for today. Assignments still run, and Local workers keep going.';
-      case 'daily_limit': return `The team did its ${AUTO_RUNS_PER_DAY} turns for today and picks up again tomorrow. Assignments still run.`;
-      default: return 'Nobody is working right now.';
-    }
-  });
+  protected holdText = computed(() => holdMessage(this.hold()));
   protected problems = computed(() => {
     const h = this.store.health();
     if (!h) return [];

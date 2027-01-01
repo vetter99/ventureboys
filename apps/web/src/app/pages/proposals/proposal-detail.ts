@@ -17,7 +17,7 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
       <div class="page">
         <div class="page-head">
           <div class="stack tight">
-            <a routerLink="/decisions" class="small">← Decisions</a>
+            <a routerLink="/records/decisions" class="small">← Decisions</a>
             <h1><span class="faint mono" style="font-weight:500" [title]="terms.proposalNumber">{{ p.number | pnum }}</span> · {{ p.title }}</h1>
             <div class="row small">
               <span [class]="'chip ' + tone()">{{ statusText() }}</span>
@@ -209,10 +209,10 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
                   <p class="muted small" style="margin-top:.4rem">The approval stays on record. Nothing was reserved or changed. Create a new decision once the problem is fixed.</p>
                 } @else {
                   <p class="muted small">The approved action ran once.</p>
-                  @if (p.action.kind === 'CREATE_VENTURE' || p.action.kind === 'CHANGE_VENTURE_STAGE') { <a routerLink="/venture" class="small">Open venture →</a> }
-                  @if (p.action.kind === 'FOUNDING_DECISION') { <a [routerLink]="store.foundingComplete() ? '/venture' : '/founding'" class="small">{{ store.foundingComplete() ? 'Founding complete. Workers are starting →' : 'Next founding decision →' }}</a> }
+                  @if (p.action.kind === 'CREATE_VENTURE' || p.action.kind === 'CHANGE_VENTURE_STAGE') { <a routerLink="/records/venture" class="small">Open venture →</a> }
+                  @if (p.action.kind === 'FOUNDING_DECISION') { <a [routerLink]="store.foundingComplete() ? '/records/venture' : '/founding'" class="small">{{ store.foundingComplete() ? 'Founding complete. Workers are starting →' : 'Next founding decision →' }}</a> }
                   @if (p.action.kind === 'REWARD_EXCEPTION') { <a routerLink="/tasks" class="small">Open human tasks →</a> }
-                  @if (p.action.kind === 'AUTHORIZE_BUDGET') { <a routerLink="/finances" class="small">Open finances →</a> }
+                  @if (p.action.kind === 'AUTHORIZE_BUDGET') { <a routerLink="/records/shares" class="small">Open finances →</a> }
                 }
               </section>
             }
@@ -230,7 +230,7 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
         </div>
       </div>
     } @else {
-      <div class="page"><div class="empty"><h3>Decision not found</h3><a routerLink="/decisions">Back to decisions</a></div></div>
+      <div class="page"><div class="empty"><h3>Decision not found</h3><a routerLink="/records/decisions">Back to decisions</a></div></div>
     }
   `,
   styles: `

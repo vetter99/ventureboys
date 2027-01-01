@@ -25,7 +25,7 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
     <div class="page" style="max-width:900px">
       <div class="page-head">
         <div>
-          <a routerLink="/decisions" class="small">← Decisions</a>
+          <a routerLink="/records/decisions" class="small">← Decisions</a>
           <h1 style="margin-top:.3rem">New decision</h1>
           <p class="sub">Say exactly what you want authorized. Approval executes this action and nothing else.</p>
         </div>
@@ -100,7 +100,7 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
                 </div>
                 <p class="faint small">Stopping or completing archives the venture, cancels its open human tasks.</p>
               } @else {
-                <div class="notice">There is no active venture to change. <a routerLink="/venture">Choose one from the idea pool.</a></div>
+                <div class="notice">There is no active venture to change. <a routerLink="/records/venture">Choose one from the idea pool.</a></div>
               }
             }
             @case ('REWARD_EXCEPTION') {
@@ -169,7 +169,7 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
       }
 
       <div class="row end">
-        <a class="btn ghost" routerLink="/decisions">Cancel</a>
+        <a class="btn ghost" routerLink="/records/decisions">Cancel</a>
         @if (source === 'human') {
           <button (click)="save(false)" [disabled]="store.busy()">Save as draft</button>
           <button class="primary" (click)="save(true)" [disabled]="store.busy()">Create and open vote</button>

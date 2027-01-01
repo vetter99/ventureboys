@@ -38,7 +38,7 @@ import { CompanyCosts } from '../settings/costs';
                 <td class="num">{{ r.amount | cr }}</td><td class="num">{{ r.consumed | cr }}</td><td class="num">{{ r.released | cr }}</td>
                 <td class="num"><strong>{{ remaining(r) | cr }}</strong></td>
                 <td><span class="chip" [class.good]="r.state === 'active'" [class.muted]="r.state !== 'active'">{{ r.state }}</span></td>
-                <td>@if (r.proposalId) { <a [routerLink]="['/decisions', r.proposalId]">decision</a> } @else { <span class="faint">setup</span> }</td>
+                <td>@if (r.proposalId) { <a [routerLink]="['/records/decisions', r.proposalId]">decision</a> } @else { <span class="faint">setup</span> }</td>
               </tr>
             }
           </tbody>

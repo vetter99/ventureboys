@@ -19,7 +19,7 @@ import { Working } from '../agent/working';
           <div class="row between">
             <span class="faint small">Venture · created {{ v.createdAt | ago: store.now() }}</span>
             <div class="row">
-              <a class="btn small" routerLink="/decisions/new" [queryParams]="{ kind: 'CHANGE_VENTURE_STAGE' }">Change stage / pivot</a>
+              <a class="btn small" routerLink="/records/decisions/new" [queryParams]="{ kind: 'CHANGE_VENTURE_STAGE' }">Change stage / pivot</a>
             </div>
           </div>
           <h1>{{ v.name }}</h1>
@@ -94,7 +94,7 @@ import { Working } from '../agent/working';
               <section class="card">
                 <div class="card-head"><h2>Your feedback &amp; notes</h2></div>
                 <ul class="list small">
-                  @for (n of feedback(); track n.key) { <li><p class="pre">{{ n.text }}</p><a class="faint" [routerLink]="['/decisions', n.proposalId]">on {{ n.title }}</a></li> }
+                  @for (n of feedback(); track n.key) { <li><p class="pre">{{ n.text }}</p><a class="faint" [routerLink]="['/records/decisions', n.proposalId]">on {{ n.title }}</a></li> }
                   @empty { <li class="muted">Feedback you give when voting, and comments on decisions, show up here.</li> }
                 </ul>
               </section>
@@ -143,7 +143,7 @@ import { Working } from '../agent/working';
                 <div class="card-head"><h2>Decisions</h2></div>
                 <ul class="list small">
                   @for (p of related(); track p.id) {
-                    <li><a [routerLink]="['/decisions', p.id]" class="row between"><span>{{ p.number | pnum }} {{ p.title }}</span><span [class]="'chip ' + tone(p.status)">{{ p.status.toLowerCase() }}</span></a></li>
+                    <li><a [routerLink]="['/records/decisions', p.id]" class="row between"><span>{{ p.number | pnum }} {{ p.title }}</span><span [class]="'chip ' + tone(p.status)">{{ p.status.toLowerCase() }}</span></a></li>
                   }
                 </ul>
               </section>

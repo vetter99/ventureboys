@@ -62,7 +62,7 @@ import { Working } from '../agent/working';
         <section class="card accent stack" aria-labelledby="opened">
           <h2 id="opened">Your venture is open: {{ store.activeVenture()?.name }}</h2>
           <p class="muted">The rest of the app is unlocked. Your team now works on the venture by itself, taking turns, and stops when something needs you: a vote, a question or a task. Big calls, like building, come to you as decisions to vote on, with the evidence for and against.</p>
-          <div class="row"><a class="btn primary" routerLink="/">Go to the dashboard</a><a class="btn" routerLink="/venture">See the venture</a></div>
+          <div class="row"><a class="btn primary" routerLink="/">Go to Home</a><a class="btn" routerLink="/records/venture">See the venture</a></div>
         </section>
       } @else if (stage() === 'team') {
         <app-team-picker />

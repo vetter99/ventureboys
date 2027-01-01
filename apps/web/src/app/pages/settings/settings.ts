@@ -44,7 +44,7 @@ import { ModelsSettings } from './models';
       } @else if (tab() === 'charter') {
       <section class="card" aria-labelledby="charter">
         <div class="card-head"><h2 id="charter">Charter v{{ charter().version }}</h2>
-          <a class="btn small" routerLink="/decisions/new" [queryParams]="{ kind: 'AMEND_CHARTER' }">Propose a change</a></div>
+          <a class="btn small" routerLink="/records/decisions/new" [queryParams]="{ kind: 'AMEND_CHARTER' }">Propose a change</a></div>
         <dl class="facts">
           <dt>Organization</dt><dd>{{ store.org()?.name }}</dd>
           @for (k of foundingKeys; track k) {
@@ -66,7 +66,7 @@ import { ModelsSettings } from './models';
           <ul class="list small">
             @for (c of versions(); track c.id) {
               <li class="row between"><span>v{{ c.version }} · {{ c.sourceProposalId ? 'by decision' : 'founding charter' }}
-                @if (c.sourceProposalId) { <a [routerLink]="['/decisions', c.sourceProposalId]">view</a> }</span><span class="faint">{{ c.effectiveAt | ago: store.now() }}</span></li>
+                @if (c.sourceProposalId) { <a [routerLink]="['/records/decisions', c.sourceProposalId]">view</a> }</span><span class="faint">{{ c.effectiveAt | ago: store.now() }}</span></li>
             }
           </ul>
         }

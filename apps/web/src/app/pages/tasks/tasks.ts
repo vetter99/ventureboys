@@ -38,7 +38,7 @@ type TaskTab = 'open' | 'progress' | 'done';
               <label class="field"><span>Title</span><input type="text" [(ngModel)]="nt.title" name="nttitle" maxlength="140" placeholder="e.g. Interview 3 freelance designers about invoicing" /></label>
               <label class="field"><span>Instructions</span><textarea [(ngModel)]="nt.instructions" name="ntinst" rows="3"></textarea></label>
               <label class="field"><span>Evidence required</span><textarea [(ngModel)]="nt.evidence" name="ntev" rows="2" placeholder="e.g. A summary of each conversation: their current process, the pain, what they'd pay"></textarea></label>
-              <p class="notice info small"><span>ℹ</span><span>Tasks you create for yourself <strong>&nbsp;don't pay shares</strong>. Rewards come from tasks the workers request, or from a <a routerLink="/decisions/new" [queryParams]="{ kind: 'REWARD_EXCEPTION' }">Rewarded task decision</a> the owners approve.</span></p>
+              <p class="notice info small"><span>ℹ</span><span>Tasks you create for yourself <strong>&nbsp;don't pay shares</strong>. Rewards come from tasks the workers request, or from a <a routerLink="/records/decisions/new" [queryParams]="{ kind: 'REWARD_EXCEPTION' }">Rewarded task decision</a> the owners approve.</span></p>
               <div class="row end"><button class="primary" (click)="publish()" [disabled]="store.busy()">Publish human task</button></div>
             </div>
           }
