@@ -21,6 +21,7 @@ import { lockedDown } from '../product/product';
     <div class="page home">
       @if (store.activeVenture(); as v) {
         <header class="head">
+          <p class="eyebrow">Current venture</p>
           <div class="row" style="gap:.6rem; flex-wrap:wrap">
             <h1>{{ v.name }}</h1>
             <span class="chip accent">{{ stageLabels[v.stage] }}</span>
@@ -148,6 +149,7 @@ import { lockedDown } from '../product/product';
   styles: `
     .home { max-width: 1180px; gap: 1.1rem; }
     .head h1 { font-size: 1.6rem; }
+    .eyebrow { font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin-bottom: .25rem; }
     .idea { margin-top: .3rem; max-width: 70ch; }
     .status { margin-top: .6rem; }
     .dot { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--text-3); margin-right: .45rem; vertical-align: middle; }
