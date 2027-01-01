@@ -8,7 +8,7 @@
 
 - **Light gamification is welcome**: visible progress through venture stages, milestones, a small set of achievements, a clear "what's next". These should feel like a well-run project tool, not a video game.
 - **Avoid:** hero landscape art, photo cards, cinematic atmosphere, military/strategy-game styling, leaderboards and rank badges, invented progress percentages, crypto or trading-terminal visuals, fake status badges.
-- **[ASSUMPTION]** Clean neutral surfaces, one restrained accent color, readable typography, generous whitespace, simple original icons. Charts only where the data warrants them, such as CR usage or ownership. Final palette and light/dark choice are made during build.
+- **[ASSUMPTION]** Clean neutral surfaces, one restrained accent color, readable typography, generous whitespace, simple original icons. Charts only where the data warrants them, such as CR usage or ownership. **[CONFIRMED D66]** One light look: a purple accent, the system font, sections divided by thin rules rather than boxed cards. No dark mode.
 - **[CONFIRMED D20]** Desktop-first. No dedicated mobile layout in v1, but nothing should break at narrower widths. Basic accessibility: keyboard navigation, visible focus, semantic labels, sufficient contrast, reduced motion.
 
 The mockups ([command center](mockups/command-center.png), [governance](mockups/governance.png), [contributions](mockups/contributions.png)) are reference for **layout ideas only**. Specifically, **don't copy**:

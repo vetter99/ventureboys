@@ -28,8 +28,8 @@ import { Toasts } from './core/toasts';
   `,
   styles: `
     .toasts { position: fixed; right: 1rem; bottom: 1rem; display: flex; flex-direction: column; gap: .5rem; z-index: 50; max-width: min(420px, calc(100vw - 2rem)); }
-    .toast { display: flex; gap: .5rem; align-items: flex-start; padding: .7rem .8rem .7rem 1rem; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--good); box-shadow: 0 6px 20px rgba(0,0,0,.25); }
-    .toast.error { border-left-color: var(--bad); }
+    .toast { display: flex; gap: .5rem; align-items: flex-start; padding: .7rem .8rem .7rem 1rem; border-radius: var(--radius); background: var(--surface); border: 1px solid color-mix(in srgb, var(--good) 45%, var(--border)); box-shadow: 0 4px 16px rgba(20,23,26,.08); }
+    .toast.error { border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
   `,
 })
 export class App {

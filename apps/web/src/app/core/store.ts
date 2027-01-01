@@ -207,6 +207,12 @@ export class Store {
     return withJob ? `${w.name}, ${jobTitle(w.job)}` : w.name;
   }
 
+  /** What a worker does, for places where the role matters more than the name. */
+  workerRole(id: string | null | undefined): string {
+    const w = id ? (this.state().workers ?? []).find(x => x.id === id) : null;
+    return w ? jobTitle(w.job) : 'The team';
+  }
+
   memberName(id: string | null): string {
     if (!id) return '—';
     if (id === 'agent') return 'Workers';

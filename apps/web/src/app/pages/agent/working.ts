@@ -134,5 +134,5 @@ export class Working {
     const busy = this.store.runningRun();
     return busy ? `Up next: ${this.who(r)}, once ${this.who(busy)} finishes.` : `${this.who(r)} is starting…`;
   });
-  protected who(r: AgentRun) { return r.workerId ? this.store.workerName(r.workerId, false) : 'The workers'; }
+  protected who(r: AgentRun) { return r.workerId ? this.store.workerRole(r.workerId) : 'The team'; }
 }

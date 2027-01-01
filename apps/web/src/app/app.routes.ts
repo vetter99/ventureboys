@@ -17,7 +17,7 @@ export const routes: Routes = [
     canActivateChild: [requireOrg],
     children: [
       // D64: four places: Home (status), Team, Records (history and paperwork), Settings.
-      { path: '', canActivate: [unlocked], title: 'Home · VentureBoys', loadComponent: () => import('./pages/home/home').then(m => m.HomePage) },
+      { path: '', canActivate: [unlocked], title: 'VentureBoys', loadComponent: () => import('./pages/home/home').then(m => m.HomePage) },
       { path: 'founding', title: 'Getting started · VentureBoys', loadComponent: () => import('./pages/founding/founding').then(m => m.FoundingPage) },
       { path: 'team', title: 'Your team · VentureBoys', loadComponent: () => import('./pages/agent/agent').then(m => m.AgentPage) },
       {
