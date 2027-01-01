@@ -59,7 +59,7 @@ const STEPS = ['Organization', 'Rules', 'Your profile'];
           @case (2) {
             <div class="stack">
               <h2>Your founder profile</h2>
-              <p class="muted">The workers build their ideas and advice on this. The problems you have run into matter most. You can change it any time in Settings.</p>
+              <p class="muted">Your team lead will build ideas and advice on this. The problems you have run into matter most. You can change it any time in Settings.</p>
               <div class="notice warn small"><span>⚠</span><span>The workers' <strong>web searches and page visits leave this computer</strong>. Don't include secrets, bank details or other people's personal information.</span></div>
               <div class="form-grid">
                 @for (f of profileFields; track f.key) {
@@ -131,7 +131,7 @@ export class SetupPage {
 
   private validate(step: number): string | null {
     if (step === 0 && (!this.orgName.trim() || !this.founderName.trim())) return 'Enter an organization name and your name.';
-    if (step === 2 && !this.profile.problems.trim() && !this.profile.skills.trim()) return 'Add at least your skills or a problem you have run into. The workers build on it.';
+    if (step === 2 && !this.profile.problems.trim() && !this.profile.skills.trim()) return 'Add at least your skills or a problem you have run into. Your team lead builds on it.';
     return null;
   }
 

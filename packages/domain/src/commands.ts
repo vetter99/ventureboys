@@ -310,7 +310,7 @@ function completeSetup(s: OrgState, cmd: Extract<Command, { type: 'CompleteSetup
   const taskId = ctx.newId();
   s.humanTasks.push({
     id: taskId, ventureId: null, title: 'Complete your founder profile',
-    instructions: 'Describe your skills, experience, problems you have run into, people you can reach, resources and constraints. The workers use this to find opportunities where you have a real advantage.',
+    instructions: 'Describe your skills, experience, problems you have run into, people you can reach, resources and constraints. Your team lead uses this to find opportunities where you have a real advantage.',
     evidenceRequirements: 'A completed founder profile. The problems you have run into matter most.',
     state: 'claimed', assigneeId: ctx.actorId, evidence: null, revisionNote: null,
     reviewerId: null, selfVerified: false, sourceProposalId: null, special: 'founder_profile', createdAt: ctx.now, verifiedAt: null,
