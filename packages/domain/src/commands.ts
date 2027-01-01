@@ -77,7 +77,7 @@ export type Command =
 export const AGENT_ONLY_COMMANDS: Command['type'][] = ['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'FinishAgentRun', 'MarkInterruptedRuns', 'SetModelConnection', 'RecordModelUsage'];
 
 import { FOUNDING_TITLES, JOBS_FOR_PURPOSE, MAX_TEAM_SIZE, WORKER_JOBS, WORKER_STYLES, describeFoundingValue, describeProofGoal, jobTitle,
-  JOB_TIER, STARTER_WORKER_NAME, tierDef, DEFAULT_DAILY_CAP_USD, MAX_DAILY_CAP_USD, HOSTED_AUTO_RUNS_PER_DAY, SPEND_CAP_MESSAGE, DEFAULT_PROFILE_CRITERIA } from './catalog';
+  JOB_TIER, MODEL_TIERS, STARTER_WORKER_NAME, tierDef, DEFAULT_DAILY_CAP_USD, MAX_DAILY_CAP_USD, HOSTED_AUTO_RUNS_PER_DAY, SPEND_CAP_MESSAGE, DEFAULT_PROFILE_CRITERIA } from './catalog';
 import { SHORT, LONG, text, int, addHours, audit, unlock, getProposal, getTask, label, reserveCredits, releaseReservation } from './helpers';
 import { outstanding } from './rules';
 
@@ -1466,7 +1466,8 @@ function cleanWorker(i: WorkerInput): WorkerInput {
   if (WORKER_JOBS.find(j => j.key === i.job)?.lead) fail('invalid_input', 'Every team already has a team lead. Choose another job.');
   if (!WORKER_STYLES.some(x => x.key === i?.style)) fail('invalid_input', 'Choose a working style.');
   const direction = text(i?.direction, 'Direction', { max: 300 });
-  return { name, job: i.job, style: i.style, direction, templateKey: i.templateKey ? text(i.templateKey, 'Template', { max: 40 }) : null };
+  if (i?.tier != null && !MODEL_TIERS.some(t => t.key === i.tier)) fail('invalid_input', 'Choose a model.');
+  return { name, job: i.job, style: i.style, direction, templateKey: i.templateKey ? text(i.templateKey, 'Template', { max: 40 }) : null, tier: i?.tier ?? undefined };
 }
 
 function hireWorker(s: OrgState, input: WorkerInput, ctx: CommandContext) {
@@ -1477,13 +1478,15 @@ function hireWorker(s: OrgState, input: WorkerInput, ctx: CommandContext) {
   const team = s.workers.filter(x => x.state === 'active' && x.job !== 'team_lead');
   if (team.length >= MAX_TEAM_SIZE) fail('invalid_state', `The team has ${MAX_TEAM_SIZE} workers besides the team lead, the most during the beta. Let one go to hire someone else.`);
   if (s.workers.some(x => x.state === 'active' && x.name.toLowerCase() === w.name.toLowerCase())) fail('invalid_input', `Someone named ${w.name} already works here. Pick another name.`);
-  const tier = JOB_TIER[w.job];
-  if (tier !== 'local' && !s.modelSettings.connected) fail('invalid_state', `Connect Claude to hire ${article(jobTitle(w.job))}. Settings → Models.`);
-  const hired: HiredWorker = { ...w, id: ctx.newId(), tier, hiredBy: ctx.actorId, state: 'active', hiredAt: ctx.now, letGoAt: null };
+  // D75: the owners pick the model; the job's recommended one when they don't.
+  const tier = w.tier ?? JOB_TIER[w.job];
+  if (tier !== 'local' && !s.modelSettings.connected) fail('invalid_state', `Connect Claude to hire ${w.name} on ${tierDef(tier).name}, or pick Local. Settings → Models.`);
+  const { tier: _chosen, ...rest } = w;
+  const hired: HiredWorker = { ...rest, id: ctx.newId(), tier, hiredBy: ctx.actorId, state: 'active', hiredAt: ctx.now, letGoAt: null };
   s.workers.push(hired);
   // Queued work goes to the best-suited worker, now that the team changed.
   for (const r of s.agentRuns) if (r.state === 'queued' && !r.assignedBecause?.includes('directly')) assign(s, r, ctx.actorId);
-  audit(s, ctx, 'worker_hired', 'worker', hired.id, `${ownerName(s, ctx.actorId)} hired ${hired.name} as ${jobTitle(hired.job)}`);
+  audit(s, ctx, 'worker_hired', 'worker', hired.id, `${ownerName(s, ctx.actorId)} hired ${hired.name} as ${jobTitle(hired.job)} on ${tierDef(tier).name}`);
 }
 
 function updateWorker(s: OrgState, id: string, input: WorkerInput, ctx: CommandContext) {
@@ -1491,9 +1494,10 @@ function updateWorker(s: OrgState, id: string, input: WorkerInput, ctx: CommandC
   // D65: the team lead keeps its job; only the name, style and direction change.
   const c = w.job === 'team_lead' ? { ...cleanWorker({ ...input, job: 'market_research_analyst', templateKey: w.templateKey }), job: w.job } : cleanWorker({ ...input, templateKey: w.templateKey });
   if (s.workers.some(x => x.id !== id && x.state === 'active' && x.name.toLowerCase() === c.name.toLowerCase())) fail('invalid_input', `Someone named ${c.name} already works here. Pick another name.`);
-  // D60: a new job brings its tier; moving onto a hosted tier needs the connection.
-  const tier = c.job === w.job ? w.tier : JOB_TIER[c.job];
-  if (tier !== 'local' && tier !== w.tier && !s.modelSettings.connected) fail('invalid_state', `Connect Claude to make ${w.name} ${article(jobTitle(c.job))}. Settings → Models.`);
+  // D75: the owners pick the model; without a pick, a new job brings its recommended tier. Moving onto a hosted tier needs the connection.
+  const tier = c.tier ?? (c.job === w.job ? w.tier : JOB_TIER[c.job]);
+  if (tier !== 'local' && tier !== w.tier && !s.modelSettings.connected) fail('invalid_state', `Connect Claude to put ${w.name} on ${tierDef(tier).name}, or keep Local. Settings → Models.`);
+  if (tier !== w.tier) audit(s, ctx, 'worker_model_changed', 'worker', w.id, `${ownerName(s, ctx.actorId)} moved ${w.name} from ${tierDef(w.tier).name} to ${tierDef(tier).name}`);
   Object.assign(w, { name: c.name, job: c.job, style: c.style, direction: c.direction, tier });
   audit(s, ctx, 'worker_updated', 'worker', w.id, `${ownerName(s, ctx.actorId)} updated ${w.name} (${jobTitle(w.job)})`);
 }

@@ -358,7 +358,7 @@ export const MODEL_TIERS: ModelTierDef[] = [
   { key: 'advanced', name: 'Advanced', provider: 'anthropic', model: 'claude-opus-5-5', modelLabel: 'Claude Opus 5.5', effort: 'high', inputPerM: 4, outputPerM: 20, cacheReadPerM: 0.2, cacheWritePerM: 5, summary: 'The strongest model, best for building pages.', runCostHint: 'About $0.30 to $0.60 a build' },
 ];
 export const tierDef = (t: ModelTier | null | undefined): ModelTierDef => MODEL_TIERS.find(x => x.key === t) ?? MODEL_TIERS[0];
-/** Which tier each job needs. Edit to change what connecting Claude unlocks. */
+/** D75: the model each job is recommended to run on. Owners can pick any tier when hiring or editing. */
 export const JOB_TIER: Record<WorkerJob, ModelTier> = {
   team_lead: 'local',
   market_research_analyst: 'standard',

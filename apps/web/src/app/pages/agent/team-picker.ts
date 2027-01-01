@@ -1,14 +1,16 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { JOB_TIER, MAX_TEAM_SIZE, WORKER_TEMPLATES, WorkerInput, WorkerJob, jobTitle, modelSpend, recommendedTeam, tierDef } from '@cw/domain';
+import { JOB_TIER, MAX_TEAM_SIZE, MODEL_TIERS, ModelTier, WORKER_TEMPLATES, WorkerInput, WorkerJob, jobTitle, modelSpend, recommendedTeam, tierDef } from '@cw/domain';
+import { startingTier } from './model-picker';
 import { Store } from '../../core/store';
 
-interface Pick { job: WorkerJob; why: string; worker: WorkerInput; state: 'pick' | 'on_team' | 'locked' }
+interface Pick { job: WorkerJob; why: string; worker: WorkerInput; state: 'pick' | 'on_team' }
 
 /** D62: after a venture is chosen, the owners pick its team and press Start work. Nothing runs before that. */
 @Component({
   selector: 'app-team-picker',
-  imports: [RouterLink],
+  imports: [RouterLink, FormsModule],
   template: `
     @if (venture(); as v) {
       <section class="card accent stack" aria-labelledby="pick-h">
@@ -39,18 +41,21 @@ interface Pick { job: WorkerJob; why: string; worker: WorkerInput; state: 'pick'
                 <span class="body">
                   <span class="row small" style="gap:.4rem; flex-wrap:wrap">
                     <strong>{{ title(p.job) }}</strong>
-                    <span class="chip small" [class.hosted]="tierOf(p.job) !== 'local'">{{ tierName(tierOf(p.job)) }}</span>
-                    <span class="faint">{{ costHint(p.job) }}</span>
+                    @if (p.state === 'pick') {
+                      <select class="tier-select" [ngModel]="tierFor(p.job)" (ngModelChange)="setTier(p.job, $event)" [name]="'t-' + p.job" [attr.aria-label]="'Model for the ' + title(p.job)">
+                        @for (t of tiers; track t.key) { <option [value]="t.key" [disabled]="t.key !== 'local' && !connected()">{{ t.name }}{{ t.key === tierOf(p.job) ? ' (recommended)' : '' }}</option> }
+                      </select>
+                    }
+                    <span class="faint">{{ tierDefOf(tierFor(p.job)).runCostHint }}</span>
                   </span>
                   <span class="small">{{ p.why }}</span>
                   @if (p.state === 'pick') { <span class="faint small">Hires {{ p.worker.name }}</span> }
                   @if (p.state === 'on_team') { <span class="chip good small">Already on the team</span> }
-                  @if (p.state === 'locked') { <span class="small lock">Connect Claude to hire {{ article(title(p.job)) }}. <a routerLink="/settings" [queryParams]="{ tab: 'models' }">Settings → Models</a></span> }
                 </span>
               </label>
             }
           </div>
-          @if (allLocked()) { <p class="small notice"><span>Without Claude, {{ localNames() }} can still start on the free local model, with your team lead doing the groundwork. Connect Claude any time and hire the rest from Team.</span></p> }
+          @if (!connected()) { <p class="small notice"><span>Claude isn't connected, so everyone starts on the free Local model. <a routerLink="/settings" [queryParams]="{ tab: 'models' }">Connect Claude</a> to pick the recommended models; you can switch anyone's model later from Team.</span></p> }
           @if (full()) { <p class="faint small">The team can have up to {{ max }} workers besides the Team Lead during the beta.</p> }
         </div>
 
@@ -65,6 +70,7 @@ interface Pick { job: WorkerJob; why: string; worker: WorkerInput; state: 'pick'
   styles: `
     .h3 { font-size: .9rem; margin: .2rem 0 .5rem; color: var(--text-2); }
     .person { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+    .tier-select { width: auto; padding: .1rem .35rem; font-size: .8rem; }
     .people { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: .35rem; }
     .grid { display: grid; gap: .6rem; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
     .pick { display: flex; gap: .6rem; align-items: flex-start; padding: .75rem .85rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); cursor: pointer; }
@@ -98,7 +104,8 @@ export class TeamPicker {
       const t = WORKER_TEMPLATES.find(x => x.job === r.job);
       const worker: WorkerInput = { name: t?.name ?? jobTitle(r.job), job: r.job, style: t?.style ?? 'careful', direction: t?.direction ?? '', templateKey: t?.key ?? null };
       const onTeam = this.team().some(w => w.job === r.job) || taken.has(worker.name.toLowerCase());
-      return { job: r.job, why: r.why, worker, state: onTeam ? 'on_team' : JOB_TIER[r.job] !== 'local' && !connected ? 'locked' : 'pick' };
+      // D75: every role can be picked; without Claude it starts on Local.
+      return { job: r.job, why: r.why, worker, state: onTeam ? 'on_team' : 'pick' };
     });
   });
 
@@ -110,7 +117,6 @@ export class TeamPicker {
     const room = Math.max(0, this.max - this.mineCount());
     return new Set(this.picks().filter(p => p.state === 'pick').slice(0, room).map(p => p.job));
   });
-  protected allLocked = computed(() => this.picks().some(p => p.state === 'locked') && !this.picks().some(p => p.state === 'pick'));
   protected localNames = computed(() => this.team().filter(w => w.tier === 'local').map(w => w.name).join(' and ') || 'a Local worker');
   protected full = computed(() => this.mineCount() + this.chosen().size >= this.max);
 
@@ -126,12 +132,18 @@ export class TeamPicker {
   });
 
   protected costLine = computed(() => {
-    const hosted = [...this.chosen()].map(j => JOB_TIER[j]).concat(this.team().map(w => w.tier)).filter(t => t !== 'local');
+    const hosted = [...this.chosen()].map(j => this.tierFor(j)).concat(this.team().map(w => w.tier)).filter(t => t !== 'local');
     if (!hosted.length) return 'Everyone on this team runs on the free local model.';
     const cap = modelSpend(this.store.state(), this.store.now()).capUsd;
     return `Claude workers cost money per run. Spending stops at your $${cap.toFixed(2)} daily cap, and local workers keep going.`;
   });
 
+  protected readonly tiers = MODEL_TIERS;
+  protected connected = computed(() => this.store.state().modelSettings.connected);
+  private tierPicks = signal<Partial<Record<WorkerJob, ModelTier>>>({});
+  protected tierFor(j: WorkerJob): ModelTier { return this.tierPicks()[j] ?? startingTier(j, this.connected()); }
+  protected setTier(j: WorkerJob, t: ModelTier) { this.tierPicks.update(m => ({ ...m, [j]: t })); }
+  protected tierDefOf(t: ModelTier) { return tierDef(t); }
   protected title(j: WorkerJob) { return jobTitle(j); }
   protected tierOf(j: WorkerJob) { return JOB_TIER[j]; }
   protected tierName(t: Parameters<typeof tierDef>[0]) { return tierDef(t).name; }
@@ -139,7 +151,7 @@ export class TeamPicker {
   protected article(t: string) { return `${/^([AEIOU]|SEO)/i.test(t) ? 'an' : 'a'} ${t}`; }
 
   protected async start() {
-    const hires = this.picks().filter(p => this.chosen().has(p.job)).map(p => p.worker);
+    const hires = this.picks().filter(p => this.chosen().has(p.job)).map(p => ({ ...p.worker, tier: this.tierFor(p.job) }));
     const v = this.venture();
     if (await this.store.dispatch({ type: 'StartVentureWork', hires }, `Work on ${v?.name ?? 'the venture'} has started.`)) void this.router.navigateByUrl('/');
   }

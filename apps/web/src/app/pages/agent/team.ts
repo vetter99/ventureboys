@@ -9,13 +9,14 @@ import { SHARED_PIPES } from '../../core/format';
 import { RunLog } from './run-log';
 import { CompanyCosts } from '../settings/costs';
 import { TeamPicker } from './team-picker';
+import { ModelPicker, startingTier } from './model-picker';
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]!.toUpperCase()).join('');
 
 /** D53: hire, direct and let go of your AI workers. */
 @Component({
   selector: 'app-worker-team',
-  imports: [FormsModule, RouterLink, RunLog, CompanyCosts, TeamPicker, ...SHARED_PIPES],
+  imports: [FormsModule, RouterLink, RunLog, CompanyCosts, TeamPicker, ModelPicker, ...SHARED_PIPES],
   template: `
     @if (store.staffing()) { <div style="margin-bottom:1rem"><app-team-picker /></div> }
     <section class="card" aria-labelledby="team-h">
@@ -35,8 +36,9 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                   <label class="field"><span class="small">Name</span><input type="text" [(ngModel)]="edit.name" name="e-name" maxlength="40" required /></label>
                   @if (w.job === 'team_lead') { <p class="small muted">Job: Team Lead. Every team keeps one.</p> } @else {
                   <label class="field"><span class="small">Job</span>
-                    <select [(ngModel)]="edit.job" name="e-job">@for (j of jobs; track j.key) { <option [value]="j.key" [disabled]="locked(j.key) && j.key !== w.job">{{ j.title }} ({{ tierName(tierOf(j.key)) }}){{ locked(j.key) && j.key !== w.job ? ' · connect Claude' : '' }}</option> }</select></label>
+                    <select [(ngModel)]="edit.job" name="e-job">@for (j of jobs; track j.key) { <option [value]="j.key">{{ j.title }}</option> }</select></label>
                   }
+                  <app-model-picker [(tier)]="edit.tier!" [job]="edit.job" name="e-tier" [label]="w.name" [compact]="true" />
                   <label class="field"><span class="small">Working style</span>
                     <select [(ngModel)]="edit.style" name="e-style">@for (s of styles; track s.key) { <option [value]="s.key">{{ s.label }}</option> }</select></label>
                   <label class="field"><span class="small">Focus <span class="field-hint">What the owners want this worker to focus on</span></span><textarea [(ngModel)]="edit.direction" name="e-dir" rows="3" maxlength="300"></textarea></label>
@@ -112,13 +114,12 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                   <div><strong>{{ t.name }}</strong><div class="small muted">{{ title(t.job) }}</div></div>
                 </div>
                 <p class="small" style="margin-top:.6rem">{{ summary(t.job) }}</p>
-                <div class="row small" style="margin-top:.4rem"><span class="chip">{{ styleLabel(t.style) }}</span><span class="chip tier" [class.hosted]="tierOf(t.job) !== 'local'" [attr.title]="tierInfo(tierOf(t.job))">{{ tierName(tierOf(t.job)) }}</span></div>
+                <div class="row small" style="margin-top:.4rem"><span class="chip">{{ styleLabel(t.style) }}</span><span class="chip tier" [class.hosted]="startTier(t.job) !== 'local'" [attr.title]="tierInfo(startTier(t.job))">{{ tierName(startTier(t.job)) }}</span></div>
                 <p class="direction small">“{{ t.direction }}”</p>
                 <div class="actions">
                   @if (taken(t.name)) { <span class="chip good small">On the team</span> }
-                  @else if (locked(t.job)) {
-                    <p class="small lock">Connect Claude to hire {{ article(title(t.job)) }}. <a routerLink="/settings" [queryParams]="{ tab: 'models' }">Connect in Settings → Models</a></p>
-                  } @else {
+                  @else {
+                    @if (locked(t.job)) { <p class="small lock">Runs on Local until you <a routerLink="/settings" [queryParams]="{ tab: 'models' }">connect Claude</a>; {{ tierName(tierOf(t.job)) }} is recommended.</p> }
                     <button class="small" (click)="hireTemplate(t)" [disabled]="store.busy()">Hire {{ first(t.name) }}</button>
                     <button class="ghost small" (click)="customize(t)">Customize first</button>
                   }
@@ -134,10 +135,9 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
               <legend>Job</legend>
               <div class="options">
                 @for (j of jobs; track j.key) {
-                  <label class="option" [class.on]="draft.job === j.key" [class.off]="locked(j.key)">
-                    <input type="radio" name="w-job" [value]="j.key" [(ngModel)]="draft.job" [disabled]="locked(j.key)" />
-                    <span><strong>{{ j.title }}</strong> <span class="faint small">{{ tierName(tierOf(j.key)) }}</span><span class="small muted">{{ j.summary }}</span>
-                      @if (locked(j.key)) { <span class="small lock">Connect Claude to hire {{ article(j.title) }}. <a routerLink="/settings" [queryParams]="{ tab: 'models' }">Settings → Models</a></span> }</span>
+                  <label class="option" [class.on]="draft.job === j.key">
+                    <input type="radio" name="w-job" [value]="j.key" [ngModel]="draft.job" (ngModelChange)="pickJob($event)" />
+                    <span><strong>{{ j.title }}</strong> <span class="faint small">{{ tierName(tierOf(j.key)) }} recommended</span><span class="small muted">{{ j.summary }}</span></span>
                   </label>
                 }
               </div>
@@ -153,9 +153,10 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                 }
               </div>
             </fieldset>
+            <app-model-picker [(tier)]="draft.tier!" [job]="draft.job" name="w-tier" [label]="draft.name" />
             <label class="field"><span>Focus <span class="field-hint">What the owners want this worker to focus on. They keep it in mind on every run, but the kickoff plan comes first.</span></span>
               <textarea [(ngModel)]="draft.direction" name="w-dir" rows="3" maxlength="300" placeholder="e.g. Focus on calculators and tools for sports fans and coaches."></textarea></label>
-            <div class="row"><button type="submit" [disabled]="store.busy() || !draft.name.trim() || locked(draft.job)">Hire {{ first(draft.name) || 'worker' }}</button></div>
+            <div class="row"><button type="submit" [disabled]="store.busy() || !draft.name.trim() || tierLocked(draft.tier)">Hire {{ first(draft.name) || 'worker' }}</button></div>
           </form>
         }
       }
@@ -209,6 +210,10 @@ export class WorkerTeam {
   protected tierName(t: ModelTier) { return tierDef(t).name; }
   protected tierInfo(t: ModelTier) { const d = tierDef(t); return `${d.name}: ${d.modelLabel}. ${d.summary}`; }
   protected locked(j: WorkerJob) { return JOB_TIER[j] !== 'local' && !this.store.state().modelSettings.connected; }
+  /** D75: the model a new worker starts on: the job's recommended one, or Local until Claude is connected. */
+  protected startTier(j: WorkerJob): ModelTier { return startingTier(j, this.store.state().modelSettings.connected); }
+  protected tierLocked(t: ModelTier | undefined) { return !!t && t !== 'local' && !this.store.state().modelSettings.connected; }
+  protected pickJob(j: WorkerJob) { this.draft.job = j; this.draft.tier = this.startTier(j); }
   protected article(title: string) { return `${/^([AEIOU]|SEO)/i.test(title) ? 'an' : 'a'} ${title}`; }
   /** D60: a hosted worker waits while Claude is disconnected or the daily cap is reached. */
   protected paused(w: HiredWorker) { return w.tier !== 'local' && !tierReady(this.store.state(), w.tier, this.store.now()); }
@@ -230,11 +235,12 @@ export class WorkerTeam {
   }
 
   protected async hireTemplate(t: WorkerTemplate) {
-    await this.store.dispatch({ type: 'HireWorker', input: { name: t.name, job: t.job, style: t.style, direction: t.direction, templateKey: t.key } }, `${t.name} joined the team.`);
+    const tier = this.startTier(t.job);
+    await this.store.dispatch({ type: 'HireWorker', input: { name: t.name, job: t.job, style: t.style, direction: t.direction, templateKey: t.key, tier } }, `${t.name} joined the team on ${this.tierName(tier)}.`);
   }
 
   protected customize(t: WorkerTemplate) {
-    this.draft = { name: t.name, job: t.job, style: t.style, direction: t.direction, templateKey: t.key };
+    this.draft = { name: t.name, job: t.job, style: t.style, direction: t.direction, templateKey: t.key, tier: this.startTier(t.job) };
     this.mode.set('custom');
   }
 
@@ -246,7 +252,7 @@ export class WorkerTeam {
   }
 
   protected startEdit(w: HiredWorker) {
-    this.edit = { name: w.name, job: w.job, style: w.style, direction: w.direction };
+    this.edit = { name: w.name, job: w.job, style: w.style, direction: w.direction, tier: w.tier };
     this.confirmLetGo.set(null);
     this.editing.set(w.id);
   }
@@ -271,6 +277,6 @@ export class WorkerTeam {
   }
 
   private blank(): WorkerInput {
-    return { name: '', job: 'market_research_analyst', style: 'careful', direction: '', templateKey: null };
+    return { name: '', job: 'market_research_analyst', style: 'careful', direction: '', templateKey: null, tier: startingTier('market_research_analyst', this.store?.state().modelSettings.connected ?? false) };
   }
 }

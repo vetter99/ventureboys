@@ -480,6 +480,8 @@ export interface WorkerInput {
   direction: string;
   /** Set when hired from a ready-made worker. */
   templateKey?: string | null;
+  /** D75: the model the owners chose. Left out, the job's recommended tier (JOB_TIER). */
+  tier?: ModelTier;
 }
 
 /** D60: which model a worker runs on. Local is free; Standard and Advanced are hosted (Claude) and cost money. */
