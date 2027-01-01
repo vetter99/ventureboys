@@ -3,7 +3,7 @@ import {
   ACTIVE_STAGES, DEFAULT_RULES, FOUNDING_ALLOWANCE, INITIAL_CREDITS, INITIAL_SHARE_UNITS, STAGE_ORDER,
   activeVenture, categoryFor, creditSummary, currentCharter, evaluateOpen,
   DEFAULT_PROOF_GOAL, TESTING_STAGES, proofCriteria, proofStatus,
-  formatShares, foundingComplete, directionComplete, memberUnits, thresholdMet, requestedCreditsFor, tally,
+  formatShares, foundingComplete, directionComplete, profileHasText, memberUnits, thresholdMet, requestedCreditsFor, tally,
 } from './rules';
 import {
   AgentOutcome, AgentOutput, AgentPurpose, AgentRun, AgentStep, CharterChanges, Idea, IdeaBallot, IdeaDraft, IdeaVerdict, VentureDraft, CharterRules, CommandContext, FindingLabel, FounderProfile,
@@ -73,7 +73,7 @@ export type Command =
 export const AGENT_ONLY_COMMANDS: Command['type'][] = ['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'FinishAgentRun', 'MarkInterruptedRuns', 'SetModelConnection', 'RecordModelUsage'];
 
 import { FOUNDING_TITLES, JOBS_FOR_PURPOSE, MAX_WORKERS_PER_OWNER, WORKER_JOBS, WORKER_STYLES, describeFoundingValue, describeProofGoal, jobTitle,
-  JOB_TIER, STARTER_WORKER_NAME, tierDef, DEFAULT_DAILY_CAP_USD, MAX_DAILY_CAP_USD, HOSTED_AUTO_RUNS_PER_DAY, SPEND_CAP_MESSAGE } from './catalog';
+  JOB_TIER, STARTER_WORKER_NAME, tierDef, DEFAULT_DAILY_CAP_USD, MAX_DAILY_CAP_USD, HOSTED_AUTO_RUNS_PER_DAY, SPEND_CAP_MESSAGE, DEFAULT_PROFILE_CRITERIA } from './catalog';
 import { SHORT, LONG, text, int, addHours, audit, unlock, getProposal, getTask, label, reserveCredits, releaseReservation } from './helpers';
 import { outstanding } from './rules';
 
@@ -141,7 +141,11 @@ export function upgradeState(saved: Partial<OrgState>, now: string = new Date().
     if (old) Object.assign(old, { job: 'team_lead', tier: 'local', state: 'active', letGoAt: null });
     else if (owner) s.workers.push(starterWorker('starter-worker', owner, s.organization.createdAt));
   }
-  if (s.profile) s.profile = { ...s.profile, inspiration: s.profile.inspiration ?? '' };
+  if (s.profile) {
+    // D69: the idea criteria moved into the profile; carry over a decided criteria list.
+    const old = (s.founding?.decided as Record<string, { value?: { criteria?: string[] } } | undefined> | undefined)?.['selection_criteria']?.value?.criteria;
+    s.profile = { ...s.profile, inspiration: s.profile.inspiration ?? '', ideaCriteria: s.profile.ideaCriteria ?? (old?.length ? [...old] : [...DEFAULT_PROFILE_CRITERIA]) };
+  }
   const decided = (s.founding?.decided ?? {}) as Record<string, { value: { conversations?: number; confirmations?: number; commitments?: number } } | undefined>;
   const bar = decided['validation_bar']?.value;
   const legacyGoal: ProofGoal | null = bar && bar.conversations && bar.confirmations
@@ -274,8 +278,9 @@ function cleanProfile(p: FounderProfile): FounderProfile {
     interests: text(p.interests, 'Interests', { max: 2000 }),
     inspiration: text(p.inspiration ?? '', 'Ideas you wish you had thought of', { max: 2000 }),
     constraints: text(p.constraints, 'Constraints', { max: 2000 }),
+    ideaCriteria: cleanCriteria(p.ideaCriteria),
   };
-  if (!Object.values(out).some(v => v)) fail('invalid_input', 'Fill in at least one part of your founder profile.');
+  if (!profileHasText(out)) fail('invalid_input', 'Fill in at least one part of your founder profile.');
   return out;
 }
 
@@ -305,8 +310,8 @@ function completeSetup(s: OrgState, cmd: Extract<Command, { type: 'CompleteSetup
   const ev = audit(s, ctx, 'charter_activated', 'organization', s.organization.id, `Charter activated for ${name}: 10,000 credits treasury (500-credit founding allowance), 1,000 shares to ${founderName}`);
   unlock(s, ctx, 'founder', ev);
   // D47: the profile is filled in during setup. The profile task (D32) remains only for setups without one.
-  // D49: with a profile, workers start recommending the founding decisions right away.
-  if (Object.values(profile).some(v => v)) { enqueueRun(s, ctx, 'founding_advice', 'Setup complete', null); return; }
+  // D69: no founding decisions; with a profile, the team goes straight to gathering ideas.
+  if (profileHasText(profile)) { enqueueRun(s, ctx, 'discover', 'Setup complete', null); return; }
   const taskId = ctx.newId();
   s.humanTasks.push({
     id: taskId, ventureId: null, title: 'Complete your founder profile',
@@ -318,7 +323,14 @@ function completeSetup(s: OrgState, cmd: Extract<Command, { type: 'CompleteSetup
   audit(s, ctx, 'human_task_published', 'human_task', taskId, 'Human task published: Complete your founder profile', 'system');
 }
 
-const EMPTY_PROFILE: FounderProfile = { skills: '', experience: '', problems: '', customerAccess: '', assets: '', interests: '', inspiration: '', constraints: '' };
+const EMPTY_PROFILE: FounderProfile = { skills: '', experience: '', problems: '', customerAccess: '', assets: '', interests: '', inspiration: '', constraints: '', ideaCriteria: [...DEFAULT_PROFILE_CRITERIA] };
+
+/** D69: up to 12 short must-haves; none given means the defaults. */
+function cleanCriteria(list: string[] | undefined): string[] {
+  const out = [...new Set((list ?? []).map(c => text(c, 'Idea criterion', { max: 200 })).filter(Boolean))];
+  if (out.length > 12) fail('invalid_input', 'Use at most 12 idea criteria.');
+  return out.length ? out : [...DEFAULT_PROFILE_CRITERIA];
+}
 
 function profileText(p: FounderProfile): string {
   const rows: [string, string][] = [['Skills', p.skills], ['Experience', p.experience], ['Problems', p.problems], ['Customer access', p.customerAccess], ['Assets', p.assets], ['Interests', p.interests], ['Ideas they wish they had thought of', p.inspiration], ['Constraints', p.constraints]];
@@ -791,7 +803,8 @@ function submitProfileTask(s: OrgState, id: string, profile: FounderProfile, ctx
   t.evidence = profileText(s.profile);
   t.state = 'submitted';
   audit(s, ctx, 'evidence_submitted', 'human_task', t.id, 'Founder profile submitted');
-  // D47: nothing starts automatically. The owners ask the workers for ideas or add their own.
+  // D69: with the profile in, the team starts gathering ideas (owners can add their own too).
+  if (!activeVenture(s)) enqueueRun(s, ctx, 'discover', 'Founder profile submitted', null);
 }
 
 function verifyTask(s: OrgState, id: string, ctx: CommandContext) {
@@ -1048,7 +1061,6 @@ function assign(s: OrgState, r: AgentRun, actorId: string, chosen: string | null
 /** D55: an owner gives one worker a specific job in their own words. It goes to the front of the line. */
 function assignWork(s: OrgState, workerId: string, instruction: string, ctx: CommandContext) {
   const w = activeWorker(s, workerId);
-  if (!directionComplete(s)) fail('invalid_state', 'Set your direction first. Workers start once the mission, where you look and the criteria are decided.');
   const words = text(instruction, 'Assignment', { required: true, max: 600 });
   if (s.agentRuns.some(r => r.state === 'queued' && r.workerId === w.id && r.purpose === 'assignment')) fail('invalid_state', `${w.name} already has an assignment waiting. Cancel it or wait until it starts.`);
   const before = s.agentRuns.length;
@@ -1080,7 +1092,6 @@ function jumpLine(s: OrgState, run: AgentRun) {
 /** D65: an owner asks the team lead something. The lead answers, or hands it to the right teammate. */
 function askTeamLead(s: OrgState, message: string, ctx: CommandContext) {
   const lead = teamLead(s) ?? fail('invalid_state', 'Your team has no team lead.');
-  if (!directionComplete(s)) fail('invalid_state', 'Set your direction first. The team starts once the mission, where you look and the criteria are decided.');
   const words = text(message, 'Message', { required: true, max: 600 });
   const waiting = s.agentRuns.filter(r => r.state === 'queued' && r.purpose === 'lead_request').length;
   if (waiting >= MAX_LEAD_WAITING) fail('invalid_state', `${lead.name} already has ${MAX_LEAD_WAITING} questions waiting. Give them a moment.`);
@@ -1353,7 +1364,7 @@ function letGoWorker(s: OrgState, id: string, ctx: CommandContext) {
 
 function requestFoundingAdvice(s: OrgState, ctx: CommandContext) {
   if (s.agentRuns.some(r => (r.state === 'queued' || r.state === 'running') && r.purpose === 'founding_advice')) fail('invalid_state', 'Workers are already preparing recommendations.');
-  if (!s.profile || !Object.values(s.profile).some(v => v)) fail('invalid_state', 'Fill in your founder profile first; recommendations are based on it.');
+  if (!profileHasText(s.profile)) fail('invalid_state', 'Fill in your founder profile first; recommendations are based on it.');
   enqueueRun(s, ctx, 'founding_advice', 'You asked for founding recommendations', null);
 }
 
@@ -1576,7 +1587,6 @@ function cleanCheck(verdict: IdeaVerdict, notes: string, citations: string[], ru
 }
 
 function addIdea(s: OrgState, d: IdeaDraft, source: 'human' | 'agent', ctx: CommandContext): Idea {
-  if (!directionComplete(s)) fail('invalid_state', 'Decide the mission, where we look and the idea criteria first. Ideas are judged against them.');
   const draft = cleanIdea(d, source);
   if (s.ideas.filter(i => i.state === 'candidate').length >= 20) fail('invalid_state', 'The idea pool is full (20). Withdraw some ideas first.');
   const idea: Idea = { id: ctx.newId(), ...draft, source, authorId: source === 'agent' ? 'agent' : ctx.actorId, state: 'candidate', check: null, ventureId: null, createdAt: ctx.now };
@@ -1625,7 +1635,6 @@ function withdrawIdea(s: OrgState, id: string, reason: string | null, ctx: Comma
 }
 
 function requestMoreIdeas(s: OrgState, ctx: CommandContext) {
-  if (!directionComplete(s)) fail('invalid_state', 'Decide the mission, where we look and the idea criteria first.');
   if (activeVenture(s)) fail('invalid_state', 'A venture is already active. Pivot or stop it to choose a new one.');
   if (s.agentRuns.some(r => (r.state === 'queued' || r.state === 'running') && r.purpose === 'discover')) fail('invalid_state', 'Workers are already looking for ideas.');
   enqueueRun(s, ctx, 'discover', 'You asked for more ideas', null);
@@ -1644,7 +1653,6 @@ function newBallot(s: OrgState, ctx: CommandContext, round: 1 | 2, candidateIds:
 }
 
 function openIdeaBallot(s: OrgState, budget: number, ctx: CommandContext) {
-  if (!directionComplete(s)) fail('invalid_state', 'Decide the mission, where we look and the idea criteria first.');
   if (activeVenture(s)) fail('venture_already_active', 'A venture is already active.');
   if (s.ideaBallots.some(b => b.status === 'OPEN')) fail('invalid_state', 'An idea vote is already open.');
   const candidates = s.ideas.filter(i => i.state === 'candidate').map(i => i.id);

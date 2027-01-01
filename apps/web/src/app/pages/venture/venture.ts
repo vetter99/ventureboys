@@ -197,11 +197,7 @@ import { Working } from '../agent/working';
           <p class="sub">One venture at a time. Collect ideas, then vote. The winner becomes the venture and the workers start. You can always pivot later.</p>
         </header>
 
-        @if (!store.foundingComplete()) {
-          <section class="card"><div class="empty"><h3>Founding decisions first</h3><p>They define where to look and how ideas are judged.</p><a class="btn primary" routerLink="/founding">Continue founding</a></div></section>
-        } @else {
           <app-idea-pool />
-        }
       }
 
       @if (archived().length) {

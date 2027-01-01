@@ -167,6 +167,9 @@ function criterionWords(c: string): Set<string> {
 }
 
 /** Returns the option that says the same thing as `c` in other words, or `c` when none does. */
+/** D69: the criteria a new profile starts with. */
+export const DEFAULT_PROFILE_CRITERIA: string[] = DEFAULT_CRITERIA.slice(0, 5);
+
 export function matchCriterion(c: string, options: readonly string[] = DEFAULT_CRITERIA): string {
   const a = criterionWords(c);
   if (!a.size) return c;

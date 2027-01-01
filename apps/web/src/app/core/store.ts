@@ -66,7 +66,7 @@ export class Store {
 
   readonly foundingLeft = computed(() => FOUNDING_KEYS.filter(k => !this.state().founding?.decided?.[k]));
   readonly foundingComplete = computed(() => this.foundingLeft().length === 0);
-  /** Until the first venture is chosen and the founding decisions are made, only getting started and Settings are open. */
+  /** Until the first venture is chosen and its team starts, only getting started and Settings are open. */
   /** No venture right now (none chosen yet, or the last one was stopped): back to Getting started (D56). */
   /** D62: a venture is chosen but its team isn't picked yet. */
   readonly staffing = computed(() => { const v = this.activeVenture(); return !!v && !v.teamReadyAt; });

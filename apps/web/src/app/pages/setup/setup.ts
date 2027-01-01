@@ -3,7 +3,8 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DEFAULT_RULES, FounderProfile, INITIAL_CREDITS, describeFraction } from '@cw/domain';
 import { Store } from '../../core/store';
-import { DEFAULT_FOUNDER_NAME, DEFAULT_ORG_NAME, DEFAULT_SEED_IDEA, FOUNDER_DEFAULTS, PROFILE_FIELDS } from '../../core/founder-defaults';
+import { CriteriaPicker } from '../../core/criteria-picker';
+import { DEFAULT_FOUNDER_NAME, DEFAULT_ORG_NAME, DEFAULT_SEED_IDEA, PROFILE_FIELDS, profileFormFrom } from '../../core/founder-defaults';
 import { TERMS } from '../../core/format';
 import { Tip } from '../../core/tip';
 
@@ -11,7 +12,7 @@ const STEPS = ['Organization', 'Rules', 'Your profile'];
 
 @Component({
   selector: 'app-setup',
-  imports: [FormsModule, Tip],
+  imports: [FormsModule, Tip, CriteriaPicker],
   template: `
     <main class="setup">
       <header class="stack tight">
@@ -67,6 +68,7 @@ const STEPS = ['Organization', 'Rules', 'Your profile'];
                     <textarea [(ngModel)]="profile[f.key]" [name]="'pf-' + f.key" rows="3" maxlength="2000"></textarea></label>
                 }
               </div>
+              <app-criteria-picker [(criteria)]="profile.ideaCriteria" />
               @if (seed) {
                 <label class="seed small"><input type="checkbox" [(ngModel)]="useSeed" name="seed" />
                   <span><strong>Start with a prototype idea: {{ seed.name }}</strong><span class="muted">It goes into your idea pool, ready to vote on and build. You can withdraw it any time.</span></span></label>
@@ -114,7 +116,7 @@ export class SetupPage {
 
   protected orgName = DEFAULT_ORG_NAME;
   protected founderName = DEFAULT_FOUNDER_NAME;
-  protected profile: FounderProfile = { ...FOUNDER_DEFAULTS };
+  protected profile: FounderProfile = profileFormFrom(null);
   protected profileFields = PROFILE_FIELDS;
   protected seed = DEFAULT_SEED_IDEA;
   protected useSeed = !!DEFAULT_SEED_IDEA;

@@ -1,4 +1,4 @@
-import {
+import { FounderProfile,
   CharterRules, CharterVersion, CreditReservation, FoundingKey, Fraction, Mission, OrgState, ProofGoal, Proposal, ProposalAction,
   VentureStage, Vote,
 } from './types';
@@ -32,10 +32,19 @@ export function categoryFor(action: ProposalAction) {
   return action.kind === 'AMEND_CHARTER' || action.kind === 'FOUNDING_DECISION' ? 'constitutional' : 'ordinary';
 }
 
-export const FOUNDING_KEYS: FoundingKey[] = ['mission', 'focus_areas', 'selection_criteria'];
+/**
+ * D69: no founding decisions to vote on. Where to look comes from the founder profile, and the idea
+ * criteria are part of it, so the team goes straight to ideas after setup.
+ */
+export const FOUNDING_KEYS: FoundingKey[] = [];
 
 /** D49: the direction decisions come before ideas. D50: they are now all of the founding decisions. */
 export const DIRECTION_KEYS: FoundingKey[] = FOUNDING_KEYS;
+
+/** Whether the written parts of a profile say anything (the criteria list doesn't count). */
+export function profileHasText(p: FounderProfile | null | undefined): boolean {
+  return !!p && Object.entries(p).some(([k, v]) => k !== 'ideaCriteria' && typeof v === 'string' && !!v.trim());
+}
 
 export function directionComplete(state: OrgState): boolean {
   const d = state.founding?.decided ?? {};

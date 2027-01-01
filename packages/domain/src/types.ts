@@ -94,6 +94,8 @@ export interface FounderProfile {
   /** Existing products the founder wishes they had thought of. Inspiration for the kind of idea they like, not ideas to copy. */
   inspiration: string;
   constraints: string;
+  /** D69: what an idea must have before the owners pursue it. Workers judge every idea by these. */
+  ideaCriteria: string[];
 }
 
 export type ProposalSource = 'human' | 'agent_manual' | 'agent';

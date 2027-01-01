@@ -1,7 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { FOUNDING_KEYS, FOUNDING_TITLES, BUSINESS_PRINCIPLES, FounderProfile, describeFoundingValue, describeFraction, formatShares } from '@cw/domain';
+import { BUSINESS_PRINCIPLES, FounderProfile, describeFraction, formatShares } from '@cw/domain';
+import { CriteriaPicker } from '../../core/criteria-picker';
 import { Store } from '../../core/store';
 import { Toasts } from '../../core/toasts';
 import { SHARED_PIPES, TERMS } from '../../core/format';
@@ -9,7 +10,7 @@ import { ModelsSettings } from './models';
 
 @Component({
   selector: 'app-settings',
-  imports: [FormsModule, RouterLink, ModelsSettings, ...SHARED_PIPES],
+  imports: [FormsModule, RouterLink, ModelsSettings, CriteriaPicker, ...SHARED_PIPES],
   template: `
     <div class="page" style="max-width:960px">
       <div class="page-head"><div><h1>Settings & Charter</h1><p class="sub">Your profile is yours to edit. Charter rules change only by constitutional decision.</p></div></div>
@@ -32,10 +33,12 @@ import { ModelsSettings } from './models';
               <label class="field" [class.full]="f.full"><span>{{ f.label }}</span><textarea [(ngModel)]="draft[f.key]" [name]="f.key" rows="3" maxlength="2000"></textarea></label>
             }
           </div>
+          <app-criteria-picker [(criteria)]="draft.ideaCriteria" />
           <div class="row end" style="margin-top:.8rem"><button class="ghost" (click)="editing.set(false)">Cancel</button><button class="primary" (click)="saveProfile()" [disabled]="store.busy()">Save profile</button></div>
         } @else {
           <dl class="facts">
             @for (f of fields; track f.key) { <dt>{{ f.label }}</dt><dd>{{ store.state().profile?.[f.key] || '—' }}</dd> }
+            <dt>Idea criteria</dt><dd>@for (c of store.state().profile?.ideaCriteria ?? []; track c) { <span class="crit">{{ c }}</span> } @empty { — }</dd>
           </dl>
         }
         <p class="faint small" style="margin-top:.75rem">Stored on this computer. Workers may use parts of it in web search queries, so keep secrets out.</p>
@@ -47,9 +50,6 @@ import { ModelsSettings } from './models';
           <a class="btn small" routerLink="/records/decisions/new" [queryParams]="{ kind: 'AMEND_CHARTER' }">Propose a change</a></div>
         <dl class="facts">
           <dt>Organization</dt><dd>{{ store.org()?.name }}</dd>
-          @for (k of foundingKeys; track k) {
-            <dt>{{ foundingTitles[k] }}</dt><dd>{{ store.state().founding?.decided?.[k] ? describeFounding(store.state().founding.decided[k]!.value) : 'Not decided yet' }} <a routerLink="/founding" class="small">{{ store.state().founding?.decided?.[k] ? 'Change' : 'Decide' }}</a></dd>
-          }
           <dt>Started with</dt><dd>{{ store.org()?.startPath === 'own_idea' ? 'Own idea: ' + store.org()?.idea : 'Opportunity discovery from the founder profile' }}</dd>
           <dt>Voting</dt><dd>Share-weighted</dd>
           <dt>Ordinary decisions <app-tip label="ordinary decisions" [text]="terms.ordinary" /></dt><dd>{{ describe(r().ordinaryThreshold) }}</dd>
@@ -111,13 +111,10 @@ export class SettingsPage {
   private router = inject(Router);
   protected describe = describeFraction;
   protected sh = formatShares;
-  protected foundingKeys = FOUNDING_KEYS;
-  protected foundingTitles = FOUNDING_TITLES;
-  protected describeFounding = describeFoundingValue;
   protected editing = signal(false);
   protected confirmName = '';
-  protected draft: FounderProfile = { skills: '', experience: '', problems: '', customerAccess: '', assets: '', interests: '', inspiration: '', constraints: '' };
-  protected fields: { key: keyof FounderProfile; label: string; full?: boolean }[] = [
+  protected draft: FounderProfile = { skills: '', experience: '', problems: '', customerAccess: '', assets: '', interests: '', inspiration: '', constraints: '', ideaCriteria: [] };
+  protected fields: { key: Exclude<keyof FounderProfile, 'ideaCriteria'>; label: string; full?: boolean }[] = [
     { key: 'skills', label: 'Skills' }, { key: 'experience', label: 'Domain experience' },
     { key: 'problems', label: 'Problems you have run into', full: true },
     { key: 'customerAccess', label: 'Customer access' }, { key: 'assets', label: 'Assets and resources' },
@@ -130,7 +127,8 @@ export class SettingsPage {
   protected versions = computed(() => [...this.store.state().charters].reverse());
 
   protected startEdit() {
-    this.draft = { ...this.store.state().profile! };
+    const p = this.store.state().profile!;
+    this.draft = { ...p, ideaCriteria: [...(p.ideaCriteria ?? [])] };
     this.editing.set(true);
   }
 

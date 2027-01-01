@@ -1,7 +1,7 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FounderProfile, HumanTask } from '@cw/domain';
-import { FOUNDER_DEFAULTS } from '../../core/founder-defaults';
+import { profileFormFrom } from '../../core/founder-defaults';
 import { Store } from '../../core/store';
 import { SHARED_PIPES, TERMS } from '../../core/format';
 
@@ -169,7 +169,7 @@ export class TasksPage implements OnInit {
   protected answers: Record<string, string> = {};
 
   protected profileDraft: FounderProfile = this.initialProfile();
-  protected profileFields: { key: keyof FounderProfile; label: string; hint: string; full?: boolean }[] = [
+  protected profileFields: { key: Exclude<keyof FounderProfile, 'ideaCriteria'>; label: string; hint: string; full?: boolean }[] = [
     { key: 'skills', label: 'Skills', hint: 'What can you do well?' },
     { key: 'experience', label: 'Domain experience', hint: 'Industries, jobs, communities' },
     { key: 'problems', label: 'Problems you have run into', hint: 'Recurring pains you have seen firsthand. This matters most.', full: true },
@@ -180,12 +180,7 @@ export class TasksPage implements OnInit {
     { key: 'constraints', label: 'Constraints', hint: 'Time, budget, anything off-limits' },
   ];
 
-  private initialProfile(): FounderProfile {
-    const saved = this.store.state().profile;
-    const out = { ...FOUNDER_DEFAULTS };
-    if (saved) for (const k of Object.keys(out) as (keyof FounderProfile)[]) if (saved[k]) out[k] = saved[k];
-    return out;
-  }
+  private initialProfile(): FounderProfile { return profileFormFrom(this.store.state().profile); }
 
   protected async submitProfile(t: HumanTask) {
     await this.store.dispatch({ type: 'SubmitProfileTask', taskId: t.id, profile: this.profileDraft }, 'Profile submitted. Verify it to finish.');

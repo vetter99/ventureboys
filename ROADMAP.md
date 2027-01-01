@@ -76,7 +76,7 @@ One person creates the organization and goes through setup. Everyone else joins 
 - A friend opens the app, chooses **Join an organization**, enters the code, and fills in their name and founder profile. That is the whole join flow.
 - Joining adds them as a member with shares. How many shares new members get is a founding-era decision (equal split, or set by vote), not automatic.
 - Codes can expire and be regenerated, and the creator (or a vote) can remove a member.
-- Members who join during getting started take part in the founding decisions and the idea vote. Each owner's profile feeds the workers' advice.
+- Members who join during getting started take part in the idea vote. Each owner's profile (and its idea criteria) feeds the team's ideas.
 - Needs Phase 3 hosting and authentication first: today the app runs on one computer.
 
 ## Phase 4: Expanded agent capability
@@ -93,7 +93,7 @@ External actions (outreach, publishing, sign-ups, payments) come only per-action
 A text prompt anywhere in the app where a founder can ask a worker to do anything for them: "research our three closest competitors", "draft the interview script", "summarize what we learned this week", "turn this into a proposal".
 - **Model:** the founder's own AI provider token (e.g. a Claude or OpenAI API key, vault-stored, with its own spend limit), or the local model. Built on the `ModelProvider` interface (MODEL_HOSTING.md).
 - **Guardrails (unchanged):** the assistant can answer, research and draft freely. Anything that changes authority, money, the venture's direction or the outside world still goes through the policy gate as a proposal, human task or explicit per-action approval. "Do anything" means "help with anything", not "act without approval".
-- Reads all founding decisions, founder context and startup principles, like other workers. Every conversation is logged on the record.
+- Reads the founder profiles (with their idea criteria) and startup principles, like other workers. Every conversation is logged on the record.
 - Replaces the "no chat in v1" limitation (D18) when it ships.
 
 ## Phase 5: Real organizational outcomes, if validated
