@@ -336,6 +336,27 @@ export interface Venture {
   archivedAt: ISODate | null;
   /** D62: when the owners picked the team and started work. Nothing runs on a venture before this. */
   teamReadyAt?: ISODate | null;
+  /** D71: the team lead's short kickoff plan, written before the MVP is built. */
+  kickoff?: KickoffPlan | null;
+}
+
+/** D71: what the team lead writes first on a new venture. Short on purpose: a page, not a business plan. */
+export interface KickoffPlan {
+  /** Who exactly the MVP is for. */
+  customer: string;
+  /** The one belief that, if wrong, sinks the idea. The MVP tests it first. */
+  riskiestAssumption: string;
+  /** What the MVP does: the smallest version that tests the assumption. */
+  mvp: string;
+  /** What the MVP deliberately leaves out. */
+  notInMvp: string;
+  /** The one number that shows it is working, and the target. */
+  measure: string;
+  /** Where the first users come from: specific searches, communities, directories. */
+  firstUsers: string;
+  workerId: string | null;
+  runId: string;
+  at: ISODate;
 }
 
 export type FindingLabel = 'web_sourced' | 'founder_evidence' | 'hypothesis';
@@ -468,7 +489,7 @@ export interface ModelSettings {
 
 // ---------- agent ----------
 
-export type AgentPurpose = 'founding_advice' | 'check_ideas' | 'discover' | 'validate_idea' | 'execute' | 'redraft' | 'incorporate_evidence' | 'incorporate_answer' | 'next_step' | 'assignment' | 'build' | 'lead_request';
+export type AgentPurpose = 'founding_advice' | 'check_ideas' | 'discover' | 'validate_idea' | 'execute' | 'redraft' | 'incorporate_evidence' | 'incorporate_answer' | 'next_step' | 'assignment' | 'build' | 'lead_request' | 'kickoff';
 export type AgentRunState = 'queued' | 'running' | 'completed' | 'blocked' | 'failed' | 'interrupted' | 'cancelled';
 export type AgentOutcome =
   | 'completed_scope' | 'needs_decision' | 'needs_input'
@@ -533,6 +554,7 @@ export type AgentOutput =
   | { type: 'sharpen_idea'; ideaId: string; idea: IdeaDraft; cut: string; verdict: IdeaVerdict; notes: string; citations: string[] }
   | { type: 'build_page'; html: string; summary: string }
   | { type: 'lead_reply'; text: string }
+  | { type: 'kickoff_plan'; plan: Pick<KickoffPlan, 'customer' | 'riskiestAssumption' | 'mvp' | 'notInMvp' | 'measure' | 'firstUsers'> }
   | { type: 'delegate'; worker: string; instruction: string; reason: string; build?: boolean }
   | { type: 'report_blocker'; message: string };
 

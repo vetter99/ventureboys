@@ -1,10 +1,13 @@
 import {
   AgentOutput, AgentPurpose, AgentRun, OrgState, ProposalAction, STAGE_LABELS, VentureStage, activeVenture,
-  FOUNDING_TITLES, BUSINESS_PRINCIPLES, WORKER_JOBS, WORKER_STYLES, jobTitle, DEFAULT_CRITERIA, currentCharter, describeFoundingValue, purposeText, tierDef, tierReady,
+  FOUNDING_TITLES, BUSINESS_PRINCIPLES, EARLY_DAYS, WORKER_JOBS, WORKER_STYLES, jobTitle, DEFAULT_CRITERIA, currentCharter, describeFoundingValue, purposeText, tierDef, tierReady,
 } from '@cw/domain';
 import { ToolDef } from './model';
 
 const PRINCIPLES_TEXT = BUSINESS_PRINCIPLES.map(p => `- ${p.title}: ${p.text}`).join('\n');
+/** D71: how to move in a venture's first weeks, shown while the venture is still being tested or built. */
+const EARLY_DAYS_TEXT = `HOW WE WORK IN THE EARLY DAYS:\n${EARLY_DAYS.map(p => `- ${p.title}: ${p.text}`).join('\n')}`;
+const EARLY_STAGES: VentureStage[] = ['TESTING', 'BUILD', 'PILOT'];
 
 export const SYSTEM_PROMPT = `You are an AI worker for a small private organization. Humans govern; you do the legwork.
 
@@ -39,6 +42,7 @@ const PURPOSE_INSTRUCTIONS: Record<AgentPurpose, string> = {
   incorporate_answer: 'The founder answered your question (below). Continue the work in light of the answer: findings, artifacts, human tasks or a proposal as appropriate. Then finish.',
   assignment: 'One of the owners gave you a specific assignment (below). Do it as well as you can within your job and the rules, save what you find with the right tools (findings, documents, ideas when there is no venture, a question if you need a decision), then finish with a short summary of what you did and found.',
   lead_request: 'You are the team lead, and an owner just asked you something (under OWNER REQUEST). Decide the best way to handle it. (1) If you can answer from what is below (the venture, the team, recent work, findings, decisions), call reply_to_owner with a short, plain, direct answer. (2) If it asks for ANY change or work, you MUST first hand it to the best-suited teammate with assign_to_worker; a reply alone does not get anything done (use a name from THE TEAM; set build to true for changes to the product page, which go to the builder), then call reply_to_owner saying who is on it and why. (3) If it is a judgment call for the owners, say so in reply_to_owner. You may do a quick web search yourself when that is all it takes. Never claim work was done when it was only handed out. Always call reply_to_owner before you finish. Keep replies under 120 words. Then finish.',
+  kickoff: 'You are the team lead, and the owners just voted this venture in. Write the kickoff plan before anyone builds: ONE short page, not a business plan. Call save_kickoff_plan once with: who exactly the MVP is for; the riskiest assumption (the one belief that sinks the idea if it is wrong); what the MVP does (the smallest single page that lets real people try the core job and tests that assumption); what the MVP leaves out on purpose; the one number to watch, with a target (for example "40 people a week finish a calculation within a month"); and where the first users come from, by name (specific searches, subreddits, forums, directories). A quick web search is fine when it sharpens the plan. Then hand out the first work with assign_to_worker, at most 3 pieces, one per teammate, using names from THE TEAM: the MVP build goes to the builder with build set to true and an instruction that starts "Build the MVP:" and says what it does and what it leaves out; give research or launch prep to others where it fits. Ask the owners a question only if the plan truly cannot go ahead without their judgment. Then finish with a two-sentence summary of the plan.',
   next_step: 'Look at the current state and take the single most useful next step in your job, toward launching and growing the product: research, a finding, a useful document, a question for a judgment call, a human task only for something a person must do (like creating an account), or a proposal with evidence for and against when a real decision is due (build, pivot, pause, stop). Do not repeat work that is already done or tasks that are already open. If there is no active venture, add ideas to the idea pool with suggest_idea instead. Then finish.',
 };
 
@@ -137,6 +141,7 @@ export function buildContext(s: OrgState, run: AgentRun): string {
   }
   if (run.purpose === 'assignment' && run.instruction) trigger = `ASSIGNMENT: ${run.instruction}`;
   if (run.purpose === 'lead_request' && run.instruction) trigger = `OWNER REQUEST: ${run.instruction}\n\n${teamRoster(s)}`;
+  if (run.purpose === 'kickoff') trigger = teamRoster(s);
   if (run.purpose === 'incorporate_answer' && run.triggerRef) {
     const q = s.questions.find(x => x.id === run.triggerRef);
     if (q) trigger = `Your question: ${q.prompt}\nFounder's answer: ${q.answer}`;
@@ -163,6 +168,8 @@ export function buildContext(s: OrgState, run: AgentRun): string {
     ])}`,
     v ? `\nACTIVE VENTURE: ${v.name} (stage ${STAGE_LABELS[v.stage]}, id ${v.id})\n- Customer: ${v.customer}\n- Problem: ${v.problem}\n- Hypothesis: ${v.hypothesis}\n- Validation plan: ${v.validationPlan || '(none)'}\n- Stop if: ${v.stopCriteria || '(not set)'}`
       : '\nACTIVE VENTURE: none.',
+    v && kickoffText(v),
+    v && EARLY_STAGES.includes(v.stage) && `\n${EARLY_DAYS_TEXT}`,
     ventureFindings.length > 0 && `\nFINDINGS SO FAR:\n${ventureFindings.map(f => `- [${f.label}] ${f.statement}${f.sourceUrl ? ` (${f.sourceUrl})` : ''}`).join('\n')}`,
     verified.length > 0 && `\nVERIFIED HUMAN EVIDENCE:\n${verified.map(t => `- ${t.title}: ${t.evidence}`).join('\n')}`,
     openTasks.length > 0 && `\nOPEN HUMAN TASKS (don't duplicate): ${openTasks.map(t => t.title).join('; ')}`,
@@ -172,6 +179,13 @@ export function buildContext(s: OrgState, run: AgentRun): string {
     `LIMITS: at most ${rules.runCaps.toolCalls} searches/page reads and ${rules.runCaps.modelCalls} model calls this run.`,
     `\nToday is ${new Date().toISOString().slice(0, 10)}.`,
   ]);
+}
+
+/** D71: the team lead's kickoff plan, which every venture run works from. */
+function kickoffText(v: NonNullable<ReturnType<typeof activeVenture>>): string | false {
+  const k = v.kickoff;
+  if (!k) return false;
+  return `\nKICKOFF PLAN (from the team lead; work from it):\n- For: ${k.customer}\n- Riskiest assumption: ${k.riskiestAssumption}\n- The MVP: ${k.mvp}\n- Not in the MVP: ${k.notInMvp}\n- The number to watch: ${k.measure}\n- First users from: ${k.firstUsers}`;
 }
 
 /** D59: a build run sees only what it needs: the venture, the current page and the requested changes. */
@@ -184,10 +198,13 @@ function buildRunContext(s: OrgState, run: AgentRun): string {
     workerText(s, run),
     `TASK (${purposeText(run.purpose)}): ${PURPOSE_INSTRUCTIONS.build}`,
     v ? `\nPRODUCT: ${v.name}\n- Who it is for: ${v.customer}\n- Problem: ${v.problem}\n- What it does: ${v.hypothesis}` : '\nACTIVE VENTURE: none.',
+    v && kickoffText(v),
     findings.length > 0 && `\nWHAT THE TEAM FOUND:\n${findings.map(f => `- ${f.statement}`).join('\n')}`,
     builds.length > 1 && `\nEARLIER VERSIONS:\n${builds.slice(-5).map(b => `- v${b.version}: ${b.summary}`).join('\n')}`,
-    current ? `\nCURRENT VERSION (v${current.version}):\n\`\`\`html\n${current.html.slice(0, 24_000)}\n\`\`\`` : '\nCURRENT VERSION: none yet. Build the first version.',
-    `\nCHANGES REQUESTED: ${run.instruction || (current ? 'none given. Make the page clearer and more useful without making it bigger.' : 'none. Build a solid first version.')}`,
+    current ? `\nCURRENT VERSION (v${current.version}):\n\`\`\`html\n${current.html.slice(0, 24_000)}\n\`\`\`` : '\nCURRENT VERSION: none yet. Build the MVP.',
+    // D71: the first version is an MVP: the core job, done well, and nothing the kickoff plan left out.
+    !current && '\nTHIS IS THE MVP (minimum viable product): the smallest page that lets real people do the core job, so the team can test the riskiest assumption. Do the core job well and leave everything else out. Plain is fine; broken is not.',
+    `\nCHANGES REQUESTED: ${run.instruction || (current ? 'none given. Make the page clearer and more useful without making it bigger.' : 'none. Build the MVP.')}`,
     `\nToday is ${new Date().toISOString().slice(0, 10)}.`,
   ]);
 }
@@ -196,9 +213,10 @@ function buildRunContext(s: OrgState, run: AgentRun): string {
 export function toolsFor(purpose: AgentRun['purpose']): ToolDef[] {
   const pick = (names: string[]) => TOOLS.filter(t => names.includes(t.function.name));
   if (purpose === 'build') return pick(['web_search', 'save_page', 'report_blocker', 'finish']);
+  if (purpose === 'kickoff') return pick(['save_kickoff_plan', 'assign_to_worker', 'web_search', 'read_page', 'ask_question', 'record_finding', 'report_blocker', 'finish']);
   if (purpose === 'lead_request') return pick(['reply_to_owner', 'assign_to_worker', 'web_search', 'read_page', 'record_finding', 'ask_question', 'report_blocker', 'finish']);
   if (purpose === 'validate_idea') return pick(['web_search', 'read_page', 'sharpen_idea', 'report_blocker', 'finish']);
-  return TOOLS.filter(t => !['save_page', 'sharpen_idea', 'reply_to_owner', 'assign_to_worker'].includes(t.function.name));
+  return TOOLS.filter(t => !['save_page', 'sharpen_idea', 'reply_to_owner', 'assign_to_worker', 'save_kickoff_plan'].includes(t.function.name));
 }
 
 const str = { type: 'string' };
@@ -273,6 +291,22 @@ export const TOOLS: ToolDef[] = [
   { type: 'function', function: { name: 'save_page', description: 'Save the page you just wrote in a ```html code block as the new version of the product.', parameters: { type: 'object', required: ['summary'], properties: { summary: { type: 'string', description: 'One or two sentences: what the page does or what changed' } } } } },
   { type: 'function', function: { name: 'reply_to_owner', description: 'Team lead only: answer the owner who asked, in plain words.', parameters: { type: 'object', required: ['text'], properties: { text: { type: 'string', description: 'Your answer, under 120 words' } } } } },
   { type: 'function', function: { name: 'assign_to_worker', description: 'Team lead only: hand a piece of work to one teammate. It goes to the front of the line.', parameters: { type: 'object', required: ['worker', 'instruction', 'reason'], properties: { worker: { type: 'string', description: 'Name from THE TEAM' }, instruction: { type: 'string', description: 'What they should do, in one or two sentences' }, reason: { type: 'string', description: 'Why them, in a few words' }, build: { type: 'boolean', description: 'true for changes to the product page' } } } } },
+  {
+    type: 'function', function: {
+      name: 'save_kickoff_plan', description: 'Team lead only, in the kickoff run: save the short kickoff plan the team works from.',
+      parameters: {
+        type: 'object', required: ['customer', 'riskiest_assumption', 'mvp', 'not_in_mvp', 'measure', 'first_users'],
+        properties: {
+          customer: { type: 'string', description: 'Who exactly the MVP is for' },
+          riskiest_assumption: { type: 'string', description: 'The one belief that sinks the idea if it is wrong' },
+          mvp: { type: 'string', description: 'What the MVP does: the smallest single page that tests the assumption' },
+          not_in_mvp: { type: 'string', description: 'What the MVP leaves out on purpose' },
+          measure: { type: 'string', description: 'The one number to watch, with a target' },
+          first_users: { type: 'string', description: 'Where the first users come from, by name' },
+        },
+      },
+    },
+  },
   { type: 'function', function: { name: 'report_blocker', description: 'Report something preventing progress that the founder must resolve.', parameters: { type: 'object', required: ['message'], properties: { message: str } } } },
   { type: 'function', function: { name: 'finish', description: 'End this run. Call exactly once, last.', parameters: { type: 'object', required: ['outcome', 'summary'], properties: { outcome: { type: 'string', enum: ['completed_scope', 'needs_decision', 'needs_input', 'blocked'] }, summary: { type: 'string', description: 'Short plain-language summary for the founder' } } } } },
 ];
@@ -310,6 +344,7 @@ export function toSimpleOutput(name: string, a: Args): AgentOutput | null {
     case 'record_finding': return { type: 'record_finding', label: s(a, 'label') === 'hypothesis' ? 'hypothesis' : 'web_sourced', statement: s(a, 'statement'), sourceUrl: s(a, 'source_url') || null };
     case 'create_artifact': return { type: 'create_artifact', title: s(a, 'title'), artifactType: s(a, 'type') || 'Notes', content: s(a, 'content') };
     case 'report_blocker': return { type: 'report_blocker', message: s(a, 'message') };
+    case 'save_kickoff_plan': return { type: 'kickoff_plan', plan: { customer: s(a, 'customer'), riskiestAssumption: s(a, 'riskiest_assumption') || s(a, 'assumption'), mvp: s(a, 'mvp'), notInMvp: s(a, 'not_in_mvp') || s(a, 'left_out'), measure: s(a, 'measure') || s(a, 'metric'), firstUsers: s(a, 'first_users') || s(a, 'channels') } };
     case 'reply_to_owner': return { type: 'lead_reply', text: s(a, 'text') || s(a, 'answer') || s(a, 'message') };
     case 'assign_to_worker': return { type: 'delegate', worker: s(a, 'worker') || s(a, 'name') || s(a, 'worker_name'), instruction: s(a, 'instruction') || s(a, 'task'), reason: s(a, 'reason'), build: a['build'] === true || a['build'] === 'true' };
     case 'suggest_idea': {

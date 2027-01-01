@@ -14,7 +14,7 @@ import { lockedDown } from '../product/product';
  * D64: the one place you land once the venture is underway. Status, what needs you
  * (actionable right here), the product, what the team is doing, and progress.
  */
-interface Milestone { key: 'team' | 'build' | 'proof' | 'move'; title: string; text: string; link: string | null; linkText: string; earns: string | null }
+interface Milestone { key: 'team' | 'plan' | 'build' | 'proof' | 'move'; title: string; text: string; link: string | null; linkText: string; earns: string | null }
 
 @Component({
   selector: 'app-home',
@@ -182,7 +182,7 @@ interface Milestone { key: 'team' | 'build' | 'proof' | 'move'; title: string; t
 
           <section class="product" aria-labelledby="prod-h">
             <div class="sec-head"><h2 id="prod-h">Product</h2>
-              @if (latest(); as b) { <span class="small muted">Version {{ builds().length }} · {{ b.at | ago: later(store.now(), b.at) }}@if (building()) { · a new version is being built } · <a routerLink="/product">Open</a></span> }
+              @if (latest(); as b) { <span class="small muted">Version {{ builds().length }}{{ builds().length === 1 ? ' (MVP)' : '' }} · {{ b.at | ago: later(store.now(), b.at) }}@if (building()) { · a new version is being built } · <a routerLink="/product">Open</a></span> }
             </div>
             @if (latest()) {
               <iframe class="preview" title="Latest build of the product" sandbox="allow-scripts allow-forms allow-modals" [srcdoc]="doc()"></iframe>
@@ -191,8 +191,8 @@ interface Milestone { key: 'team' | 'build' | 'proof' | 'move'; title: string; t
                 <button class="small" [disabled]="store.busy() || !changes.trim()" (click)="ask()">Send</button>
               </div>
             } @else {
-              <p class="muted small">{{ building() ? 'Your team is building the first version.' : 'No version yet.' }}</p>
-              @if (!building()) { <div><button class="primary small" [disabled]="store.busy()" (click)="build()">Build the first version</button></div> }
+              <p class="muted small">{{ building() ? 'Your team is building the MVP.' : 'No MVP yet.' }}</p>
+              @if (!building()) { <div><button class="primary small" [disabled]="store.busy()" (click)="build()">Build the MVP</button></div> }
             }
           </section>
 
@@ -293,7 +293,7 @@ export class HomePage {
   protected proof = computed(() => { const v = this.store.activeVenture(); return v ? proofStatus(this.store.state(), v.id) : null; });
   /**
    * The one thing the venture is working toward now, in the order a venture goes: a team that can
-   * do the work, a first version, proof that people want it, then the move to Build.
+   * do the work, the team lead's kickoff plan, the MVP, proof that people want it, then the move to Build (D71).
    */
   protected milestone = computed<Milestone | null>(() => {
     const v = this.store.activeVenture();
@@ -302,7 +302,9 @@ export class HomePage {
     const earns = (key: AchievementKey) => (have.has(key) ? null : ACHIEVEMENTS.find(a => a.key === key)?.name ?? null);
     const doers = this.store.workers().filter(w => w.state === 'active' && w.job !== 'team_lead');
     if (!doers.length) return { key: 'team', title: 'Build your team', text: 'Only your Team Lead is on the team. Hire someone who can build and research, and the work starts.', link: '/team', linkText: 'Hire a worker', earns: earns('team_assembled') };
-    if (!this.builds().length) return { key: 'build', title: 'Build the first version', text: 'A first version gives you something real to show potential customers.', link: null, linkText: '', earns: earns('first_build') };
+    const kicking = this.store.state().agentRuns.some(r => r.purpose === 'kickoff' && (r.state === 'queued' || r.state === 'running'));
+    if (!v.kickoff && kicking) return { key: 'plan', title: 'Kickoff plan', text: 'Your Team Lead is writing a short plan: who it\u2019s for, the riskiest assumption, and what the MVP does and leaves out.', link: '/venture', linkText: 'See the venture', earns: null };
+    if (!this.builds().length) return { key: 'build', title: 'Build the MVP', text: v.kickoff ? `The smallest version that tests the riskiest assumption: ${v.kickoff.mvp}` : 'A minimum viable product: the smallest page that lets real people try the core job.', link: v.kickoff ? '/venture' : null, linkText: 'Kickoff plan', earns: earns('first_build') };
     const p = this.proof();
     if (p?.state === 'met') return { key: 'move', title: 'Move to Build', text: 'The proof goal is met. Propose moving the venture to Build.', link: '/records/decisions/new', linkText: 'Propose it', earns: earns('evidence_based') };
     if (p?.state === 'missed') return { key: 'proof', title: 'Decide: pivot or stop', text: `${p.talked} conversations without enough people confirming the problem. Time to change the idea or stop it.`, link: '/records/decisions/new', linkText: 'Propose a pivot or stop', earns: earns('pivot') };
@@ -329,7 +331,7 @@ export class HomePage {
     return ({ queued: 'waiting', running: 'working on it', completed: 'done', blocked: 'stuck', failed: 'failed', interrupted: 'interrupted', cancelled: 'stopped' } as Record<string, string>)[r.state] ?? r.state;
   }
   protected resume() { void this.store.dispatch({ type: 'SetAgentPaused', paused: false }, 'The team is back at work.'); }
-  protected build() { void this.store.dispatch({ type: 'RequestBuild' }, 'Your team is building the first version.'); }
+  protected build() { void this.store.dispatch({ type: 'RequestBuild' }, 'Your team is building the MVP.'); }
   protected async ask() {
     if (await this.store.dispatch({ type: 'RequestBuild', instruction: this.changes }, this.building() ? 'Added to the next build.' : 'Your team is building a new version.')) this.changes = '';
   }

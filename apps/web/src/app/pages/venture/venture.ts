@@ -4,6 +4,7 @@ import { RouterLink } from '@angular/router';
 import { ACTION_LABELS, Finding, STAGE_LABELS, STAGE_ORDER, Venture, outstanding } from '@cw/domain';
 import { Store } from '../../core/store';
 import { IdeaPool } from './idea-pool';
+import { KickoffPlanCard } from './kickoff-plan';
 import { SHARED_PIPES, safeUrl, statusTone, TERMS } from '../../core/format';
 
 type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
@@ -11,7 +12,7 @@ type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
 import { Working } from '../agent/working';
 @Component({
   selector: 'app-venture',
-  imports: [Working, FormsModule, RouterLink, IdeaPool, ...SHARED_PIPES],
+  imports: [Working, FormsModule, RouterLink, IdeaPool, KickoffPlanCard, ...SHARED_PIPES],
   template: `
     <div class="page">
       @if (store.activeVenture(); as v) {
@@ -41,6 +42,7 @@ import { Working } from '../agent/working';
 
         @switch (tab()) {
           @case ('overview') {
+            <app-kickoff-plan />
             <div class="grid main-side">
               <section class="card">
                 <dl class="facts">

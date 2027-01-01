@@ -234,6 +234,12 @@ export async function runAgent(store: Store, hub: ModelHub, runId: string, signa
         } else if (name === 'finish' && run().purpose === 'discover' && tally.ideas === 0 && !finishNudged) {
           finishNudged = true;
           result = 'Not finished yet: add at least one idea with suggest_idea (or report_blocker if you truly cannot), then call finish.';
+        } else if (name === 'finish' && run().purpose === 'kickoff' && !store.state.ventures.find(v => v.id === run().ventureId)?.kickoff && !finishNudged) {
+          finishNudged = true;
+          result = 'Not finished yet: call save_kickoff_plan with the short plan, then hand the MVP build to the builder with assign_to_worker (build: true). Then finish.';
+        } else if (name === 'finish' && run().purpose === 'kickoff' && !leadChecked && !store.state.agentRuns.some(x => x.delegatedFrom === runId)) {
+          leadChecked = true;
+          result = 'Before you finish: hand the MVP build to the builder with assign_to_worker (build: true, instruction starting "Build the MVP:"), plus any first research or launch prep. Then finish.';
         } else if (name === 'finish' && run().purpose === 'lead_request' && !run().reply && !finishNudged) {
           finishNudged = true;
           result = 'Not finished yet: call reply_to_owner with your answer for the owner (say who you handed work to, if anyone), then finish.';

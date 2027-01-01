@@ -35,7 +35,7 @@ import { SHARED_PIPES } from '../../core/format';
           @if (status().state === 'met') {
             <div class="checkpoint good stack tight">
               <strong>Proof goal met. Decide what's next.</strong>
-              <span class="small muted">Build it, keep testing to be more sure, or stop. Building means planning and making the first version.</span>
+              <span class="small muted">Build it, keep testing to be more sure, or stop. Building means growing the MVP into the full product.</span>
               <div class="row">
                 <button class="primary small" (click)="proposeStage('BUILD')" [disabled]="store.busy() || !!pendingStage()">{{ solo() ? 'Build it' : 'Vote to build' }}</button>
                 <button class="small" (click)="keepTesting()" [disabled]="store.busy()">Keep testing</button>

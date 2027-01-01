@@ -16,7 +16,7 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { key: 'evidence_based', name: 'Evidence-Based', description: 'Changed a venture stage backed by founder evidence.', locked: false },
   { key: 'pivot', name: 'Pivot', description: 'Authorized a pivot or a stop.', locked: false },
   { key: 'team_assembled', name: 'Team Assembled', description: 'Picked a team for your venture and put them to work.', locked: false },
-  { key: 'first_build', name: 'First Build', description: 'Your team built the first version of your product.', locked: false },
+  { key: 'first_build', name: 'First Build', description: 'Your team built the MVP of your product.', locked: false },
   { key: 'launched', name: 'Launched', description: 'A product is live on the internet for anyone to use. Coming when workers can ship.', locked: true },
   { key: 'first_user', name: 'First Real User', description: 'Someone outside the organization uses the product. Coming when workers can ship.', locked: true },
   { key: 'users_100', name: '100 Users', description: '100 real people have used the product. Coming when workers can ship.', locked: true },
@@ -232,6 +232,20 @@ export const BUSINESS_PRINCIPLES: Principle[] = [
   { title: 'Earn honestly', text: 'Ads and payments should not ruin the product. Be useful first; people come back to tools that respect them.', source: 'VentureBoys principles' },
 ]
 
+/**
+ * D71: how the team works in a venture's first weeks. BUSINESS_PRINCIPLES say what to build;
+ * these say how to move while the idea is still unproven.
+ */
+export const EARLY_DAYS: Principle[] = [
+  { title: 'Riskiest thing first', text: 'Name the one belief that sinks the idea if it is wrong, and test that before anything else. Everything else waits.', source: 'Lean Startup' },
+  { title: 'An MVP, not a product', text: 'The first version is a minimum viable product: the smallest page that lets real people try the core job. Plain is fine; missing extras are fine; broken is not.', source: 'Lean Startup' },
+  { title: 'Ship in days', text: 'Put the MVP in front of people within days, not weeks. Polish what people use, not what we imagine they will.', source: 'Y Combinator, "launch early"' },
+  { title: 'One number', text: 'Pick one number that shows the idea is working (for example, people a week who finish a calculation) and a target. Report it; do not invent others.', source: 'VentureBoys principles' },
+  { title: 'Cut before adding', text: 'Weigh every new feature against what the kickoff plan left out of the MVP. Say no by default until the number moves.', source: 'VentureBoys principles' },
+  { title: 'Go where the users are', text: 'The first users come from specific places: named searches, subreddits, forums and directories. Plan them by name.', source: 'VentureBoys principles' },
+  { title: 'Learn out loud', text: 'Write down what we learn as findings. When the number is not moving after a fair test, say so and suggest a pivot or a stop instead of more polish.', source: 'VentureBoys principles' },
+];
+
 // ---------------------------------------------------------------- hired workers (D53)
 
 /** D58: one-click reasons for withdrawing an idea. Owners can pick several, or write their own. */
@@ -393,5 +407,6 @@ export const JOBS_FOR_PURPOSE: Record<AgentPurpose, WorkerJob[]> = {
   incorporate_answer: ['product_manager', 'market_research_analyst'],
   assignment: [],
   lead_request: ['team_lead'],
+  kickoff: ['team_lead'],
   build: ['software_engineer', 'product_manager'],
 };

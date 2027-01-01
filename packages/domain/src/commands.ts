@@ -7,7 +7,7 @@ import {
 } from './rules';
 import {
   AgentOutcome, AgentOutput, AgentPurpose, AgentRun, AgentStep, CharterChanges, Idea, IdeaBallot, IdeaDraft, IdeaVerdict, VentureDraft, CharterRules, CommandContext, FindingLabel, FounderProfile,
-  FoundingValue, HiredWorker, ModelSettings, ModelTier, OrgState, ProofGoal, WorkerInput, Proposal, ProposalAction, ProposalInput, ProposalSource, StartPath, TaskDraft, VentureStage, VoteChoice,
+  FoundingValue, HiredWorker, ModelSettings, ModelTier, OrgState, ProofGoal, WorkerInput, Proposal, ProposalAction, ProposalInput, ProposalSource, StartPath, TaskDraft, Venture, VentureStage, VoteChoice,
 } from './types';
 
 // ---------------------------------------------------------------- inputs
@@ -946,12 +946,13 @@ const PURPOSE_TEXT: Record<AgentPurpose, string> = {
   assignment: 'Do an assignment',
   build: 'Build the product',
   lead_request: 'Answer an owner',
+  kickoff: 'Write the kickoff plan',
 };
 export function purposeText(p: AgentPurpose) { return PURPOSE_TEXT[p]; }
 
 const MAX_DRAFTS_PER_RUN = 3;
 const OPERATIONS_PURPOSES: AgentPurpose[] = ['founding_advice', 'check_ideas', 'discover', 'validate_idea'];
-const VENTURE_PURPOSES: AgentPurpose[] = ['execute', 'next_step', 'incorporate_evidence', 'build'];
+const VENTURE_PURPOSES: AgentPurpose[] = ['execute', 'next_step', 'incorporate_evidence', 'build', 'kickoff'];
 
 /** The reservation a run may draw credits from: the active venture's budget first, then operations. */
 function pickReservation(s: OrgState, purpose: AgentPurpose): string | null {
@@ -970,8 +971,36 @@ function startVentureWork(s: OrgState, ctx: CommandContext, trigger: string, ref
   const v = activeVenture(s);
   // D62: a new venture waits until the owners pick its team and press Start work.
   if (v && !v.teamReadyAt) return;
+  // D71: the team lead writes a short kickoff plan before anything is built.
+  if (v && needsKickoff(s, v, ctx.now)) { queueKickoff(s, ctx, v, trigger, ref); return; }
   const built = !!v && s.builds.some(b => b.ventureId === v.id);
   enqueueRun(s, ctx, built ? 'execute' : 'build', trigger, ref);
+}
+
+/**
+ * D71: a venture needs a kickoff plan when it has no plan, a team lead who can run, and no kickoff run
+ * waiting, running or stuck. A skipped kickoff stays skipped: the MVP build goes ahead without it.
+ */
+function needsKickoff(s: OrgState, v: Venture, now: string): boolean {
+  const lead = teamLead(s);
+  if (v.kickoff || !lead || !tierReady(s, lead.tier, now)) return false;
+  return !s.agentRuns.some(r => r.purpose === 'kickoff' && r.ventureId === v.id && r.state !== 'cancelled');
+}
+
+function kickoffPending(s: OrgState, v: Venture): boolean {
+  return s.agentRuns.some(r => r.purpose === 'kickoff' && r.ventureId === v.id && (r.state === 'queued' || r.state === 'running'));
+}
+
+function queueKickoff(s: OrgState, ctx: CommandContext, v: Venture, trigger: string, ref: string | null, auto = false): void {
+  const lead = teamLead(s);
+  if (!lead) return;
+  const before = s.agentRuns.length;
+  enqueueRun(s, ctx, 'kickoff', trigger, ref ?? v.id, null, lead.id);
+  const run = s.agentRuns[before];
+  if (!run) return;
+  run.assignedBecause = `A new venture starts with a kickoff plan from ${lead.name}, the team lead.`;
+  if (auto) run.auto = true;
+  jumpLine(s, run);
 }
 
 function enqueueRun(s: OrgState, ctx: CommandContext, purpose: AgentPurpose, trigger: string, triggerRef: string | null, retryOf: string | null = null, workerId: string | null = null, onlyAuto = false) {
@@ -1081,6 +1110,7 @@ export function teamLead(s: OrgState): HiredWorker | null {
 
 const MAX_LEAD_WAITING = 3;
 const MAX_DELEGATIONS_PER_RUN = 2;
+const MAX_KICKOFF_ASSIGNMENTS = 3;
 
 /** Move a just-queued run to the front of the line. */
 function jumpLine(s: OrgState, run: AgentRun) {
@@ -1106,8 +1136,10 @@ function askTeamLead(s: OrgState, message: string, ctx: CommandContext) {
 
 /** The team lead hands work to a teammate: a build for product changes, an assignment for anything else. */
 function delegate(s: OrgState, r: AgentRun, o: Extract<AgentOutput, { type: 'delegate' }>, ctx: CommandContext) {
-  if (r.purpose !== 'lead_request') fail('forbidden', 'Only the team lead hands out work, while answering an owner.');
-  if (s.agentRuns.filter(x => x.delegatedFrom === r.id).length >= MAX_DELEGATIONS_PER_RUN) fail('forbidden', `Hand out at most ${MAX_DELEGATIONS_PER_RUN} pieces of work per request.`);
+  if (r.purpose !== 'lead_request' && r.purpose !== 'kickoff') fail('forbidden', 'Only the team lead hands out work, while answering an owner or kicking off a venture.');
+  const most = r.purpose === 'kickoff' ? MAX_KICKOFF_ASSIGNMENTS : MAX_DELEGATIONS_PER_RUN;
+  if (s.agentRuns.filter(x => x.delegatedFrom === r.id).length >= most) fail('forbidden', `Hand out at most ${most} pieces of work per ${r.purpose === 'kickoff' ? 'kickoff' : 'request'}.`);
+  if (r.purpose === 'kickoff' && !activeVenture(s)?.kickoff) fail('invalid_state', 'Save the kickoff plan with save_kickoff_plan first, then hand out the first work.');
   const key = String(o.worker ?? '').trim().toLowerCase();
   const active = s.workers.filter(w => w.state === 'active');
   const w = active.find(x => x.id.toLowerCase() === key) ?? active.find(x => x.name.toLowerCase() === key)
@@ -1292,11 +1324,18 @@ function autoContinue(s: OrgState, ctx: CommandContext) {
   const lastRun = (id: string) => s.agentRuns.filter(r => r.workerId === id).reduce((m, r) => (r.createdAt > m ? r.createdAt : m), '');
   // D59: a new venture's first job is a first version the owners can see.
   const v = activeVenture(s);
+  // D71: the team lead's kickoff plan comes first, then the MVP.
+  if (v && v.teamReadyAt && needsKickoff(s, v, ctx.now)) {
+    if (!s.workers.some(w => w.state === 'active' && autoEligible(s, w, ctx.now))) return;
+    queueKickoff(s, ctx, v, 'A new venture starts with a kickoff plan', v.id, true);
+    return;
+  }
+  if (v && kickoffPending(s, v)) return;
   if (v && !s.builds.some(b => b.ventureId === v.id) && !s.agentRuns.some(r => r.purpose === 'build' && r.ventureId === v.id && ['queued', 'running', 'failed', 'blocked'].includes(r.state))) {
     // D60: only if someone can take it automatically (Local, or hosted under the cap and the hosted auto-run limit).
     if (!s.workers.some(w => w.state === 'active' && autoEligible(s, w, ctx.now))) return;
     const at = s.agentRuns.length;
-    enqueueRun(s, ctx, 'build', 'A new venture starts with a first version', v.id, null, null, true);
+    enqueueRun(s, ctx, 'build', 'A new venture starts with its MVP', v.id, null, null, true);
     if (s.agentRuns[at]) s.agentRuns[at].auto = true;
     return;
   }
@@ -1491,6 +1530,19 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       break;
     }
     case 'delegate': delegate(s, r, o, ctx); break;
+    case 'kickoff_plan': {
+      if (r.purpose !== 'kickoff') fail('forbidden', 'The kickoff plan is written in the kickoff run.');
+      const v = activeVenture(s) ?? fail('no_active_venture', 'There is no active venture.');
+      const f = (x: unknown, name: string, max = 600) => text(String(x ?? ''), name, { required: true, max });
+      v.kickoff = {
+        customer: f(o.plan.customer, 'Who it is for'), riskiestAssumption: f(o.plan.riskiestAssumption, 'Riskiest assumption'),
+        mvp: f(o.plan.mvp, 'What the MVP does', 1000), notInMvp: f(o.plan.notInMvp, 'Not in the MVP', 1000),
+        measure: f(o.plan.measure, 'The number to watch'), firstUsers: f(o.plan.firstUsers, 'Where the first users come from'),
+        workerId: r.workerId ?? null, runId: r.id, at: ctx.now,
+      };
+      audit(s, ctx, 'kickoff_planned', 'venture', v.id, `${workerLabel(s, r.workerId)} wrote the kickoff plan for ${v.name}`, 'agent');
+      break;
+    }
     case 'build_page': {
       if (r.purpose !== 'build') fail('forbidden', 'Pages are only built in a build run.');
       const v = activeVenture(s) ?? fail('no_active_venture', 'There is no active venture.');

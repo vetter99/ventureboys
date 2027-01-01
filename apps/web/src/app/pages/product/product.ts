@@ -34,7 +34,7 @@ export function lockedDown(html: string): string {
           <section class="card stack">
             <div class="row between wrap">
               <div class="stack tight">
-                <strong>Version {{ b.version }} @if (b.id === latest()?.id) { <span class="chip good">latest</span> }</strong>
+                <strong>Version {{ b.version }}{{ b.version === 1 ? ' · MVP' : '' }} @if (b.id === latest()?.id) { <span class="chip good">latest</span> }</strong>
                 <span class="faint small">Built by {{ store.workerName(b.workerId, false) }} · {{ b.at | ago: store.now() }}</span>
               </div>
               <div class="row wrap" role="group" aria-label="Preview size">
@@ -67,10 +67,10 @@ export function lockedDown(html: string): string {
           </section>
         } @else if (!building()) {
           <section class="card stack empty-card">
-            <h2>No version yet</h2>
+            <h2>No MVP yet</h2>
             @if (lastFailed(); as f) { <p class="notice warn small">The last build didn’t finish: {{ f }}</p> }
-            <p class="muted">Your team builds the first version as one small page you can try right here. Nothing is published.</p>
-            <div class="row"><button class="primary" (click)="build()" [disabled]="store.busy()">Build the first version</button></div>
+            <p class="muted">The first version is an MVP (minimum viable product): the smallest page that lets real people try the core job, so you can test the riskiest assumption before building more. You can try it right here. Nothing is published.</p>
+            <div class="row"><button class="primary" (click)="build()" [disabled]="store.busy()">Build the MVP</button></div>
           </section>
         }
       } @else {
@@ -125,7 +125,7 @@ export class ProductPage {
   });
   protected lines(b: ProductBuild) { return b.html.split('\n').length; }
 
-  protected build() { void this.store.dispatch({ type: 'RequestBuild' }, 'Your team is building the first version.'); }
+  protected build() { void this.store.dispatch({ type: 'RequestBuild' }, 'Your team is building the MVP.'); }
   protected async ask() {
     if (await this.store.dispatch({ type: 'RequestBuild', instruction: this.changes }, this.building() ? 'Added to the next build.' : 'Your team is building a new version.')) {
       this.changes = '';
