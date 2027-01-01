@@ -55,6 +55,7 @@ Quick and simple, not production. Decisions made with the owner:
 | Where it runs | One small **Fly.io** machine: the existing Node server serves the web app and the API, with SQLite on a Fly volume (`DATA_DIR=/data`). About $5 a month. |
 | Claude key | **One shared company key**, set once by the founder as a Fly secret (`ANTHROPIC_API_KEY`). It's never in the database, the repo or a browser. The "paste a key" box is hidden on the hosted app. |
 | Web search | The company Brave key is a Fly secret too (`BRAVE_API_KEY`), so today's search code works unchanged. Claude's built-in web search can replace it later. |
+| Spend cap | **$5 a day** for the whole company, enforced on the server. Owners can change it in Settings → Models. |
 | Cheap model | **Light (Claude Haiku 5.5)** replaces Local on the hosted app; the Team Lead starts on Light (about $0.003 a run). Local is hidden when hosted. A laptop "worker node" that brings Local back is a later, optional step. |
 | Getting in | **The company link is the key.** Opening `/join/<secret>` gives that browser access (a long-lived cookie). Then a **Who are you?** screen lists the owners: click your name to sign in, or choose **I'm new** to join. There are no passwords. Anyone with the link can join or act as any owner. That's accepted for now. |
 | Invites | Any owner can copy the company link from Settings, and can regenerate it to shut out old copies. The secret lives in its own database table, never in the shared state that is broadcast to browsers. |

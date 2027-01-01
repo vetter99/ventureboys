@@ -372,7 +372,7 @@ export const JOB_TIER: Record<WorkerJob, ModelTier> = {
   product_manager: 'standard',
   software_engineer: 'advanced',
 };
-export const DEFAULT_DAILY_CAP_USD = 2;
+export const DEFAULT_DAILY_CAP_USD = 5;
 export const MAX_DAILY_CAP_USD = 100;
 /** Automatic (not owner-asked) runs on hosted tiers per day. The overall limit is AUTO_RUNS_PER_DAY. */
 export const HOSTED_AUTO_RUNS_PER_DAY = 4;
