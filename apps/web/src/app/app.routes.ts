@@ -8,15 +8,18 @@ const requireOrg: CanActivateFn = () => (inject(Store).org() ? true : inject(Rou
 const unlocked: CanActivateFn = () => (inject(Store).gettingStarted() ? inject(Router).createUrlTree(['/founding']) : true);
 /** D70: the team opens once an idea has been gathered and voted in as the venture. */
 const teamOpen: CanActivateFn = () => (inject(Store).activeVenture() ? true : inject(Router).createUrlTree(['/founding']));
+/** D80: on the shared app, pick who you are before anything else. */
+const requireMe: CanActivateFn = () => (inject(Store).me() || !inject(Store).org() ? true : inject(Router).createUrlTree(['/who']));
 const requireNoOrg: CanActivateFn = () => (inject(Store).org() ? inject(Router).createUrlTree(['/']) : true);
 
 export const routes: Routes = [
   { path: 'setup', canActivate: [requireNoOrg], title: 'VentureBoys', loadComponent: () => import('./pages/setup/setup').then(m => m.SetupPage) },
+  { path: 'who', canActivate: [requireOrg], title: 'VentureBoys', loadComponent: () => import('./pages/who/who').then(m => m.WhoPage) },
   {
     path: '',
     component: Shell,
-    canActivate: [requireOrg],
-    canActivateChild: [requireOrg],
+    canActivate: [requireOrg, requireMe],
+    canActivateChild: [requireOrg, requireMe],
     children: [
       // D64: four places: Home (status), Team, Records (history and paperwork), Settings.
       { path: '', canActivate: [unlocked], title: 'VentureBoys', loadComponent: () => import('./pages/home/home').then(m => m.HomePage) },

@@ -28,12 +28,15 @@ export class Store {
     return this.state.members.find(m => m.founder)?.id ?? null;
   }
 
-  /** Throws DomainError on any rule violation; state is unchanged in that case. */
-  dispatch(cmd: Command): OrgState {
+  /**
+   * Throws DomainError on any rule violation; state is unchanged in that case.
+   * D80: actorId is the signed-in owner. The agent runtime and system commands act as the founder.
+   */
+  dispatch(cmd: Command, actorId?: string): OrgState {
     const next = execute(this.state, cmd, {
       now: new Date().toISOString(),
       newId: () => randomUUID(),
-      actorId: this.founderId() ?? randomUUID(),
+      actorId: actorId ?? this.founderId() ?? randomUUID(),
     });
     this.db.saveState(next);
     this.state = next;
@@ -46,16 +49,20 @@ export class Store {
     if (this.state.organization && tickDue(this.state, new Date().toISOString())) this.dispatch({ type: 'Tick' });
   }
 
-  visit(): string | null {
-    const previous = this.db.getLastVisit();
-    this.db.setLastVisit(new Date().toISOString());
+  isMember(id: string | null | undefined): id is string {
+    return !!id && this.state.members.some(m => m.id === id);
+  }
+
+  visit(memberId: string | null): string | null {
+    const previous = this.db.getLastVisit(memberId);
+    this.db.setLastVisit(new Date().toISOString(), memberId);
     return previous;
   }
 
   reset() {
     this.db.clear();
     this.state = emptyState();
-    this.db.setLastVisit(new Date().toISOString());
+    this.db.setLastVisit(new Date().toISOString(), null);
     this.rev = Math.max(this.rev + 1, Date.now());
     this.emit({ type: 'state', state: this.state, rev: this.rev });
   }

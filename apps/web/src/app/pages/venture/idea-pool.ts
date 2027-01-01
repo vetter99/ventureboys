@@ -164,7 +164,7 @@ export class IdeaPool {
   protected pastBallots = computed(() => (this.store.state().ideaBallots ?? []).filter(b => b.status !== 'OPEN').reverse());
   protected ideaById = (id: string) => (this.store.state().ideas ?? []).find(i => i.id === id) ?? null;
   protected ideaName = (id: string) => this.ideaById(id)?.name ?? 'an idea';
-  protected myBallot = (b: IdeaBallot) => b.ballots.find(x => x.memberId === this.store.founder()?.id) ?? null;
+  protected myBallot = (b: IdeaBallot) => b.ballots.find(x => x.memberId === this.store.me()?.id) ?? null;
   protected verdictTone = (v: string) => (v === 'strong' ? 'good' : v === 'weak' ? 'bad' : 'warn');
   protected togglePick(id: string) { this.picks.update(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id])); }
   protected async addIdea() {

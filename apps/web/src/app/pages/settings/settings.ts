@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { BUSINESS_PRINCIPLES, FounderProfile, describeFraction, formatShares } from '@cw/domain';
+import { BUSINESS_PRINCIPLES, FounderProfile, describeFraction, formatShares, memberUnits, outstandingUnits } from '@cw/domain';
 import { CriteriaPicker } from '../../core/criteria-picker';
 import { Store } from '../../core/store';
 import { Toasts } from '../../core/toasts';
@@ -16,7 +16,8 @@ import { ModelsSettings } from './models';
       <div class="page-head"><div><h1>Settings & Charter</h1><p class="sub">Your profile is yours to edit. Charter rules change only by constitutional decision.</p></div></div>
 
       <div class="tabs" role="tablist" aria-label="Settings sections">
-        <button role="tab" [attr.aria-selected]="tab() === 'profile'" (click)="tab.set('profile')">Founder profile</button>
+        <button role="tab" [attr.aria-selected]="tab() === 'profile'" (click)="tab.set('profile')">Your profile</button>
+        <button role="tab" [attr.aria-selected]="tab() === 'owners'" (click)="tab.set('owners')">Owners</button>
         <button role="tab" [attr.aria-selected]="tab() === 'charter'" (click)="tab.set('charter')">Charter</button>
         <button role="tab" [attr.aria-selected]="tab() === 'principles'" (click)="tab.set('principles')">Principles</button>
         <button role="tab" [attr.aria-selected]="tab() === 'models'" (click)="tab.set('models')">Models</button>
@@ -25,7 +26,7 @@ import { ModelsSettings } from './models';
 
       @if (tab() === 'profile') {
       <section class="card" aria-labelledby="prof">
-        <div class="card-head"><h2 id="prof">Founder profile</h2>
+        <div class="card-head"><h2 id="prof">{{ store.state().members.length > 1 ? store.me()?.displayName + '\u2019s founder profile' : 'Founder profile' }}</h2>
           @if (!editing()) { <button class="small" (click)="startEdit()">Edit</button> }</div>
         @if (editing()) {
           <div class="form-grid">
@@ -37,11 +38,42 @@ import { ModelsSettings } from './models';
           <div class="row end" style="margin-top:.8rem"><button class="ghost" (click)="editing.set(false)">Cancel</button><button class="primary" (click)="saveProfile()" [disabled]="store.busy()">Save profile</button></div>
         } @else {
           <dl class="facts">
-            @for (f of fields; track f.key) { <dt>{{ f.label }}</dt><dd>{{ store.state().profile?.[f.key] || '—' }}</dd> }
-            <dt>Idea criteria</dt><dd>@for (c of store.state().profile?.ideaCriteria ?? []; track c) { <span class="crit">{{ c }}</span> } @empty { — }</dd>
+            @for (f of fields; track f.key) { <dt>{{ f.label }}</dt><dd>{{ store.myProfile()?.[f.key] || '—' }}</dd> }
+            <dt>Idea criteria</dt><dd>@for (c of store.myProfile()?.ideaCriteria ?? []; track c) { <span class="crit">{{ c }}</span> } @empty { — }</dd>
           </dl>
         }
-        <p class="faint small" style="margin-top:.75rem">Stored on this computer. Workers may use parts of it in web search queries, so keep secrets out.</p>
+        <p class="faint small" style="margin-top:.75rem">{{ store.state().members.length > 1 ? 'The idea criteria are shared: changing them changes them for every owner. ' : '' }}{{ store.hosted() ? 'Stored on the company\u2019s server.' : 'Stored on this computer.' }} Workers may use parts of it in web search queries, so keep secrets out.</p>
+      </section>
+
+      } @else if (tab() === 'owners') {
+      <section class="card" aria-labelledby="owners-h">
+        <div class="card-head"><h2 id="owners-h">Owners</h2></div>
+        <div class="table-wrap">
+          <table class="small">
+            <thead><tr><th scope="col">Owner</th><th scope="col" class="num">Shares</th><th scope="col" class="num">Share</th></tr></thead>
+            <tbody>
+              @for (o of owners(); track o.id) {
+                <tr><td>{{ o.name }}{{ o.id === store.me()?.id ? ' (you)' : '' }}{{ o.founder ? ' · founder' : '' }}</td><td class="num">{{ o.units.toLocaleString('en-US') }}</td><td class="num">{{ o.pct }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="faint small" style="margin-top:.6rem">Everyone works as one of the company's CEOs. Shares only count in votes on big decisions (money, shares, the rules, starting over).</p>
+      </section>
+
+      <section class="card" aria-labelledby="invite-h" style="margin-top:1rem">
+        <div class="card-head"><h2 id="invite-h">Invite someone</h2></div>
+        @if (!store.hosted()) {
+          <p class="muted small">This copy of the app runs on your computer, so nobody else can reach it. Invite links work on the shared, hosted app.</p>
+        }
+        <p class="small">Send this link. Whoever opens it can join as a new owner, with an equal share, or sign in as an existing owner.</p>
+        @if (invite(); as link) {
+          <div class="row keyrow"><input type="text" [value]="link" readonly aria-label="Invite link" (focus)="$any($event.target).select()" /><button class="small" (click)="copy(link)">Copy</button></div>
+        } @else {
+          <div class="row"><button class="small" (click)="loadInvite()">Show the invite link</button></div>
+        }
+        <p class="faint small" style="margin-top:.6rem">Treat it like a key: anyone with it can join or act as any owner. If it gets out, make a new one; old copies stop working, and nobody who is already in is signed out.</p>
+        <div class="row" style="margin-top:.4rem"><button class="ghost small" (click)="renewInvite()">Make a new link</button></div>
       </section>
 
       } @else if (tab() === 'charter') {
@@ -83,13 +115,19 @@ import { ModelsSettings } from './models';
       <section class="card" aria-labelledby="envs">
         <div class="card-head"><h2 id="envs">Environment</h2></div>
         <dl class="facts small">
+          @if (store.hosted()) {
+          <dt>Phase</dt><dd>3: the shared app for several owners</dd>
+          <dt>Storage</dt><dd>A SQLite file on the company's server (Fly.io).</dd>
+          } @else {
           <dt>Phase</dt><dd>1b: local workers</dd>
           <dt>Storage</dt><dd>A SQLite file on this computer (<code>data/ventureboys.db</code> in the project folder).</dd>
+          }
           <dt>Model</dt><dd>Local workers run through Ollama on this computer, and their data isn't sent to an AI company. Claude workers (Light, Standard and Advanced) use Claude (see Models).</dd>
           <dt>Network</dt><dd>The workers' web searches (to Brave), the public pages they read and, for Claude workers (Light, Standard and Advanced) only, Claude (Anthropic).</dd>
         </dl>
       </section>
 
+      @if (!store.hosted()) {
       <section class="card warn" aria-labelledby="reset">
         <div class="card-head"><h2 id="reset">Start over</h2></div>
         <p>Permanently delete <strong>{{ store.org()?.name }}</strong> from this browser: decisions, ledgers, ventures, tasks, history. There's no undo, and nothing outside this browser is affected.</p>
@@ -97,14 +135,18 @@ import { ModelsSettings } from './models';
         <div class="row" style="margin-top:.8rem"><button class="danger solid" (click)="startOver()" [disabled]="confirmName.trim() !== store.org()?.name">Delete and start over</button></div>
       </section>
       }
+      }
     </div>
+  `,
+  styles: `
+    .keyrow input { flex: 1; min-width: 0; }
   `,
 })
 export class SettingsPage {
   protected terms = TERMS;
   private route = inject(ActivatedRoute);
-  protected tab = signal<'profile' | 'charter' | 'principles' | 'models' | 'system'>(
-    (['profile', 'charter', 'principles', 'models', 'system'] as const).find(x => x === this.route.snapshot.queryParamMap.get('tab')) ?? 'profile');
+  protected tab = signal<'profile' | 'owners' | 'charter' | 'principles' | 'models' | 'system'>(
+    (['profile', 'owners', 'charter', 'principles', 'models', 'system'] as const).find(x => x === this.route.snapshot.queryParamMap.get('tab')) ?? 'profile');
   protected principles = BUSINESS_PRINCIPLES;
   protected store = inject(Store);
   private toasts = inject(Toasts);
@@ -126,8 +168,27 @@ export class SettingsPage {
   protected r = computed(() => this.charter().rules);
   protected versions = computed(() => [...this.store.state().charters].reverse());
 
+  protected invite = signal<string | null>(null);
+  protected owners = computed(() => {
+    const s = this.store.state();
+    const total = outstandingUnits(s) || 1;
+    return s.members.map(m => { const units = memberUnits(s, m.id); return { id: m.id, name: m.displayName, founder: m.founder, units, pct: `${((units / total) * 100).toFixed(1).replace(/\.0$/, '')}%` }; });
+  });
+
+  protected async loadInvite() { this.invite.set(await this.store.inviteLink()); }
+
+  protected async renewInvite() {
+    if (!confirm('Make a new invite link? The old one stops working. Nobody who is already in is signed out.')) return;
+    const link = await this.store.inviteLink(true);
+    if (link) { this.invite.set(link); this.toasts.success('New invite link made. The old one no longer works.'); }
+  }
+
+  protected async copy(link: string) {
+    try { await navigator.clipboard.writeText(link); this.toasts.success('Invite link copied.'); } catch { this.toasts.error('Couldn\u2019t copy. Select the link and copy it yourself.'); }
+  }
+
   protected startEdit() {
-    const p = this.store.state().profile!;
+    const p = this.store.myProfile() ?? { ...this.draft, ideaCriteria: [...(this.store.state().profile?.ideaCriteria ?? [])] };
     this.draft = { ...p, ideaCriteria: [...(p.ideaCriteria ?? [])] };
     this.editing.set(true);
   }

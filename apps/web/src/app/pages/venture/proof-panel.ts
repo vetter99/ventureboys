@@ -163,7 +163,7 @@ export class ProofPanel {
   protected status = computed(() => proofStatus(this.store.state(), this.venture()!.id));
   protected goalText = computed(() => describeProofGoal(this.status().goal));
   protected solo = computed(() => this.store.state().members.length <= 1);
-  protected me = computed(() => this.store.founder()?.id ?? null);
+  protected me = computed(() => this.store.me()?.id ?? null);
   protected log = computed(() => (this.store.state().conversations ?? []).filter(c => c.ventureId === this.venture()?.id).slice().reverse());
   protected meters = computed(() => {
     const p = this.status();

@@ -1,6 +1,6 @@
 import {
   AgentOutput, AgentPurpose, AgentRun, OrgState, ProposalAction, STAGE_LABELS, VentureStage, activeVenture,
-  FOUNDING_TITLES, BUSINESS_PRINCIPLES, EARLY_DAYS, WORKER_JOBS, WORKER_STYLES, jobTitle, DEFAULT_CRITERIA, currentCharter, describeFoundingValue, purposeText, tierDef, tierReady, WORKER_JOBS as JOBS,
+  FOUNDING_TITLES, BUSINESS_PRINCIPLES, EARLY_DAYS, WORKER_JOBS, WORKER_STYLES, jobTitle, DEFAULT_CRITERIA, currentCharter, describeFoundingValue, purposeText, ownerProfiles, tierDef, tierReady, WORKER_JOBS as JOBS,
 } from '@cw/domain';
 import { ToolDef } from './model';
 
@@ -130,9 +130,22 @@ export function workerText(s: OrgState, run: AgentRun): string {
   ]);
 }
 
+/** D80: every owner's founder profile. With one owner it reads as before. */
+function profilesText(s: OrgState): string | false {
+  const all = ownerProfiles(s);
+  if (!all.length) return false;
+  const one = (p: (typeof all)[number]['profile']) => lines([
+    p.skills && `- Skills: ${p.skills}`, p.experience && `- Experience: ${p.experience}`, p.problems && `- Problems they have run into: ${p.problems}`,
+    p.customerAccess && `- People they can reach: ${p.customerAccess}`, p.assets && `- Assets: ${p.assets}`, p.interests && `- Interests: ${p.interests}`,
+    p.inspiration && `- Ideas they wish they had thought of (the kind of idea they like; take inspiration, never copy or clone): ${p.inspiration}`,
+    p.constraints && `- Constraints: ${p.constraints}`,
+  ]);
+  if (all.length === 1) return `\nFOUNDER PROFILE:\n${one(all[0]!.profile)}`;
+  return `\nFOUNDER PROFILES (${all.length} owners; look for ideas where their strengths and access overlap, and respect every owner's constraints):\n${all.map(x => `${x.name}:\n${one(x.profile)}`).join('\n')}`;
+}
+
 export function buildContext(s: OrgState, run: AgentRun): string {
   const org = s.organization!;
-  const p = s.profile;
   const v = activeVenture(s);
   const rules = currentCharter(s).rules;
   const ventureFindings = v ? s.findings.filter(f => f.ventureId === v.id).slice(-15) : [];
@@ -172,12 +185,7 @@ export function buildContext(s: OrgState, run: AgentRun): string {
     `\nORGANIZATION: ${org.name}.`,
     foundingText(s),
     org.startPath === 'own_idea' && org.idea && `Founder's own idea: ${org.idea}`,
-    p && `\nFOUNDER PROFILE:\n${lines([
-      p.skills && `- Skills: ${p.skills}`, p.experience && `- Experience: ${p.experience}`, p.problems && `- Problems they have run into: ${p.problems}`,
-      p.customerAccess && `- People they can reach: ${p.customerAccess}`, p.assets && `- Assets: ${p.assets}`, p.interests && `- Interests: ${p.interests}`,
-      p.inspiration && `- Ideas they wish they had thought of (the kind of idea they like; take inspiration, never copy or clone): ${p.inspiration}`,
-      p.constraints && `- Constraints: ${p.constraints}`,
-    ])}`,
+    profilesText(s),
     v ? `\nACTIVE VENTURE: ${v.name} (stage ${STAGE_LABELS[v.stage]}, id ${v.id})\n- Customer: ${v.customer}\n- Problem: ${v.problem}\n- Hypothesis: ${v.hypothesis}\n- Validation plan: ${v.validationPlan || '(none)'}\n- Stop if: ${v.stopCriteria || '(not set)'}`
       : '\nACTIVE VENTURE: none.',
     v && kickoffText(v),

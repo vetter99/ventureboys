@@ -1,5 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Store } from '../core/store';
 import { SHARED_PIPES, TERMS } from '../core/format';
 import { usd } from '../pages/settings/costs';
@@ -37,15 +37,21 @@ import { Working } from '../pages/agent/working';
           }
         </nav>
         <!-- D73: what the team is spending, always in view. -->
-        <a class="spend" [class.warn]="store.spend().capReached" routerLink="/settings" [queryParams]="{ tab: 'models' }" title="Claude spend. Opens Settings → Models.">
+        <a class="spend" [class.warn]="store.spend().autoCapReached" routerLink="/settings" [queryParams]="{ tab: 'models' }" title="Claude spend. Opens Settings → Models.">
           @if (store.state().modelSettings.connected) {
             <span class="small">Claude today <strong>{{ usd(store.spend().today) }}</strong> of {{ usd(store.spend().capUsd) }}</span>
             <span class="meter"><span [style.width.%]="capPct()"></span></span>
-            <span class="faint small">{{ usd(store.spend().month) }} this month@if (store.spend().capReached) { · cap reached }</span>
+            <span class="faint small">{{ usd(store.spend().month) }} this month@if (store.spend().capReached) { · cap reached } @else if (store.spend().autoCapReached) { · automatic work paused }</span>
           } @else {
             <span class="faint small">Free local models only</span>
           }
         </a>
+        <!-- D80: who you are signed in as, with a quick switch (shared devices, or a new owner). -->
+        @if (store.me(); as m) {
+          @if (store.hosted() || store.state().members.length > 1) {
+            <p class="whoami faint small">Signed in as <strong>{{ m.displayName }}</strong> · <button class="linkish" (click)="switchOwner()">Switch</button></p>
+          }
+        }
       </aside>
       <div class="content">
         <header class="topbar">
@@ -62,6 +68,8 @@ import { Working } from '../pages/agent/working';
     </div>
   `,
   styles: `
+    .whoami { margin: .6rem .2rem 0; }
+    .linkish { background: none; border: 0; padding: 0; color: var(--accent, #c2410c); cursor: pointer; font: inherit; text-decoration: underline; }
     .skip { position: absolute; left: -999px; top: .5rem; background: var(--accent); color: var(--accent-ink); padding: .4rem .8rem; border-radius: 6px; z-index: 100; }
     .skip:focus { left: .5rem; }
     .layout { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; }
@@ -104,5 +112,10 @@ export class Shell {
   protected usd = usd;
   protected capPct = computed(() => { const s = this.store.spend(); return s.capUsd ? Math.min(100, (s.today / s.capUsd) * 100) : 0; });
   protected terms = TERMS;
+  private router = inject(Router);
 
+  protected async switchOwner() {
+    await this.store.signOut();
+    void this.router.navigateByUrl('/who');
+  }
 }

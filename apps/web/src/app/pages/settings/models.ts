@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { JOB_TIER, MAX_DAILY_CAP_USD, MODEL_TIERS, WORKER_JOBS } from '@cw/domain';
+import { AUTO_RUNS_PER_DAY, MAX_DAILY_CAP_USD, MODEL_TIERS, WORKER_JOBS, recommendedTier } from '@cw/domain';
 import { Store } from '../../core/store';
 import { CompanyCosts, usd } from './costs';
 
@@ -14,9 +14,13 @@ import { CompanyCosts, usd } from './costs';
         <h2 id="models-h">Models</h2>
         @if (settings().connected) { <span class="chip good">Claude connected</span> } @else { <span class="chip">Claude not connected</span> }
       </div>
-      <p class="muted small">Every worker runs on a tier. Local is free and runs on this computer. Light, Standard and Advanced use Claude, which you pay Anthropic for by usage. Connect Claude to choose these models for any worker.</p>
+      @if (settings().noLocal) {
+        <p class="muted small">Every worker runs on a Claude model: Light, Standard or Advanced. The company pays Anthropic by usage, from one shared key.</p>
+      } @else {
+        <p class="muted small">Every worker runs on a tier. Local is free and runs on this computer. Light, Standard and Advanced use Claude, which you pay Anthropic for by usage. Connect Claude to choose these models for any worker.</p>
+      }
       <div class="tiers">
-        @for (t of tiers; track t.key) {
+        @for (t of shownTiers(); track t.key) {
           <div class="tier">
             <strong>{{ t.name }}</strong>
             <span class="small">{{ t.modelLabel }}</span>
@@ -28,6 +32,15 @@ import { CompanyCosts, usd } from './costs';
       </div>
     </section>
 
+    @if (store.hosted()) {
+    <section class="card" aria-labelledby="connect-h" style="margin-top:1rem">
+      <div class="card-head"><h2 id="connect-h">Claude</h2></div>
+      <p class="small">The team uses the company's Claude key, set up on the server by the founder. Nobody needs a key of their own.</p>
+      <p class="notice small"><span>Your profiles, the venture and the worker prompts are sent to Anthropic.</span></p>
+      <div class="row"><button class="small" (click)="test()" [disabled]="store.busy()">Test connection</button>
+        <span class="faint small">Makes one tiny Claude call (well under a cent).</span></div>
+    </section>
+    } @else {
     <section class="card" aria-labelledby="connect-h" style="margin-top:1rem">
       <div class="card-head"><h2 id="connect-h">Connect Claude</h2></div>
       @if (settings().connected) {
@@ -57,14 +70,17 @@ import { CompanyCosts, usd } from './costs';
       }
       <p class="faint small" style="margin-top:.8rem">Backstop: set a monthly spend limit in the Anthropic Console (console.anthropic.com/settings/limits) <a href="https://console.anthropic.com/settings/limits" target="_blank" rel="noopener">Open limits</a>. It stops charges even if something here goes wrong.</p>
     </section>
+    }
 
     <section class="card" aria-labelledby="cap-h" style="margin-top:1rem">
       <div class="card-head"><h2 id="cap-h">Spending safeguards</h2></div>
       <form class="stack" (ngSubmit)="saveSettings()">
-        <label class="field" style="max-width:260px"><span>Daily cap for Claude, in dollars <span class="field-hint">Hosted workers pause when today's spend reaches it and resume tomorrow (UTC). Local workers keep going.</span></span>
+        <label class="field" style="max-width:260px"><span>Daily cap for Claude, in dollars <span class="field-hint">Automatic work stops at 60% of it, so the rest is kept for your own requests. Everything pauses at the cap and resumes tomorrow (UTC).</span></span>
           <input type="number" min="0" [max]="maxCap" step="0.5" [(ngModel)]="cap" name="cap" /></label>
-        <label class="check small"><input type="checkbox" [(ngModel)]="fallback" name="fb" /> Use the local model when hosted is unavailable (not connected or capped). Off means hosted work waits instead. It never switches to another paid model.</label>
-        <p class="faint small">At most 4 automatic hosted runs a day, inside the team's overall 12. Work you ask for directly doesn't count toward the 4.</p>
+        @if (!settings().noLocal) {
+          <label class="check small"><input type="checkbox" [(ngModel)]="fallback" name="fb" /> Use the local model when hosted is unavailable (not connected or capped). Off means hosted work waits instead. It never switches to another paid model.</label>
+        }
+        <p class="faint small">The team takes at most {{ autoRuns }} automatic turns a day. Work you ask for directly doesn't count toward them.</p>
         <div class="row"><button type="submit" class="small" [disabled]="store.busy() || !changed()">Save</button></div>
       </form>
     </section>
@@ -85,6 +101,8 @@ import { CompanyCosts, usd } from './costs';
 export class ModelsSettings implements OnInit {
   protected store = inject(Store);
   protected tiers = MODEL_TIERS;
+  protected autoRuns = AUTO_RUNS_PER_DAY;
+  protected shownTiers = computed(() => this.tiers.filter(t => !(this.settings().noLocal && t.key === 'local')));
   protected maxCap = MAX_DAILY_CAP_USD;
   protected usd = usd;
   protected key = '';
@@ -96,7 +114,7 @@ export class ModelsSettings implements OnInit {
   ngOnInit() { void this.store.loadModelStatus(); }
 
   protected jobsFor(tier: string) {
-    return WORKER_JOBS.filter(j => JOB_TIER[j.key] === tier).map(j => j.title).join(', ') || 'none';
+    return WORKER_JOBS.filter(j => recommendedTier(this.store.state(), j.key) === tier).map(j => j.title).join(', ') || 'none';
   }
 
   protected changed() {

@@ -134,9 +134,9 @@ export class FoundingPage {
   // ---- Getting started flow
   protected ventureChosen = computed(() => !!this.store.activeVenture());
   protected lastStopped = computed(() => this.store.pastVentures().at(-1) ?? null);
-  private profileTask = computed(() => this.store.state().humanTasks.find(t => t.special === 'founder_profile' && t.state === 'claimed') ?? null);
+  private profileTask = computed(() => this.store.state().humanTasks.find(t => t.special === 'founder_profile' && t.state === 'claimed' && t.assigneeId === this.store.me()?.id) ?? null);
   // The profile counts once it has content, however its task ended up (it can also be edited in Settings).
-  private profileDone = computed(() => !this.profileTask() && profileHasText(this.store.state().profile));
+  private profileDone = computed(() => !this.profileTask() && profileHasText(this.store.myProfile()));
   private openBallot = computed(() => (this.store.state().ideaBallots ?? []).find(b => b.status === 'OPEN') ?? null);
   protected soloOwner = computed(() => this.store.state().members.length <= 1);
   /** The owners chose to update their profile from the idea step. */
@@ -182,7 +182,7 @@ export class FoundingPage {
   // ---- profile (step 1)
   protected profileDraft: FounderProfile = this.initialProfile();
   protected profileFields = PROFILE_FIELDS;
-  private initialProfile(): FounderProfile { return profileFormFrom(this.store.state().profile); }
+  private initialProfile(): FounderProfile { return profileFormFrom(this.store.myProfile()); }
   protected editProfile() {
     this.profileDraft = this.initialProfile();
     this.editingProfile.set(true);

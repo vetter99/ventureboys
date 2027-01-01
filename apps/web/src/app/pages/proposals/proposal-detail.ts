@@ -251,8 +251,8 @@ export class ProposalDetailPage {
   protected t = computed(() => tally(this.proposal()!, this.store.state().votes));
   protected comments = computed(() => this.store.state().comments.filter(c => c.proposalId === this.id()));
   protected history = computed(() => this.store.state().audit.filter(e => e.subjectId === this.id()).reverse());
-  protected myVote = computed(() => this.store.state().votes.find(v => v.proposalId === this.id() && v.memberId === this.store.founder()?.id) ?? null);
-  protected myWeight = computed(() => this.proposal()?.snapshot?.weights.find(w => w.memberId === this.store.founder()?.id)?.units ?? 0);
+  protected myVote = computed(() => this.store.state().votes.find(v => v.proposalId === this.id() && v.memberId === this.store.me()?.id) ?? null);
+  protected myWeight = computed(() => this.proposal()?.snapshot?.weights.find(w => w.memberId === this.store.me()?.id)?.units ?? 0);
   protected effect = computed(() => describeEffect(this.proposal()!.action, id => this.store.ventureName(id)));
   protected thresholdText = computed(() => describeFraction(this.proposal()!.snapshot!.threshold));
   protected thresholdPct = computed(() => { const th = this.proposal()!.snapshot!.threshold; return (th.num / th.den) * 100; });

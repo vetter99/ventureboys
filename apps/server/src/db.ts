@@ -40,12 +40,31 @@ export class Db {
     this.put('org-state', JSON.stringify(state));
   }
 
-  getLastVisit(): string | null {
-    return this.get('last-visit');
+  /** D80: each owner's last visit, for "since you were last here". */
+  getLastVisit(memberId: string | null): string | null {
+    return (memberId && this.get(`last-visit:${memberId}`)) || this.get('last-visit');
   }
 
-  setLastVisit(iso: string) {
-    this.put('last-visit', iso);
+  setLastVisit(iso: string, memberId: string | null) {
+    this.put(memberId ? `last-visit:${memberId}` : 'last-visit', iso);
+  }
+
+  /** D80: the secret in the invite link. Not part of the organization state, so it is never broadcast. */
+  getInviteSecret(): string | null {
+    return this.get('invite-secret');
+  }
+
+  setInviteSecret(secret: string) {
+    this.put('invite-secret', secret);
+  }
+
+  /** D80: browsers that opened a valid invite link. Changing the link doesn't sign them out. */
+  hasAccess(token: string): boolean {
+    return !!token && this.get(`access:${token}`) !== null;
+  }
+
+  grantAccess(token: string) {
+    this.put(`access:${token}`, new Date().toISOString());
   }
 
   /** Secrets (D60: the Claude API key). Server-only: never in org state, prompts, logs or the browser. */
@@ -61,8 +80,8 @@ export class Db {
     this.db.prepare('DELETE FROM kv WHERE key = ?').run(`secret:${name}`);
   }
 
-  /** Starting over keeps the saved secrets; disconnect removes those. */
+  /** Starting over keeps the saved secrets, the invite link and who has access; disconnect removes the key. */
   clear() {
-    this.db.exec("DELETE FROM kv WHERE key NOT LIKE 'secret:%'");
+    this.db.exec("DELETE FROM kv WHERE key NOT LIKE 'secret:%' AND key NOT LIKE 'access:%' AND key <> 'invite-secret'");
   }
 }

@@ -304,7 +304,7 @@ export interface ShareEntry {
   id: string;
   memberId: string;
   unitsDelta: number;
-  sourceType: 'founding' | 'human_task';
+  sourceType: 'founding' | 'human_task' | 'joined';
   sourceId: string | null;
   reason: string;
   reviewerId: string | null;
@@ -490,6 +490,8 @@ export interface ModelSettings {
   /** Set by the server after a successful connection test. No secret is ever stored in state. */
   connected: boolean;
   connectionLabel: string | null;
+  /** D80: set by the server on the hosted app, where there is no local model. Workers use Claude tiers only. */
+  noLocal?: boolean;
 }
 
 // ---------- agent ----------
@@ -593,7 +595,10 @@ export interface OrgState {
   schemaVersion: 1;
   organization: Organization | null;
   members: Member[];
+  /** The founder's profile. It also holds the idea criteria, which all owners share and can edit (D69). */
   profile: FounderProfile | null;
+  /** D80: the other owners' profiles, by member id. Their ideaCriteria field is unused: see profile. */
+  ownerProfiles: Record<string, FounderProfile>;
   charters: CharterVersion[];
   proposals: Proposal[];
   votes: Vote[];

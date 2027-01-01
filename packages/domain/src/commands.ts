@@ -16,6 +16,10 @@ import {
 export type Command =
   | { type: 'CompleteSetup'; orgName: string; founderName: string; profile?: FounderProfile | null; startPath: StartPath; idea: string | null; seedIdea?: IdeaDraft | null }
   | { type: 'UpdateProfile'; profile: FounderProfile }
+  /** D80: someone with the invite link joins as a new owner. The server gives them a fresh member id (ctx.actorId). */
+  | { type: 'JoinOrganization'; name: string; profile: FounderProfile }
+  /** D80: the server says whether it is the hosted app (no local model). */
+  | { type: 'SetHosting'; hosted: boolean }
   | { type: 'CreateProposal'; input: ProposalInput; source: ProposalSource; openNow: boolean }
   | { type: 'SponsorAndOpen'; proposalId: string }
   | { type: 'DismissDraft'; proposalId: string }
@@ -70,12 +74,12 @@ export type Command =
 
 /** Commands only the server-side agent worker may issue. The browser API rejects them. */
 /** Commands only the server issues: the agent runtime, and (D60) model connection and usage, so the browser can't fake either. */
-export const AGENT_ONLY_COMMANDS: Command['type'][] = ['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'FinishAgentRun', 'MarkInterruptedRuns', 'SetModelConnection', 'RecordModelUsage'];
+export const AGENT_ONLY_COMMANDS: Command['type'][] = ['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'FinishAgentRun', 'MarkInterruptedRuns', 'SetModelConnection', 'RecordModelUsage', 'SetHosting', 'JoinOrganization'];
 
 import { FOUNDING_TITLES, JOBS_FOR_PURPOSE, MAX_TEAM_SIZE, WORKER_JOBS, WORKER_STYLES, describeFoundingValue, describeProofGoal, jobTitle,
-  JOB_TIER, MODEL_TIERS, STARTER_WORKER_NAME, tierDef, DEFAULT_DAILY_CAP_USD, MAX_DAILY_CAP_USD, HOSTED_AUTO_RUNS_PER_DAY, SPEND_CAP_MESSAGE, DEFAULT_PROFILE_CRITERIA } from './catalog';
+  JOB_TIER, MODEL_TIERS, STARTER_WORKER_NAME, tierDef, DEFAULT_DAILY_CAP_USD, MAX_DAILY_CAP_USD, HOSTED_AUTO_RUNS_PER_DAY, SPEND_CAP_MESSAGE, AUTO_CAP_MESSAGE, AUTO_SPEND_SHARE, isSpendCapStop, DEFAULT_PROFILE_CRITERIA } from './catalog';
 import { SHORT, LONG, text, int, addHours, audit, unlock, getProposal, getTask, label, reserveCredits, releaseReservation } from './helpers';
-import { outstanding } from './rules';
+import { outstanding, outstandingUnits } from './rules';
 
 // ---------------------------------------------------------------- entry points
 
@@ -85,6 +89,7 @@ export function emptyState(): OrgState {
     organization: null,
     members: [],
     profile: null,
+    ownerProfiles: {},
     charters: [],
     proposals: [],
     votes: [],
@@ -119,6 +124,7 @@ export function emptyState(): OrgState {
 export function upgradeState(saved: Partial<OrgState>, now: string = new Date().toISOString()): OrgState {
   const s = { ...emptyState(), ...saved } as OrgState;
   s.conversations = s.conversations ?? [];
+  s.ownerProfiles = s.ownerProfiles ?? {};
   // D76: the Discussion page is gone; drop any saved threads.
   delete (s as Partial<OrgState> & { discussions?: unknown }).discussions;
   s.workers = s.workers ?? [];
@@ -142,8 +148,9 @@ export function upgradeState(saved: Partial<OrgState>, now: string = new Date().
   if (s.organization && !s.workers.some(w => w.state === 'active' && w.job === 'team_lead')) {
     const old = s.workers.find(w => w.templateKey === 'starter');
     const owner = s.members.find(m => m.founder)?.id ?? s.members[0]?.id;
-    if (old) Object.assign(old, { job: 'team_lead', tier: 'local', state: 'active', letGoAt: null });
-    else if (owner) s.workers.push(starterWorker('starter-worker', owner, s.organization.createdAt));
+    const tier = s.modelSettings.noLocal ? 'light' : 'local';
+    if (old) Object.assign(old, { job: 'team_lead', tier, state: 'active', letGoAt: null });
+    else if (owner) s.workers.push(starterWorker('starter-worker', owner, s.organization.createdAt, tier));
   }
   if (s.profile) {
     // D69: the idea criteria moved into the profile; carry over a decided criteria list.
@@ -204,10 +211,12 @@ export function upgradeState(saved: Partial<OrgState>, now: string = new Date().
  */
 export function execute(state: OrgState, cmd: Command, ctx: CommandContext): OrgState {
   const s: OrgState = structuredClone(state);
-  if (cmd.type !== 'CompleteSetup' && !s.organization) fail('not_set_up', 'Set up your organization first.');
+  if (cmd.type !== 'CompleteSetup' && cmd.type !== 'SetHosting' && !s.organization) fail('not_set_up', 'Set up your organization first.');
   switch (cmd.type) {
     case 'CompleteSetup': completeSetup(s, cmd, ctx); break;
     case 'UpdateProfile': updateProfile(s, cmd.profile, ctx); break;
+    case 'JoinOrganization': joinOrganization(s, cmd.name, cmd.profile, ctx); break;
+    case 'SetHosting': setHosting(s, cmd.hosted, ctx); break;
     case 'CreateProposal': createProposal(s, cmd, ctx); break;
     case 'SponsorAndOpen': openProposal(s, getProposal(s, cmd.proposalId), ctx); break;
     case 'DismissDraft': dismissDraft(s, cmd.proposalId, ctx); break;
@@ -261,7 +270,7 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     default: fail('invalid_input', 'Unknown command.');
   }
   // D55: after anything except the worker's own bookkeeping, the team moves on by itself when nothing waits on the owners.
-  if (!['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'CancelAgentRun', 'MarkInterruptedRuns', 'CompleteSetup', 'RecordModelUsage'].includes(cmd.type)) autoContinue(s, ctx);
+  if (!['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'CancelAgentRun', 'MarkInterruptedRuns', 'CompleteSetup', 'RecordModelUsage', 'SetHosting'].includes(cmd.type)) autoContinue(s, ctx);
   return s;
 }
 
@@ -298,7 +307,7 @@ function completeSetup(s: OrgState, cmd: Extract<Command, { type: 'CompleteSetup
 
   s.members.push({ id: ctx.actorId, displayName: founderName, founder: true });
   // D60: everyone starts with one generalist on the free local model.
-  s.workers.push(starterWorker(ctx.newId(), ctx.actorId, ctx.now));
+  s.workers.push(starterWorker(ctx.newId(), ctx.actorId, ctx.now, s.modelSettings.noLocal ? 'light' : 'local'));
   s.organization = { id: ctx.newId(), name, mission: null, startPath: cmd.startPath, idea, agentPaused: false, createdAt: ctx.now };
   // A starting idea for prototyping, already written as one page, so it goes straight into the pool (no sharpen run).
   if (cmd.seedIdea) {
@@ -342,8 +351,61 @@ function profileText(p: FounderProfile): string {
 }
 
 function updateProfile(s: OrgState, profile: FounderProfile, ctx: CommandContext) {
-  s.profile = cleanProfile(profile);
-  audit(s, ctx, 'profile_updated', 'profile', null, 'Founder profile updated');
+  setProfile(s, ctx.actorId, cleanProfile(profile));
+  audit(s, ctx, 'profile_updated', 'profile', ctx.actorId, `${ownerName(s, ctx.actorId)} updated their founder profile`);
+}
+
+/**
+ * D80: each owner has a profile. The founder's lives in s.profile, the others' in s.ownerProfiles.
+ * The idea criteria are one shared list (kept on s.profile), so any owner's edit changes them for everyone.
+ */
+export function profileOf(s: OrgState, memberId: string | null | undefined): FounderProfile | null {
+  if (!memberId) return null;
+  const founder = s.members.find(m => m.founder)?.id;
+  const criteria = s.profile?.ideaCriteria ?? [...DEFAULT_PROFILE_CRITERIA];
+  if (memberId === founder) return s.profile;
+  const p = s.ownerProfiles?.[memberId];
+  return p ? { ...p, ideaCriteria: criteria } : null;
+}
+
+function setProfile(s: OrgState, memberId: string, p: FounderProfile) {
+  const founder = s.members.find(m => m.founder)?.id;
+  if (memberId === founder || !founder) { s.profile = p; return; }
+  s.ownerProfiles = { ...(s.ownerProfiles ?? {}), [memberId]: { ...p, ideaCriteria: [] } };
+  s.profile = { ...(s.profile ?? EMPTY_PROFILE), ideaCriteria: [...p.ideaCriteria] };
+}
+
+/** Every owner's profile with something in it, founder first. */
+export function ownerProfiles(s: OrgState): { memberId: string; name: string; profile: FounderProfile }[] {
+  return s.members.map(m => ({ memberId: m.id, name: m.displayName, profile: profileOf(s, m.id) }))
+    .filter((x): x is { memberId: string; name: string; profile: FounderProfile } => profileHasText(x.profile));
+}
+
+/**
+ * D80: a new owner joins with the invite link. They get an equal share: the average current holding,
+ * so equal owners stay equal and everyone else's percentage shrinks the same way.
+ */
+function joinOrganization(s: OrgState, rawName: string, profile: FounderProfile, ctx: CommandContext) {
+  const name = text(rawName, 'Your name', { required: true, max: 60 });
+  if (s.members.some(m => m.id === ctx.actorId)) fail('invalid_state', 'You are already an owner.');
+  if (s.members.some(m => m.displayName.trim().toLowerCase() === name.toLowerCase())) fail('invalid_input', `${name} is already an owner. Sign in as them instead, or use another name.`);
+  const p = cleanProfile({ ...profile, ideaCriteria: s.profile?.ideaCriteria ?? [...DEFAULT_PROFILE_CRITERIA] });
+  const before = s.members.length;
+  const units = before ? Math.max(1, Math.round(outstandingUnits(s) / before)) : INITIAL_SHARE_UNITS;
+  s.members.push({ id: ctx.actorId, displayName: name, founder: false });
+  s.ownerProfiles = { ...(s.ownerProfiles ?? {}), [ctx.actorId]: { ...p, ideaCriteria: [] } };
+  s.shareJournal.push({ id: ctx.newId(), memberId: ctx.actorId, unitsDelta: units, sourceType: 'joined', sourceId: null, reason: 'Joined as an owner (equal share)', reviewerId: null, key: `issue:join:${ctx.actorId}`, at: ctx.now });
+  const pct = ((units / outstandingUnits(s)) * 100).toFixed(1).replace(/\.0$/, '');
+  audit(s, ctx, 'member_joined', 'member', ctx.actorId, `${name} joined as an owner with ${units.toLocaleString('en-US')} shares (${pct}%)`);
+}
+
+function setHosting(s: OrgState, hosted: boolean, ctx: CommandContext) {
+  s.modelSettings = { ...s.modelSettings, noLocal: !!hosted, fallbackToLocal: hosted ? false : s.modelSettings.fallbackToLocal };
+  // The team lead starts on Local; with no local model it moves to Light, the cheapest Claude model.
+  if (hosted) for (const w of s.workers) if (w.state === 'active' && w.tier === 'local') {
+    w.tier = 'light';
+    audit(s, ctx, 'worker_model_changed', 'worker', w.id, `${w.name} moved to Light: there is no local model on the hosted app`, 'system');
+  }
 }
 
 function setAgentPaused(s: OrgState, paused: boolean, ctx: CommandContext) {
@@ -803,8 +865,9 @@ function submitProfileTask(s: OrgState, id: string, profile: FounderProfile, ctx
   if (t.special !== 'founder_profile') fail('invalid_input', 'This task takes written evidence, not a profile.');
   if (t.state !== 'claimed') fail('invalid_state', 'This task is not waiting for your profile.');
   if (t.assigneeId !== ctx.actorId) fail('forbidden', 'Only the person who claimed this task can submit it.');
-  s.profile = cleanProfile(profile);
-  t.evidence = profileText(s.profile);
+  const clean = cleanProfile(profile);
+  setProfile(s, ctx.actorId, clean);
+  t.evidence = profileText(clean);
   t.state = 'submitted';
   audit(s, ctx, 'evidence_submitted', 'human_task', t.id, 'Founder profile submitted');
   // D69: with the profile in, the team starts gathering ideas (owners can add their own too).
@@ -892,7 +955,7 @@ const STUCK_SKIP = 'Skip it';
 
 /** Work that stopped short asks the owners what to do, instead of leaving the team idle behind a Retry button. */
 function askAboutStuckRun(s: OrgState, r: AgentRun, ctx: CommandContext) {
-  if (!STOPPED.includes(r.state) || r.summary?.startsWith(SPEND_CAP_MESSAGE) || r.blocker === FOUNDING_GATE) return;
+  if (!STOPPED.includes(r.state) || isSpendCapStop(r.summary) || r.blocker === FOUNDING_GATE) return;
   if (s.questions.some(q => q.runId === r.id)) return;
   const w = r.workerId ? s.workers.find(x => x.id === r.workerId) : null;
   const who = w ? `Your ${jobTitle(w.job)}` : 'The team';
@@ -1183,6 +1246,8 @@ function delegate(s: OrgState, r: AgentRun, o: Extract<AgentOutput, { type: 'del
   run.workerId = w.id;
   run.assignedBecause = because;
   run.delegatedFrom = r.id;
+  // Work the lead hands out during an automatic turn is automatic too, so it counts against the automatic share (D79).
+  if (r.auto) run.auto = true;
   audit(s, ctx, 'work_delegated', 'agent_run', run.id, because, 'agent');
 }
 
@@ -1212,11 +1277,11 @@ export function defaultModelSettings(): ModelSettings {
   return { dailyCapUsd: DEFAULT_DAILY_CAP_USD, fallbackToLocal: false, connected: false, connectionLabel: null };
 }
 
-function starterWorker(id: string, ownerId: string, at: string): HiredWorker {
+function starterWorker(id: string, ownerId: string, at: string, tier: ModelTier): HiredWorker {
   return {
     id, name: STARTER_WORKER_NAME, job: 'team_lead', style: 'careful', templateKey: 'starter',
     direction: 'Keep the team focused on the one next thing that matters, and keep things simple.',
-    tier: 'local', hiredBy: ownerId, state: 'active', hiredAt: at, letGoAt: null,
+    tier, hiredBy: ownerId, state: 'active', hiredAt: at, letGoAt: null,
   };
 }
 
@@ -1237,9 +1302,12 @@ export function modelSpend(s: OrgState, now: string) {
     byOwner.set(u.ownerId, o);
   }
   for (const r of s.agentRuns) if (r.auto && dayOf(r.createdAt) === day && tierOfRun(s, r) !== 'local') runsToday++;
+  const capUsd = s.modelSettings.dailyCapUsd;
+  const autoCapUsd = Math.round(capUsd * AUTO_SPEND_SHARE * 100) / 100;
   return {
     today, month: thisMonth, total, hostedAutoRunsToday: runsToday,
-    capUsd: s.modelSettings.dailyCapUsd, capReached: today >= s.modelSettings.dailyCapUsd,
+    capUsd, capReached: today >= capUsd,
+    autoCapUsd, autoCapReached: today >= autoCapUsd,
     owners: s.members.map(m => ({ ownerId: m.id, name: m.displayName, ...(byOwner.get(m.id) ?? { today: 0, month: 0, total: 0 }) })),
   };
 }
@@ -1254,10 +1322,11 @@ export function tierReady(s: OrgState, tier: ModelTier, now: string): boolean {
   return s.modelSettings.connected && !modelSpend(s, now).capReached;
 }
 
-/** May this worker take an automatic turn? Hosted workers get at most HOSTED_AUTO_RUNS_PER_DAY a day. */
+/** May this worker take an automatic turn? Hosted workers get at most HOSTED_AUTO_RUNS_PER_DAY a day, within the automatic share of the cap (D79). */
 function autoEligible(s: OrgState, w: HiredWorker, now: string): boolean {
   if (w.tier === 'local') return true;
-  return tierReady(s, w.tier, now) && modelSpend(s, now).hostedAutoRunsToday < HOSTED_AUTO_RUNS_PER_DAY;
+  const spend = modelSpend(s, now);
+  return tierReady(s, w.tier, now) && !spend.autoCapReached && spend.hostedAutoRunsToday < HOSTED_AUTO_RUNS_PER_DAY;
 }
 
 /**
@@ -1270,10 +1339,11 @@ export function runModelPlan(s: OrgState, runId: string, now: string):
   const run = s.agentRuns.find(r => r.id === runId);
   const tier = run ? tierOfRun(s, run) : 'local';
   if (tier === 'local') return { ok: true, tier, model: tierDef('local').model, fellBack: null };
-  const why = !s.modelSettings.connected ? 'Claude isn’t connected.' : modelSpend(s, now).capReached ? SPEND_CAP_MESSAGE : null;
+  const spend = modelSpend(s, now);
+  const why = !s.modelSettings.connected ? 'Claude isn’t connected.' : spend.capReached ? SPEND_CAP_MESSAGE : run?.auto && spend.autoCapReached ? AUTO_CAP_MESSAGE : null;
   if (!why) return { ok: true, tier, model: tierDef(tier).model, fellBack: null };
   if (s.modelSettings.fallbackToLocal) return { ok: true, tier: 'local', model: tierDef('local').model, fellBack: `${why} Ran on the local model instead, as the owners chose.` };
-  return { ok: false, reason: why === SPEND_CAP_MESSAGE ? SPEND_CAP_MESSAGE : `${why} Connect it in Settings → Models.` };
+  return { ok: false, reason: isSpendCapStop(why) ? why : `${why} Connect it in Settings → Models.` };
 }
 
 /** Cost in US dollars of one call on a tier. */
@@ -1285,7 +1355,14 @@ export function usageCost(tier: ModelTier, u: { inputTokens: number; outputToken
   return (m * (u.inputTokens * p.inputPerM + u.outputTokens * p.outputPerM + u.cacheReadTokens * p.cacheReadPerM + u.cacheWriteTokens * p.cacheWritePerM)) / 1_000_000;
 }
 
+/** The model a job starts on: its recommended tier, or Light where there is no local model (D80). */
+export function recommendedTier(s: Pick<OrgState, 'modelSettings'>, job: WorkerJob): ModelTier {
+  const t = JOB_TIER[job];
+  return t === 'local' && s.modelSettings.noLocal ? 'light' : t;
+}
+
 function updateModelSettings(s: OrgState, cap: number, fallbackToLocal: boolean, ctx: CommandContext) {
+  if (s.modelSettings.noLocal) fallbackToLocal = false;
   const n = Number(cap);
   if (!Number.isFinite(n) || n < 0 || n > MAX_DAILY_CAP_USD) fail('invalid_input', `The daily cap must be between $0 and ${MAX_DAILY_CAP_USD}.`);
   const before = s.modelSettings;
@@ -1331,11 +1408,11 @@ export function autoHold(s: OrgState, now: string): string | null {
   if (w.votes || w.questions || w.tasks) return 'waiting';
   const last = [...s.agentRuns].reverse().find(r => r.state !== 'cancelled');
   // Stuck work with a question about it isn't stuck: the question is in Needs you, or was answered (D66).
-  if (last && (last.state === 'failed' || last.state === 'blocked' || last.state === 'interrupted') && !last.summary?.startsWith(SPEND_CAP_MESSAGE) && !s.questions.some(q => q.runId === last.id)) return 'stuck';
+  if (last && (last.state === 'failed' || last.state === 'blocked' || last.state === 'interrupted') && !isSpendCapStop(last.summary) && !s.questions.some(q => q.runId === last.id)) return 'stuck';
   const today = now.slice(0, 10);
   if (s.agentRuns.filter(r => r.auto && r.createdAt.startsWith(today)).length >= AUTO_RUNS_PER_DAY) return 'daily_limit';
   // D60: hosted workers pause at the spend cap or their automatic-run limit; Local workers keep going.
-  if (!s.workers.some(w => w.state === 'active' && autoEligible(s, w, now))) return !s.modelSettings.connected ? 'not_connected' : modelSpend(s, now).capReached ? 'spend_cap' : 'hosted_limit';
+  if (!s.workers.some(w => w.state === 'active' && autoEligible(s, w, now))) return !s.modelSettings.connected ? 'not_connected' : modelSpend(s, now).autoCapReached ? 'spend_cap' : 'hosted_limit';
   return null;
 }
 
@@ -1392,7 +1469,8 @@ function hireWorker(s: OrgState, input: WorkerInput, ctx: CommandContext) {
   if (team.length >= MAX_TEAM_SIZE) fail('invalid_state', `The team has ${MAX_TEAM_SIZE} workers besides the team lead, the most during the beta. Let one go to hire someone else.`);
   if (s.workers.some(x => x.state === 'active' && x.name.toLowerCase() === w.name.toLowerCase())) fail('invalid_input', `Someone named ${w.name} already works here. Pick another name.`);
   // D75: the owners pick the model; the job's recommended one when they don't.
-  const tier = w.tier ?? JOB_TIER[w.job];
+  const tier = w.tier ?? recommendedTier(s, w.job);
+  if (tier === 'local' && s.modelSettings.noLocal) fail('invalid_input', 'There is no local model on the hosted app. Pick Light, Standard or Advanced.');
   if (tier !== 'local' && !s.modelSettings.connected) fail('invalid_state', `Connect Claude to hire ${w.name} on ${tierDef(tier).name}, or pick Local. Settings → Models.`);
   const { tier: _chosen, ...rest } = w;
   const hired: HiredWorker = { ...rest, id: ctx.newId(), tier, hiredBy: ctx.actorId, state: 'active', hiredAt: ctx.now, letGoAt: null };
@@ -1408,7 +1486,8 @@ function updateWorker(s: OrgState, id: string, input: WorkerInput, ctx: CommandC
   const c = w.job === 'team_lead' ? { ...cleanWorker({ ...input, job: 'market_research_analyst', templateKey: w.templateKey }), job: w.job } : cleanWorker({ ...input, templateKey: w.templateKey });
   if (s.workers.some(x => x.id !== id && x.state === 'active' && x.name.toLowerCase() === c.name.toLowerCase())) fail('invalid_input', `Someone named ${c.name} already works here. Pick another name.`);
   // D75: the owners pick the model; without a pick, a new job brings its recommended tier. Moving onto a hosted tier needs the connection.
-  const tier = c.tier ?? (c.job === w.job ? w.tier : JOB_TIER[c.job]);
+  const tier = c.tier ?? (c.job === w.job ? w.tier : recommendedTier(s, c.job));
+  if (tier === 'local' && tier !== w.tier && s.modelSettings.noLocal) fail('invalid_input', 'There is no local model on the hosted app. Pick Light, Standard or Advanced.');
   if (tier !== 'local' && tier !== w.tier && !s.modelSettings.connected) fail('invalid_state', `Connect Claude to put ${w.name} on ${tierDef(tier).name}, or keep Local. Settings → Models.`);
   if (tier !== w.tier) audit(s, ctx, 'worker_model_changed', 'worker', w.id, `${ownerName(s, ctx.actorId)} moved ${w.name} from ${tierDef(w.tier).name} to ${tierDef(tier).name}`);
   Object.assign(w, { name: c.name, job: c.job, style: c.style, direction: c.direction, tier });
@@ -1427,7 +1506,7 @@ function letGoWorker(s: OrgState, id: string, ctx: CommandContext) {
 
 function requestFoundingAdvice(s: OrgState, ctx: CommandContext) {
   if (s.agentRuns.some(r => (r.state === 'queued' || r.state === 'running') && r.purpose === 'founding_advice')) fail('invalid_state', 'Workers are already preparing recommendations.');
-  if (!profileHasText(s.profile)) fail('invalid_state', 'Fill in your founder profile first; recommendations are based on it.');
+  if (!ownerProfiles(s).length) fail('invalid_state', 'Fill in your founder profile first; recommendations are based on it.');
   enqueueRun(s, ctx, 'founding_advice', 'You asked for founding recommendations', null);
 }
 

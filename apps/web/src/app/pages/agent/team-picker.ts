@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
-import { JOB_TIER, MAX_TEAM_SIZE, MODEL_TIERS, ModelTier, WORKER_TEMPLATES, WorkerInput, WorkerJob, jobTitle, modelSpend, recommendedTeam, tierDef } from '@cw/domain';
+import { JOB_TIER, MAX_TEAM_SIZE, MODEL_TIERS, ModelTier, WORKER_TEMPLATES, WorkerInput, WorkerJob, jobTitle, modelSpend, recommendedTeam, tierDef, recommendedTier } from '@cw/domain';
 import { startingTier } from './model-picker';
 import { Store } from '../../core/store';
 
@@ -138,14 +138,14 @@ export class TeamPicker {
     return `Claude workers cost money per run. Spending stops at your $${cap.toFixed(2)} daily cap, and local workers keep going.`;
   });
 
-  protected readonly tiers = MODEL_TIERS;
+  protected get tiers() { return MODEL_TIERS.filter(t => !(this.store.state().modelSettings.noLocal && t.key === 'local')); }
   protected connected = computed(() => this.store.state().modelSettings.connected);
   private tierPicks = signal<Partial<Record<WorkerJob, ModelTier>>>({});
-  protected tierFor(j: WorkerJob): ModelTier { return this.tierPicks()[j] ?? startingTier(j, this.connected()); }
+  protected tierFor(j: WorkerJob): ModelTier { return this.tierPicks()[j] ?? startingTier(j, this.connected(), this.store.state().modelSettings); }
   protected setTier(j: WorkerJob, t: ModelTier) { this.tierPicks.update(m => ({ ...m, [j]: t })); }
   protected tierDefOf(t: ModelTier) { return tierDef(t); }
   protected title(j: WorkerJob) { return jobTitle(j); }
-  protected tierOf(j: WorkerJob) { return JOB_TIER[j]; }
+  protected tierOf(j: WorkerJob) { return recommendedTier(this.store.state(), j); }
   protected tierName(t: Parameters<typeof tierDef>[0]) { return tierDef(t).name; }
   protected costHint(j: WorkerJob) { return tierDef(JOB_TIER[j]).runCostHint; }
   protected article(t: string) { return `${/^([AEIOU]|SEO)/i.test(t) ? 'an' : 'a'} ${t}`; }

@@ -9,9 +9,10 @@ export const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(
   selector: 'app-company-costs',
   template: `
     @if (compact()) {
-      <p class="small spendline" [class.warn]="spend().capReached">
+      <p class="small spendline" [class.warn]="spend().autoCapReached">
         Claude spend: <strong>{{ usd(spend().today) }}</strong> today of the {{ usd(spend().capUsd) }} daily cap · {{ usd(spend().month) }} this month
-        @if (spend().capReached) { · <strong>Daily spend cap reached, resumes tomorrow.</strong> Local workers keep going. }
+        @if (spend().capReached) { · <strong>Daily spend cap reached, resumes tomorrow.</strong> }
+        @else if (spend().autoCapReached) { · <strong>Automatic work paused until tomorrow.</strong> Your requests still run. }
       </p>
     } @else {
       <section class="card" aria-labelledby="costs-h">
@@ -28,7 +29,7 @@ export const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(
             <tfoot><tr><th scope="row">Total</th><td class="num"><strong>{{ usd(spend().today) }}</strong></td><td class="num"><strong>{{ usd(spend().month) }}</strong></td><td class="num"><strong>{{ usd(spend().total) }}</strong></td></tr></tfoot>
           </table>
         </div>
-        <p class="faint small" style="margin-top:.6rem">Daily cap {{ usd(spend().capUsd) }}{{ spend().capReached ? ' (reached: hosted workers resume tomorrow)' : '' }} · {{ spend().hostedAutoRunsToday }} automatic hosted runs today. Figures are estimates from the token counts Claude reports, at list prices; your Anthropic invoice is the final word.</p>
+        <p class="faint small" style="margin-top:.6rem">Daily cap {{ usd(spend().capUsd) }}{{ spend().capReached ? ' (reached: work resumes tomorrow)' : '' }}. Automatic work stops at {{ usd(spend().autoCapUsd) }}, so the rest is always there for your own requests · {{ spend().hostedAutoRunsToday }} automatic Claude runs today. Figures are estimates from the token counts Claude reports, at list prices; your Anthropic invoice is the final word.</p>
       </section>
     }
   `,

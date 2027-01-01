@@ -286,7 +286,7 @@ export class HomePage {
   protected asker(r: AgentRun) { return r.requestedBy && r.requestedBy !== this.myId() ? this.store.memberName(r.requestedBy) : 'You'; }
   protected usd = usd;
 
-  private myId = computed(() => this.store.founder()?.id ?? null);
+  private myId = computed(() => this.store.me()?.id ?? null);
   protected myVote(proposalId: string) {
     return this.store.state().votes.find(v => v.proposalId === proposalId && v.memberId === this.myId())?.choice ?? null;
   }

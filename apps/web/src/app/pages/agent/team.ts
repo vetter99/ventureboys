@@ -68,7 +68,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                 }
                 @if (stats(w); as st) { <p class="faint small">{{ st.runs }} run{{ st.runs === 1 ? '' : 's' }} · last worked {{ st.last | ago: store.now() }}</p> } @else { <p class="faint small">No work yet</p> }
                 @if (comingLater(w.job); as note) { <p class="faint small">{{ note }}</p> }
-                @if (store.founder()) {
+                @if (store.me()) {
                   @if (confirmLetGo() === w.id) {
                     <div class="notice warn small" style="margin-top:.6rem"><span>Let {{ w.name }} go? Their past work stays in the history.</span></div>
                     <div class="row" style="margin-top:.5rem"><button class="danger small" (click)="letGo(w)" [disabled]="store.busy()">Yes, let go</button><button class="ghost small" (click)="confirmLetGo.set(null)">Keep</button></div>
@@ -201,7 +201,7 @@ export class WorkerTeam {
   protected edit: WorkerInput = this.blank();
 
   protected starter = computed(() => this.team().find(w => w.job === 'team_lead')?.name ?? 'the team');
-  protected me = computed(() => this.store.founder()?.id ?? null);
+  protected me = computed(() => this.store.me()?.id ?? null);
   protected team = computed(() => this.store.workers());
   /** D72: one limit for the company's whole team; the Team Lead doesn't count. */
   protected mine = computed(() => this.team().filter(w => w.job !== 'team_lead'));
@@ -211,7 +211,7 @@ export class WorkerTeam {
   protected tierInfo(t: ModelTier) { const d = tierDef(t); return `${d.name}: ${d.modelLabel}. ${d.summary}`; }
   protected locked(j: WorkerJob) { return JOB_TIER[j] !== 'local' && !this.store.state().modelSettings.connected; }
   /** D75: the model a new worker starts on: the job's recommended one, or Local until Claude is connected. */
-  protected startTier(j: WorkerJob): ModelTier { return startingTier(j, this.store.state().modelSettings.connected); }
+  protected startTier(j: WorkerJob): ModelTier { return startingTier(j, this.store.state().modelSettings.connected, this.store.state().modelSettings); }
   protected tierLocked(t: ModelTier | undefined) { return !!t && t !== 'local' && !this.store.state().modelSettings.connected; }
   protected pickJob(j: WorkerJob) { this.draft.job = j; this.draft.tier = this.startTier(j); }
   protected article(title: string) { return `${/^([AEIOU]|SEO)/i.test(title) ? 'an' : 'a'} ${title}`; }
@@ -277,6 +277,6 @@ export class WorkerTeam {
   }
 
   private blank(): WorkerInput {
-    return { name: '', job: 'market_research_analyst', style: 'careful', direction: '', templateKey: null, tier: startingTier('market_research_analyst', this.store?.state().modelSettings.connected ?? false) };
+    return { name: '', job: 'market_research_analyst', style: 'careful', direction: '', templateKey: null, tier: startingTier('market_research_analyst', this.store?.state().modelSettings.connected ?? false, this.store?.state().modelSettings) };
   }
 }

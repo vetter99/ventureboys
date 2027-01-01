@@ -88,7 +88,7 @@ type TaskTab = 'open' | 'progress' | 'done';
                   @if (cannotSelfVerify(t)) {
                     <p class="notice small">Waiting for another owner to verify your evidence. Nobody verifies their own work once there's more than one owner.</p>
                   } @else {
-                  @if (t.assigneeId === store.founder()?.id) { <p class="notice small">Solo mode: you're verifying your own work. That's recorded as <strong>&nbsp;self-verified</strong>. Once friends join, someone else has to verify it.</p> }
+                  @if (t.assigneeId === store.me()?.id) { <p class="notice small">Solo mode: you're verifying your own work. That's recorded as <strong>&nbsp;self-verified</strong>. Once friends join, someone else has to verify it.</p> }
                   <label class="field"><span class="small">Note <span class="field-hint">required to send back or reject</span></span><textarea [(ngModel)]="notes[t.id]" [name]="'note' + t.id" rows="2"></textarea></label>
                   <div class="row"><button class="good small" (click)="verify(t)">Verify</button>
                     <button class="small" (click)="revise(t)">Request revision</button>
@@ -144,7 +144,7 @@ export class TasksPage implements OnInit {
   protected terms = TERMS;
   protected store = inject(Store);
   /** D46: with more than one owner, nobody verifies their own task (the profile is exempt). */
-  protected cannotSelfVerify = (t: HumanTask) => this.store.state().members.length > 1 && t.assigneeId === this.store.founder()?.id && t.special !== 'founder_profile';
+  protected cannotSelfVerify = (t: HumanTask) => this.store.state().members.length > 1 && t.assigneeId === this.store.me()?.id && t.special !== 'founder_profile';
   protected tabs: { key: TaskTab; label: string }[] = [
     { key: 'open', label: 'Open' }, { key: 'progress', label: 'In progress' }, { key: 'done', label: 'Done' },
   ];
@@ -180,7 +180,7 @@ export class TasksPage implements OnInit {
     { key: 'constraints', label: 'Constraints', hint: 'Time, budget, anything off-limits' },
   ];
 
-  private initialProfile(): FounderProfile { return profileFormFrom(this.store.state().profile); }
+  private initialProfile(): FounderProfile { return profileFormFrom(this.store.myProfile()); }
 
   protected async submitProfile(t: HumanTask) {
     await this.store.dispatch({ type: 'SubmitProfileTask', taskId: t.id, profile: this.profileDraft }, 'Profile submitted. Verify it to finish.');

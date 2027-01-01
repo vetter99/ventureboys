@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import {
-  Command, FOUNDING_KEYS, OrgState, activeVenture, creditSummary, currentCharter, emptyState, memberUnits, outstandingUnits, jobTitle,
-  modelSpend,
+  Command, FOUNDING_KEYS, FounderProfile, OrgState, activeVenture, creditSummary, currentCharter, emptyState, memberUnits, outstandingUnits, jobTitle,
+  modelSpend, profileOf,
 } from '@cw/domain';
 import { Toasts } from './toasts';
 
@@ -20,6 +20,16 @@ export interface ModelStatus {
   label: string | null;
   ok?: boolean;
   message?: string;
+}
+
+/** D80: who this browser is signed in as, and whether it is the shared hosted app. */
+export interface Session {
+  hosted: boolean;
+  /** Opened the invite link (always true on the local app). */
+  access: boolean;
+  memberId: string | null;
+  /** Picked a name, rather than the local founder default. */
+  picked: boolean;
 }
 
 /**
@@ -46,9 +56,15 @@ export class Store {
 
   readonly org = computed(() => this.state().organization);
   readonly founder = computed(() => this.state().members.find(m => m.founder) ?? null);
+  readonly session = signal<Session>({ hosted: false, access: true, memberId: null, picked: false });
+  /** D80: the hosted app: no local model, the company Claude key, invite link sign-in. */
+  readonly hosted = computed(() => this.session().hosted);
+  /** D80: the signed-in owner. Everything "you" and "yours" in the app means this owner. */
+  readonly me = computed(() => this.state().members.find(m => m.id === this.session().memberId) ?? null);
+  readonly myProfile = computed(() => profileOf(this.state(), this.me()?.id));
   readonly charter = computed(() => (this.state().charters.length ? currentCharter(this.state()) : null));
   readonly credits = computed(() => creditSummary(this.state()));
-  readonly myUnits = computed(() => { const f = this.founder(); return f ? memberUnits(this.state(), f.id) : 0; });
+  readonly myUnits = computed(() => { const f = this.me(); return f ? memberUnits(this.state(), f.id) : 0; });
   readonly totalUnits = computed(() => outstandingUnits(this.state()));
   /** The founder's share of all outstanding shares, e.g. "100%" or "33.33%". */
   readonly myPct = computed(() => {
@@ -89,6 +105,8 @@ export class Store {
 
   async init(): Promise<void> {
     try {
+      await this.refreshSession();
+      if (!this.session().access) { this.fatal.set('Open the company\u2019s invite link on this device to use the app. Ask one of the owners for it.'); return; }
       const visit = await this.api<{ lastVisitAt: string | null }>('POST', '/api/visit');
       this.lastVisitAt.set(visit.lastVisitAt);
       const { state, rev } = await this.api<{ state: OrgState; rev?: number }>('GET', '/api/state');
@@ -102,6 +120,46 @@ export class Store {
     }
     setInterval(() => this.now.set(new Date().toISOString()), 30_000);
     setInterval(() => void this.refreshHealth(), 60_000);
+  }
+
+  async refreshSession() {
+    this.session.set(await this.api<Session>('GET', '/api/session'));
+  }
+
+  /** D80: sign in as an existing owner by picking their name. */
+  async signIn(memberId: string): Promise<boolean> {
+    try {
+      await this.api('POST', '/api/session', { memberId });
+      await this.refreshSession();
+      this.lastVisitAt.set((await this.api<{ lastVisitAt: string | null }>('POST', '/api/visit')).lastVisitAt);
+      return true;
+    } catch (e) { this.toasts.error(e instanceof Error ? e.message : String(e)); return false; }
+  }
+
+  async signOut(): Promise<void> {
+    await this.api('DELETE', '/api/session');
+    await this.refreshSession();
+  }
+
+  /** D80: join as a new owner, with an equal share. */
+  async join(name: string, profile: FounderProfile): Promise<boolean> {
+    this.busy.set(true);
+    try {
+      const { state, rev } = await this.api<{ state: OrgState; rev?: number }>('POST', '/api/session/join', { name, profile });
+      this.applyState(state, rev);
+      await this.refreshSession();
+      this.toasts.success(`Welcome, ${this.me()?.displayName ?? name}. You're an owner now.`);
+      return true;
+    } catch (e) { this.toasts.error(e instanceof Error ? e.message : String(e)); return false; }
+    finally { this.busy.set(false); }
+  }
+
+  /** D80: the invite link, in full, to copy and send. A new link stops old copies working. */
+  async inviteLink(renew = false): Promise<string | null> {
+    try {
+      const { path } = await this.api<{ path: string }>(renew ? 'POST' : 'GET', '/api/invite');
+      return `${location.origin}${path}`;
+    } catch (e) { this.toasts.error(e instanceof Error ? e.message : String(e)); return null; }
   }
 
   private lastRev = 0;
@@ -130,6 +188,8 @@ export class Store {
       try {
         const { state, rev } = await this.api<{ state: OrgState; rev?: number }>('POST', '/api/commands', { command: cmd });
         this.applyState(state, rev);
+        // D80: setting up makes you the founder; the server signs you in as them.
+        if (cmd.type === 'CompleteSetup') await this.refreshSession();
         if (successMessage) this.toasts.success(successMessage);
         return true;
       } catch (e) {

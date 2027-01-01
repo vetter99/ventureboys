@@ -1,4 +1,4 @@
-import { AgentOutcome, AgentOutput, AgentRun, DomainError, SPEND_CAP_MESSAGE, currentCharter, modelSpend, runModelPlan, tierDef, usageCost } from '@cw/domain';
+import { AgentOutcome, AgentOutput, AgentRun, DomainError, AUTO_CAP_MESSAGE, SPEND_CAP_MESSAGE, currentCharter, modelSpend, runModelPlan, tierDef, usageCost } from '@cw/domain';
 import { Store } from '../store';
 import { FetchBlocked, readPage } from './fetcher';
 import { ChatMessage, ModelError, ModelUsageTokens } from './model';
@@ -89,6 +89,8 @@ export async function runAgent(store: Store, hub: ModelHub, runId: string, signa
       const estimate = usageCost(tier, { inputTokens: inTokens, outputTokens: building ? 12_000 : 2_000, cacheReadTokens: 0, cacheWriteTokens: 0 });
       const spend = modelSpend(store.state, new Date().toISOString());
       if (spend.today + estimate > spend.capUsd) throw new Stop('blocked', SPEND_CAP_MESSAGE);
+      // D79: automatic work stops at its share of the cap, leaving the rest for the owners' own requests.
+      if (run()?.auto && spend.today + estimate > spend.autoCapUsd) throw new Stop('blocked', AUTO_CAP_MESSAGE);
     }
     modelCalls++;
     say(label);

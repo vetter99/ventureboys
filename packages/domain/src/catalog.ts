@@ -375,9 +375,18 @@ export const JOB_TIER: Record<WorkerJob, ModelTier> = {
 export const DEFAULT_DAILY_CAP_USD = 5;
 export const MAX_DAILY_CAP_USD = 100;
 /** Automatic (not owner-asked) runs on hosted tiers per day. The overall limit is AUTO_RUNS_PER_DAY. */
-export const HOSTED_AUTO_RUNS_PER_DAY = 4;
+export const HOSTED_AUTO_RUNS_PER_DAY = 12;
+/**
+ * D79: automatic work may spend only this share of the daily cap ($3 of $5), so the rest is always there
+ * for the owners' own requests.
+ */
+export const AUTO_SPEND_SHARE = 0.6;
 /** Shown when hosted workers pause for the day. */
 export const SPEND_CAP_MESSAGE = 'Daily spend cap reached, resumes tomorrow.';
+/** Shown when automatic work pauses for the day; owner requests still run (D79). */
+export const AUTO_CAP_MESSAGE = 'Daily spend cap reached for automatic work, resumes tomorrow. Your own requests still run.';
+/** A run that stopped at a spend cap isn't stuck: it waits for tomorrow. */
+export const isSpendCapStop = (summary: string | null | undefined) => !!summary?.startsWith('Daily spend cap reached');
 
 /**
  * D62: the team suggested for a venture, best first (at most 3, the per-owner beta limit).

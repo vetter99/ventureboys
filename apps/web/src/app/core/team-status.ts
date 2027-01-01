@@ -9,7 +9,7 @@ export function holdMessage(hold: string | null | undefined): string {
     case 'waiting': return 'The team is waiting on you before it moves on.';
     case 'stuck': return 'The last piece of work ran into a problem, so the team stopped. Check the Work log on Team and retry it, or give a worker an assignment.';
     case 'staffing': return 'Your venture is chosen. Pick its team and press Start work; nothing runs on it until then.';
-    case 'spend_cap': return 'Daily spend cap reached, resumes tomorrow. Only hosted workers are on the team right now; hire a Local worker or raise the cap in Settings → Models to keep going today.';
+    case 'spend_cap': return 'The team used today\u2019s budget for automatic work and picks up again tomorrow. Your own requests still run, with the rest of the daily cap kept for them.';
     case 'not_connected': return 'Claude isn\u2019t connected, so the hosted workers are waiting. Connect it in Settings → Models, or hire a Local worker.';
     case 'hosted_limit': return 'The hosted workers did their automatic turns for today. Assignments still run, and Local workers keep going.';
     case 'daily_limit': return `The team did its ${AUTO_RUNS_PER_DAY} turns for today and picks up again tomorrow. Assignments still run.`;

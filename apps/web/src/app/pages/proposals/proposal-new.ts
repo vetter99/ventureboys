@@ -189,7 +189,7 @@ export class ProposalNewPage implements OnInit {
   protected successCriteria = '';
   protected stopCriteria = '';
 
-  protected v = { name: '', budget: 300, customer: '', problem: '', hypothesis: '', founderFit: founderFitFrom(this.store.state().profile), validationPlan: '', successCriteria: '', stopCriteria: '' };
+  protected v = { name: '', budget: 300, customer: '', problem: '', hypothesis: '', founderFit: founderFitFrom(this.store.myProfile()), validationPlan: '', successCriteria: '', stopCriteria: '' };
   protected b = { scope: 'venture' as 'venture' | 'operations', amount: 200, allowedUse: '', expiresInDays: 30, noExpiry: false };
   protected st = { ventureId: '', toStage: 'BUILD' as VentureStage, pivot: false, pivotHypothesis: '' };
   protected ch = this.charterForm(this.store.charter()!.rules);

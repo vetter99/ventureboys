@@ -287,7 +287,7 @@ export class VenturePage {
     return [...fromVotes, ...fromComments];
   });
   protected profileFacts = computed(() => {
-    const p = this.store.state().profile;
+    const p = this.store.myProfile();
     if (!p) return [];
     return [
       ['Problems they have seen', p.problems], ['People they can reach', p.customerAccess], ['Skills', p.skills],
