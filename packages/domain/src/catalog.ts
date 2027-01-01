@@ -323,7 +323,7 @@ export const WORKER_TEMPLATES: WorkerTemplate[] = [
   { key: 'priya', name: 'Priya Nair', job: 'seo_specialist', style: 'thorough', direction: 'Target searches with steady monthly volume and weak competition that a simple tool can answer better than the current results.' },
   { key: 'jordan', name: 'Jordan Lee', job: 'software_engineer', style: 'careful', direction: 'Keep it simple: static pages that load fast and work well on phones, with nothing to maintain.' },
   { key: 'riley', name: 'Riley Brooks', job: 'growth_marketer', style: 'bold', direction: 'Find the communities where our target users already ask for help, and plan how to show up there without spamming.' },
-  { key: 'alex', name: 'Alex Kim', job: 'data_analyst', style: 'careful', direction: 'Pick the two or three numbers that show whether a product is working, and tell us honestly what the evidence says.' },
+  { key: 'noah', name: 'Noah Bennett', job: 'data_analyst', style: 'careful', direction: 'Pick the two or three numbers that show whether a product is working, and tell us honestly what the evidence says.' },
 ];
 
 /** D60: the starter worker every organization begins with. Rename here. */
