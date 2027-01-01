@@ -8,6 +8,7 @@ import {
 import { Store } from '../../core/store';
 import { founderFitFrom } from '../../core/founder-defaults';
 import { SHARED_PIPES } from '../../core/format';
+import { StartOver } from '../venture/start-over';
 
 // D55: credits are off, so no budget proposals for now.
 const KINDS: ActionKind[] = ['CHANGE_VENTURE_STAGE', 'AMEND_CHARTER', 'RECORD_DECISION'];
@@ -20,7 +21,7 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
 
 @Component({
   selector: 'app-proposal-new',
-  imports: [FormsModule, RouterLink, ...SHARED_PIPES],
+  imports: [FormsModule, RouterLink, StartOver, ...SHARED_PIPES],
   template: `
     <div class="page" style="max-width:900px">
       <div class="page-head">
@@ -30,6 +31,13 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
           <p class="sub">Say exactly what you want authorized. Approval executes this action and nothing else.</p>
         </div>
       </div>
+
+      @if (store.activeVenture(); as av) {
+        <section class="card tinted stack" style="margin-bottom:1rem">
+          <strong>Common decisions</strong>
+          <div class="row between wrap"><span class="small muted">Drop {{ av.name }} and go back to picking a new idea.</span><app-start-over [prominent]="true" /></div>
+        </section>
+      }
 
       <fieldset>
         <legend>Who wrote this?</legend>

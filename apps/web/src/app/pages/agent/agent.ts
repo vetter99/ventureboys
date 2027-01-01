@@ -16,7 +16,7 @@ import { RunLog } from './run-log';
       <div class="page-head">
         <div>
           <h1>Your team</h1>
-          <p class="sub">Your AI team. Local workers run free on this computer; Standard and Advanced workers use Claude once you connect it. They work on the venture by themselves, taking turns, and stop when something needs you. Give any worker a specific assignment to jump the line. They have no authority of their own.</p>
+          <p class="sub">The company's AI team, shared by every owner. Local workers run free on this computer; Standard and Advanced workers use Claude once you connect it. They work on the venture by themselves, taking turns, and stop when something needs you. They have no authority of their own.</p>
         </div>
         <div class="row">
           <button (click)="togglePause()" [disabled]="store.busy()">{{ store.org()?.agentPaused ? 'Resume the team' : 'Pause the team' }}</button>
@@ -81,7 +81,7 @@ import { RunLog } from './run-log';
                 <div class="row small" style="flex-wrap:wrap; gap:.4rem .6rem">
                   <strong>{{ store.workerName(r.workerId) }}</strong><span>{{ purpose(r) }}</span>
                   <span class="chip" [class.good]="r.state === 'completed'" [class.bad]="r.state === 'failed'" [class.warn]="r.state === 'blocked' || r.state === 'interrupted'">{{ stateText(r) }}</span>
-                  <span class="grow"></span><span class="faint nowrap">{{ (r.endedAt ?? r.createdAt) | ago: store.now() }}</span>
+                  <span class="grow"></span>@if (store.runCostLabel(r); as c) { <span class="faint nowrap" title="Claude spend for this run">{{ c }}</span> }<span class="faint nowrap">{{ (r.endedAt ?? r.createdAt) | ago: store.now() }}</span>
                 </div>
                 @if (headline(r); as h) { <p class="small muted" style="margin:.3rem 0 0">{{ h }}</p> }
                 <button class="ghost small" style="margin-top:.2rem; padding-left:0" (click)="openInLog(r)">See what they did →</button>

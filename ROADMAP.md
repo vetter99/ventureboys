@@ -69,6 +69,9 @@ Once there's more than one owner:
 - It takes a few minutes of everyone's time each period.
 - **Open:** what the pool is (new shares, or a separate payout share kept apart from voting weight), how big it is each month, and what happens when someone skips their split. Anything in real money needs separate legal review (GUARDRAILS).
 
+### [FUTURE] One company key for Claude, D73
+Today the Claude key lives on the one server that runs the app (`secret:` rows in SQLite, never sent to a browser), and all spend is a company cost shown to every owner. In the hosted phase the company's key is held by the hosted core, encrypted at rest. Changing the daily spend cap becomes a share-weighted decision, and an owner who pays the bill can be reimbursed through the treasury.
+
 ### [FUTURE] Join with a code, D45
 
 One person creates the organization and goes through setup. Everyone else joins it instead of creating their own:

@@ -2,6 +2,7 @@ import { Component, computed, inject } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Store } from '../core/store';
 import { SHARED_PIPES, TERMS } from '../core/format';
+import { usd } from '../pages/settings/costs';
 
 import { Working } from '../pages/agent/working';
 @Component({
@@ -24,6 +25,9 @@ import { Working } from '../pages/agent/working';
             } @else {
               <span class="locked" aria-disabled="true" title="Opens once an idea is voted in"><span>Team</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
             }
+            <a routerLink="/discussion" routerLinkActive="active">Discussion
+              @if (store.awaitingMe().length) { <span class="count" [attr.aria-label]="store.awaitingMe().length + ' polls need your pick'">{{ store.awaitingMe().length }}</span> }
+            </a>
             <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Records</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
             <a routerLink="/settings" routerLinkActive="active">Settings</a>
           } @else {
@@ -31,10 +35,23 @@ import { Working } from '../pages/agent/working';
               @if (needCount()) { <span class="count" [attr.aria-label]="needCount() + ' things need you'">{{ needCount() }}</span> }
             </a>
             <a routerLink="/team" routerLinkActive="active">Team <app-working compact /></a>
+            <a routerLink="/discussion" routerLinkActive="active">Discussion
+              @if (store.awaitingMe().length) { <span class="count" [attr.aria-label]="store.awaitingMe().length + ' polls need your pick'">{{ store.awaitingMe().length }}</span> }
+            </a>
             <a routerLink="/records" routerLinkActive="active">Records</a>
             <a routerLink="/settings" routerLinkActive="active">Settings</a>
           }
         </nav>
+        <!-- D73: what the team is spending, always in view. -->
+        <a class="spend" [class.warn]="store.spend().capReached" routerLink="/settings" [queryParams]="{ tab: 'models' }" title="Claude spend. Opens Settings → Models.">
+          @if (store.state().modelSettings.connected) {
+            <span class="small">Claude today <strong>{{ usd(store.spend().today) }}</strong> of {{ usd(store.spend().capUsd) }}</span>
+            <span class="meter"><span [style.width.%]="capPct()"></span></span>
+            <span class="faint small">{{ usd(store.spend().month) }} this month@if (store.spend().capReached) { · cap reached }</span>
+          } @else {
+            <span class="faint small">Free local models only</span>
+          }
+        </a>
       </aside>
       <div class="content">
         <header class="topbar">
@@ -60,6 +77,12 @@ import { Working } from '../pages/agent/working';
     .venture:hover { background: var(--surface-2); color: var(--text); text-decoration: none; }
     .vname { display: block; font-size: .92rem; font-weight: 600; color: var(--text); line-height: 1.3; word-break: break-word; }
     nav { display: flex; flex-direction: column; gap: .15rem; }
+    .spend { margin-top: auto; display: flex; flex-direction: column; gap: .3rem; padding: .6rem .65rem; border-top: 1px solid var(--border); color: var(--text-2); }
+    .spend:hover { text-decoration: none; color: var(--text); }
+    .spend .meter { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+    .spend .meter span { display: block; height: 100%; background: var(--accent); }
+    .spend.warn { color: var(--warn); }
+    .spend.warn .meter span { background: var(--warn); }
     nav a { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .5rem .65rem; border-radius: 6px; color: var(--text-2); }
     nav a:hover { color: var(--text); background: var(--surface-2); text-decoration: none; }
     nav a.active { color: var(--accent-strong); background: var(--accent-soft); font-weight: 600; }
@@ -83,7 +106,9 @@ import { Working } from '../pages/agent/working';
 export class Shell {
   protected store = inject(Store);
   /** Everything on Home's "Needs you" list. */
-  protected needCount = computed(() => this.store.decisionCount() + this.store.activeTasks().filter(t => t.special !== 'founder_profile').length);
+  protected needCount = computed(() => this.store.decisionCount() + this.store.activeTasks().filter(t => t.special !== 'founder_profile').length + this.store.awaitingMe().length);
+  protected usd = usd;
+  protected capPct = computed(() => { const s = this.store.spend(); return s.capUsd ? Math.min(100, (s.today / s.capUsd) * 100) : 0; });
   protected terms = TERMS;
 
 }

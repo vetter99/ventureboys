@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import {
   Command, FOUNDING_KEYS, OrgState, activeVenture, creditSummary, currentCharter, emptyState, memberUnits, outstandingUnits, jobTitle,
+  discussionsAwaiting, modelSpend,
 } from '@cw/domain';
 import { Toasts } from './toasts';
 
@@ -198,6 +199,27 @@ export class Store {
   }
 
   readonly workers = computed(() => (this.state().workers ?? []).filter(w => w.state === 'active'));
+  /** D72: Claude spend, shown everywhere the owners look: the sidebar, Home and the team log. */
+  readonly spend = computed(() => modelSpend(this.state(), this.now()));
+  /** What each worker run cost in Claude usage, by run id. Local runs cost nothing and aren't listed. */
+  readonly runCosts = computed(() => {
+    const m = new Map<string, number>();
+    for (const u of this.state().modelUsage ?? []) if (u.runId) m.set(u.runId, (m.get(u.runId) ?? 0) + u.costUsd);
+    return m;
+  });
+  runCost(runId: string): number | null { return this.runCosts().get(runId) ?? null; }
+  /** D73: a run's cost for the team log: "$0.03", "<$0.01", "free" on the local model, or empty while nothing is counted yet. */
+  runCostLabel(r: { id: string; workerId?: string | null }): string {
+    const c = this.runCost(r.id);
+    if (c !== null) return c > 0 && c < 0.01 ? '<$0.01' : `$${c.toFixed(2)}`;
+    const tier = this.state().workers.find(w => w.id === r.workerId)?.tier ?? 'local';
+    return tier === 'local' ? 'free' : '';
+  }
+  /** Claude spend on runs that finished today. */
+  readonly spentToday = computed(() => this.spend().today);
+  /** D72: discussions, and the polls waiting on this owner's pick. */
+  readonly discussions = computed(() => [...(this.state().discussions ?? [])].reverse());
+  readonly awaitingMe = computed(() => discussionsAwaiting(this.state(), this.founder()?.id ?? null));
 
   /** "Maya Chen, Market Research Analyst" for a hired worker (D53); "Workers" for general staff. */
   workerName(id: string | null | undefined, withJob = true): string {

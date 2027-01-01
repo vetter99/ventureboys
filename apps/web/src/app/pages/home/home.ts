@@ -7,7 +7,8 @@ import { Store } from '../../core/store';
 import { SHARED_PIPES } from '../../core/format';
 import { holdMessage } from '../../core/team-status';
 import { Working } from '../agent/working';
-import { CompanyCosts } from '../settings/costs';
+import { CompanyCosts, usd } from '../settings/costs';
+import { StartOver } from '../venture/start-over';
 import { lockedDown } from '../product/product';
 
 /**
@@ -18,7 +19,7 @@ interface Milestone { key: 'team' | 'plan' | 'build' | 'proof' | 'move'; title: 
 
 @Component({
   selector: 'app-home',
-  imports: [RouterLink, FormsModule, Working, CompanyCosts, ...SHARED_PIPES],
+  imports: [RouterLink, FormsModule, Working, CompanyCosts, StartOver, ...SHARED_PIPES],
   template: `
     <div class="page home">
       @if (store.activeVenture(); as v) {
@@ -61,6 +62,7 @@ interface Milestone { key: 'team' | 'plan' | 'build' | 'proof' | 'move'; title: 
                 </ol>
               }
             }
+            @if (m.key === 'proof' && proof()?.state === 'missed') { <div class="goal-foot"><app-start-over [prominent]="true" /></div> }
             <div class="row between goal-foot">
               @if (m.link) { <a class="small" [routerLink]="m.link">{{ m.linkText }}</a> } @else { <span></span> }
               @if (m.earns) { <span class="small faint">Earns: {{ m.earns }}</span> }
@@ -76,17 +78,22 @@ interface Milestone { key: 'team' | 'plan' | 'build' | 'proof' | 'move'; title: 
             <textarea rows="2" maxlength="600" [(ngModel)]="question" name="question" placeholder="e.g. Why did the last build fail?" aria-label="Ask team lead"></textarea>
             <button type="submit" class="small primary" [disabled]="store.busy() || !question.trim()">Ask</button>
           </form>
+          <div class="row wrap suggest" aria-label="Things you can ask">
+            @for (sg of suggestions; track sg) { <button type="button" class="ghost small" (click)="question = sg">{{ sg }}</button> }
+            <a class="btn ghost small" routerLink="/discussion" [queryParams]="{ new: 1 }">Post a question to the other owners</a>
+          </div>
           @if (thread().length) {
             <ul class="list thread">
               @for (t of thread(); track t.run.id) {
                 <li>
-                  <p class="small"><span class="faint">You · {{ t.run.createdAt | ago: later(store.now(), t.run.createdAt) }}</span><br />{{ t.run.instruction }}</p>
+                  <p class="small"><span class="faint">{{ asker(t.run) }} · {{ t.run.createdAt | ago: later(store.now(), t.run.createdAt) }}</span><br />{{ t.run.instruction }}</p>
                   <div class="reply small">
                     <span class="faint">Team Lead</span>
                     @if (t.run.state === 'queued') { <p class="muted">Waiting its turn{{ t.ahead ? ' (after the current job)' : '' }}…</p> }
                     @else if (t.run.state === 'running') { <p class="muted">Thinking…</p> }
                     @else if (t.run.reply) { <p class="pre">{{ t.run.reply }}</p> }
                     @else { <p class="muted">{{ t.run.blocker || firstLine(t.run.summary) || 'No answer this time. Try asking again.' }}</p> }
+                    @if (raised(t.run.id); as d) { <p class="handed">→ Put to all the owners: <a routerLink="/discussion">{{ d.title }}</a></p> }
                     @for (d of t.handed; track d.id) {
                       <p class="handed">→ {{ store.workerRole(d.workerId) }}: {{ d.instruction || purpose(d) }} <span class="faint">· {{ handedState(d) }}</span></p>
                     }
@@ -119,6 +126,9 @@ interface Milestone { key: 'team' | 'plan' | 'build' | 'proof' | 'move'; title: 
                   <a class="small" [routerLink]="['/records/decisions', p.id]">Details</a>
                 </div>
               </li>
+            }
+            @for (d of store.awaitingMe(); track d.id) {
+              <li><span class="kind">Poll</span><div class="what"><strong>{{ d.title }}</strong>@if (d.body) { <p class="small muted clip">{{ d.body }}</p> }</div><div class="acts"><a class="btn small" routerLink="/discussion">Pick</a></div></li>
             }
             @for (p of store.drafts(); track p.id) {
               <li><span class="kind">Draft</span><div class="what">{{ p.title }}</div><div class="acts"><a class="btn small" [routerLink]="['/records/decisions', p.id]">Review</a></div></li>
@@ -172,12 +182,13 @@ interface Milestone { key: 'team' | 'plan' | 'build' | 'proof' | 'move'; title: 
               <ul class="list small runs">
                 @for (r of recent(); track r.id) {
                   <li>
-                    <div class="row between"><span><strong>{{ store.workerRole(r.workerId) }}</strong> · {{ purpose(r) }}@if (r.state !== 'completed') { <span class="chip warn"> · {{ r.state }}</span> }</span><span class="faint nowrap">{{ r.endedAt | ago: later(store.now(), r.endedAt!) }}</span></div>
+                    <div class="row between"><span><strong>{{ store.workerRole(r.workerId) }}</strong> · {{ purpose(r) }}@if (r.state !== 'completed') { <span class="chip warn"> · {{ r.state }}</span> }</span><span class="faint nowrap">@if (store.runCostLabel(r); as c) { <span class="cost" [class.free]="c === 'free'">{{ c }}</span> · }{{ r.endedAt | ago: later(store.now(), r.endedAt!) }}</span></div>
                     @if (headline(r); as h) { <p class="muted clip">{{ h }}</p> }
                   </li>
                 }
               </ul>
             } @else { <p class="small muted">Nothing finished yet.</p> }
+            @if (store.state().modelSettings.connected) { <p class="small faint">Claude spend today: {{ usd(store.spend().today) }} of the {{ usd(store.spend().capUsd) }} daily cap.</p> }
           </section>
 
           <section class="product" aria-labelledby="prod-h">
@@ -202,6 +213,9 @@ interface Milestone { key: 'team' | 'plan' | 'build' | 'proof' | 'move'; title: 
     </div>
   `,
   styles: `
+    .suggest { gap: .35rem; margin-top: .4rem; }
+    .cost { font-variant-numeric: tabular-nums; color: var(--text-2); }
+    .cost.free { color: var(--text-3); }
     .home { gap: 2.25rem; }
     .top { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 2.5rem; align-items: start; }
     .head { display: flex; flex-direction: column; gap: .3rem; align-items: flex-start; }
@@ -271,7 +285,12 @@ export class HomePage {
   protected busy = computed(() => !!this.store.runningRun() || (this.store.queuedRuns().length > 0 && !this.store.org()?.agentPaused));
 
   protected openTasks = computed(() => this.store.activeTasks().filter(t => t.special !== 'founder_profile'));
-  protected needCount = computed(() => this.store.decisionCount() + this.openTasks().length);
+  protected needCount = computed(() => this.store.decisionCount() + this.openTasks().length + this.store.awaitingMe().length);
+  /** D72: starting points for the Ask box. */
+  protected readonly suggestions = ['What should we focus on next?', 'What did the team get done today?', 'Change the MVP: '];
+  protected asker(r: AgentRun) { return r.requestedBy && r.requestedBy !== this.myId() ? this.store.memberName(r.requestedBy) : 'You'; }
+  protected raised(runId: string) { return (this.store.state().discussions ?? []).find(d => d.runId === runId) ?? null; }
+  protected usd = usd;
 
   private myId = computed(() => this.store.founder()?.id ?? null);
   protected myVote(proposalId: string) {

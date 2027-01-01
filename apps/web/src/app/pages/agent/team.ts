@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
-  AgentRun, HiredWorker, JOB_TIER, MAX_WORKERS_PER_OWNER, ModelTier, purposeText, tierDef, tierReady, WORKER_JOBS, WORKER_STYLES, WORKER_TEMPLATES, WorkerInput, WorkerJob, WorkerStyle, WorkerTemplate, jobTitle,
+  AgentRun, HiredWorker, JOB_TIER, MAX_TEAM_SIZE, ModelTier, purposeText, tierDef, tierReady, WORKER_JOBS, WORKER_STYLES, WORKER_TEMPLATES, WorkerInput, WorkerJob, WorkerStyle, WorkerTemplate, jobTitle,
 } from '@cw/domain';
 import { Store } from '../../core/store';
 import { SHARED_PIPES } from '../../core/format';
@@ -21,9 +21,9 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
     <section class="card" aria-labelledby="team-h">
       <div class="card-head">
         <h2 id="team-h">Your team</h2>
-        <span class="chip" [class.good]="mine().length > 0">{{ mine().length }} of {{ max }} hired</span>
+        <span class="chip" [class.good]="mine().length > 0">{{ mine().length }} of {{ max }} on the team</span>
       </div>
-      <p class="muted small">Each worker has a job, a working style and a standing direction from you. They take turns working on the venture by themselves; type an assignment to give one of them something specific. Your votes still decide the big calls.</p>
+      <p class="muted small">The team belongs to the company, not to whoever hired them: every owner can hire, edit or let go of anyone. They take turns working on the venture by themselves. To give one of them something specific, ask through your Team Lead, who checks it against the plan and what the other owners asked for.</p>
       <app-company-costs [compact]="true" />
 
       @if (team().length) {
@@ -39,7 +39,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                   }
                   <label class="field"><span class="small">Working style</span>
                     <select [(ngModel)]="edit.style" name="e-style">@for (s of styles; track s.key) { <option [value]="s.key">{{ s.label }}</option> }</select></label>
-                  <label class="field"><span class="small">Direction</span><textarea [(ngModel)]="edit.direction" name="e-dir" rows="3" maxlength="300"></textarea></label>
+                  <label class="field"><span class="small">Focus <span class="field-hint">What the owners want this worker to focus on</span></span><textarea [(ngModel)]="edit.direction" name="e-dir" rows="3" maxlength="300"></textarea></label>
                   <div class="row"><button type="submit" [disabled]="store.busy() || !edit.name.trim()">Save</button><button type="button" class="ghost" (click)="editing.set(null)">Cancel</button></div>
                 </form>
               } @else {
@@ -55,9 +55,9 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                   <span class="chip tier" [class.hosted]="w.tier !== 'local'" [attr.title]="tierInfo(w.tier)">{{ tierName(w.tier) }}</span>
                   @if (paused(w)) { <span class="chip warn" [title]="pauseWhy()">Paused</span> }
                   @if (store.runningRun()?.workerId === w.id) { <span class="chip good">Working now</span> }
-                  <span class="faint">{{ w.job === 'team_lead' ? 'Comes with every team' : 'Hired by ' + store.memberName(w.hiredBy) }}</span>
+                  <span class="faint">@if (w.job === 'team_lead') { Comes with every team } @else { Joined {{ w.hiredAt | ago: store.now() }} }</span>
                 </div>
-                @if (w.direction) { <p class="direction small">“{{ w.direction }}”</p> }
+                @if (w.direction) { <p class="direction small">Focus: “{{ w.direction }}”</p> }
                 @if (current(w); as r) {
                   <div class="current">
                     <p class="small"><strong>{{ r.state === 'running' ? 'Working on' : 'Up next' }}:</strong> {{ purpose(r) }}</p>
@@ -66,7 +66,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                 }
                 @if (stats(w); as st) { <p class="faint small">{{ st.runs }} run{{ st.runs === 1 ? '' : 's' }} · last worked {{ st.last | ago: store.now() }}</p> } @else { <p class="faint small">No work yet</p> }
                 @if (comingLater(w.job); as note) { <p class="faint small">{{ note }}</p> }
-                @if (w.hiredBy === me()) {
+                @if (store.founder()) {
                   @if (confirmLetGo() === w.id) {
                     <div class="notice warn small" style="margin-top:.6rem"><span>Let {{ w.name }} go? Their past work stays in the history.</span></div>
                     <div class="row" style="margin-top:.5rem"><button class="danger small" (click)="letGo(w)" [disabled]="store.busy()">Yes, let go</button><button class="ghost small" (click)="confirmLetGo.set(null)">Keep</button></div>
@@ -74,8 +74,8 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                     <div class="actions">
                       <form class="assign" (ngSubmit)="assign(w)">
                         <label class="sr-only" [attr.for]="'as-' + w.id">Assignment for {{ w.name }}</label>
-                        <textarea [id]="'as-' + w.id" [(ngModel)]="asks[w.id]" [name]="'as-' + w.id" rows="2" maxlength="600" [placeholder]="'Give ' + first(w.name) + ' an assignment…'"></textarea>
-                        <button type="submit" class="small" [disabled]="store.busy() || !(asks[w.id] || '').trim()">Assign</button>
+                        <textarea [id]="'as-' + w.id" [(ngModel)]="asks[w.id]" [name]="'as-' + w.id" rows="2" maxlength="600" [placeholder]="w.job === 'team_lead' ? 'Ask ' + first(w.name) + ' something…' : 'Ask ' + first(starter()) + ' to give ' + first(w.name) + ' something…'"></textarea>
+                        <button type="submit" class="small" [disabled]="store.busy() || !(asks[w.id] || '').trim()">{{ w.job === 'team_lead' ? 'Ask' : 'Send via the Team Lead' }}</button>
                       </form>
                       <span class="pair"><button class="ghost small" (click)="startEdit(w)">Edit</button>@if (w.job !== 'team_lead') { <button class="ghost small" (click)="confirmLetGo.set(w.id)">Let go</button> }</span>
                     </div>
@@ -95,7 +95,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
       @if (!store.activeVenture()) {
         <p class="notice small"><span>Your team forms once you pick a venture: you'll choose who works on it right after the idea vote. Until then, your team lead, {{ starter() }}, does the groundwork, like sharpening ideas.</span></p>
       } @else if (mine().length >= max) {
-        <p class="notice small"><span>You have {{ max }} workers, the most each owner can have during the beta. Let one go to hire someone else.</span></p>
+        <p class="notice small"><span>The team has {{ max }} workers besides the Team Lead, the most during the beta. Let one go to hire someone else.</span></p>
       } @else {
         <div class="tabs" role="tablist" aria-label="How to hire">
           <button role="tab" [attr.aria-selected]="mode() === 'custom'" (click)="mode.set('custom')">Build your own</button>
@@ -153,7 +153,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                 }
               </div>
             </fieldset>
-            <label class="field"><span>Direction <span class="field-hint">What should they pursue? They keep this in mind on every run.</span></span>
+            <label class="field"><span>Focus <span class="field-hint">What the owners want this worker to focus on. They keep it in mind on every run, but the kickoff plan comes first.</span></span>
               <textarea [(ngModel)]="draft.direction" name="w-dir" rows="3" maxlength="300" placeholder="e.g. Focus on calculators and tools for sports fans and coaches."></textarea></label>
             <div class="row"><button type="submit" [disabled]="store.busy() || !draft.name.trim() || locked(draft.job)">Hire {{ first(draft.name) || 'worker' }}</button></div>
           </form>
@@ -187,7 +187,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 })
 export class WorkerTeam {
   protected store = inject(Store);
-  protected readonly max = MAX_WORKERS_PER_OWNER;
+  protected readonly max = MAX_TEAM_SIZE;
   /** D65: the team lead comes with every team, so it isn't a job you can hire for. */
   protected readonly jobs = WORKER_JOBS.filter(j => !j.lead);
   protected readonly styles = WORKER_STYLES;
@@ -202,8 +202,8 @@ export class WorkerTeam {
   protected starter = computed(() => this.team().find(w => w.job === 'team_lead')?.name ?? 'the team');
   protected me = computed(() => this.store.founder()?.id ?? null);
   protected team = computed(() => this.store.workers());
-  /** The starter worker (Alex Rivera) doesn't count toward the hiring limit (D60). */
-  protected mine = computed(() => this.team().filter(w => w.hiredBy === this.me() && w.templateKey !== 'starter'));
+  /** D72: one limit for the company's whole team; the Team Lead doesn't count. */
+  protected mine = computed(() => this.team().filter(w => w.job !== 'team_lead'));
 
   protected tierOf(j: WorkerJob): ModelTier { return JOB_TIER[j]; }
   protected tierName(t: ModelTier) { return tierDef(t).name; }
@@ -263,7 +263,11 @@ export class WorkerTeam {
   protected async assign(w: HiredWorker) {
     const instruction = (this.asks[w.id] ?? '').trim();
     if (!instruction) return;
-    if (await this.store.dispatch({ type: 'AssignWork', workerId: w.id, instruction }, `${w.name} got the assignment. It goes next.`)) delete this.asks[w.id];
+    const viaLead = w.job !== 'team_lead' && this.team().some(x => x.job === 'team_lead');
+    const ok = w.job === 'team_lead'
+      ? await this.store.dispatch({ type: 'AskTeamLead', message: instruction }, 'Sent to your Team Lead.')
+      : await this.store.dispatch({ type: 'AssignWork', workerId: w.id, instruction }, viaLead ? `Sent to ${this.first(this.starter())}, who'll hand it to ${this.first(w.name)} unless it clashes with the plan or another owner.` : `${w.name} got the assignment. It goes next.`);
+    if (ok) delete this.asks[w.id];
   }
 
   private blank(): WorkerInput {

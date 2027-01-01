@@ -5,6 +5,7 @@ import { ACTION_LABELS, Finding, STAGE_LABELS, STAGE_ORDER, Venture, outstanding
 import { Store } from '../../core/store';
 import { IdeaPool } from './idea-pool';
 import { KickoffPlanCard } from './kickoff-plan';
+import { StartOver } from './start-over';
 import { SHARED_PIPES, safeUrl, statusTone, TERMS } from '../../core/format';
 
 type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
@@ -12,7 +13,7 @@ type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
 import { Working } from '../agent/working';
 @Component({
   selector: 'app-venture',
-  imports: [Working, FormsModule, RouterLink, IdeaPool, KickoffPlanCard, ...SHARED_PIPES],
+  imports: [Working, FormsModule, RouterLink, IdeaPool, KickoffPlanCard, StartOver, ...SHARED_PIPES],
   template: `
     <div class="page">
       @if (store.activeVenture(); as v) {
@@ -20,7 +21,8 @@ import { Working } from '../agent/working';
           <div class="row between">
             <span class="faint small">Venture · created {{ v.createdAt | ago: store.now() }}</span>
             <div class="row">
-              <a class="btn small" routerLink="/records/decisions/new" [queryParams]="{ kind: 'CHANGE_VENTURE_STAGE' }">Change stage / pivot</a>
+              <app-start-over />
+              <a class="btn ghost small" routerLink="/records/decisions/new" [queryParams]="{ kind: 'CHANGE_VENTURE_STAGE' }">Other stage changes</a>
             </div>
           </div>
           <h1>{{ v.name }}</h1>

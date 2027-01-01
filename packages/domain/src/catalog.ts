@@ -50,7 +50,7 @@ export const ACTION_LABELS: Record<ActionKind, string> = {
 export const ACTION_HELP: Record<ActionKind, string> = {
   CREATE_VENTURE: 'Start a new venture and reserve its research budget. Only one venture can be active at a time.',
   AUTHORIZE_BUDGET: 'Reserve more credits for the active venture or for operations.',
-  CHANGE_VENTURE_STAGE: 'Move the venture to another stage, pivot its hypothesis, pause, stop or complete it.',
+  CHANGE_VENTURE_STAGE: 'Advanced: move the venture to another stage, pivot its hypothesis, pause or complete it. To drop the venture and pick a new idea, use Start over instead.',
   AMEND_CHARTER: 'Change governance rules or worker limits. Needs the higher constitutional threshold.',
   FOUNDING_DECISION: 'One of the three founding decisions. Made on the Getting started page.',
   SET_PROOF_GOAL: 'Change how much customer proof the venture needs before the owners can vote to build it.',
@@ -258,7 +258,8 @@ export const WITHDRAW_REASONS: readonly string[] = [
   'Not interesting to us',
 ];
 
-export const MAX_WORKERS_PER_OWNER = 3;
+/** D72: the team belongs to the company. Up to this many workers besides the team lead, whoever hires them. */
+export const MAX_TEAM_SIZE = 5;
 
 export interface WorkerJobDef {
   key: WorkerJob;

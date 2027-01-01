@@ -237,13 +237,13 @@ export async function runAgent(store: Store, hub: ModelHub, runId: string, signa
         } else if (name === 'finish' && run().purpose === 'kickoff' && !store.state.ventures.find(v => v.id === run().ventureId)?.kickoff && !finishNudged) {
           finishNudged = true;
           result = 'Not finished yet: call save_kickoff_plan with the short plan, then hand the MVP build to the builder with assign_to_worker (build: true). Then finish.';
-        } else if (name === 'finish' && run().purpose === 'kickoff' && !leadChecked && !store.state.agentRuns.some(x => x.delegatedFrom === runId)) {
+        } else if (name === 'finish' && run().purpose === 'kickoff' && !leadChecked && store.state.ventures.find(v => v.id === run().ventureId)?.teamReadyAt && !store.state.agentRuns.some(x => x.delegatedFrom === runId)) {
           leadChecked = true;
           result = 'Before you finish: hand the MVP build to the builder with assign_to_worker (build: true, instruction starting "Build the MVP:"), plus any first research or launch prep. Then finish.';
         } else if (name === 'finish' && run().purpose === 'lead_request' && !run().reply && !finishNudged) {
           finishNudged = true;
           result = 'Not finished yet: call reply_to_owner with your answer for the owner (say who you handed work to, if anyone), then finish.';
-        } else if (name === 'finish' && run().purpose === 'lead_request' && !leadChecked && !store.state.agentRuns.some(x => x.delegatedFrom === runId)) {
+        } else if (name === 'finish' && run().purpose === 'lead_request' && !leadChecked && !store.state.agentRuns.some(x => x.delegatedFrom === runId) && !(store.state.discussions ?? []).some(d => d.runId === runId)) {
           // D65: small models often promise work in the reply without handing it out. One check before finishing.
           leadChecked = true;
           result = 'Before you finish: you have not handed out any work. If the owner asked for ANY change or work (for example a change to the product), call assign_to_worker now (build: true for changes to the product page) and then reply_to_owner again with who is on it. If it was only a question, call finish again.';

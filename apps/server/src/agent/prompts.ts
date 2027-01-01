@@ -1,6 +1,6 @@
 import {
   AgentOutput, AgentPurpose, AgentRun, OrgState, ProposalAction, STAGE_LABELS, VentureStage, activeVenture,
-  FOUNDING_TITLES, BUSINESS_PRINCIPLES, EARLY_DAYS, WORKER_JOBS, WORKER_STYLES, jobTitle, DEFAULT_CRITERIA, currentCharter, describeFoundingValue, purposeText, tierDef, tierReady,
+  FOUNDING_TITLES, BUSINESS_PRINCIPLES, EARLY_DAYS, WORKER_JOBS, WORKER_STYLES, jobTitle, DEFAULT_CRITERIA, currentCharter, describeFoundingValue, purposeText, tierDef, tierReady, memberUnits, outstandingUnits, discussionTally, WORKER_JOBS as JOBS,
 } from '@cw/domain';
 import { ToolDef } from './model';
 
@@ -41,8 +41,8 @@ const PURPOSE_INSTRUCTIONS: Record<AgentPurpose, string> = {
   incorporate_evidence: 'The owners finished a human task (below). Use what it gave you, record any findings, then take the next useful step toward launch. Draft a proposal only for a real decision (build, pivot with a new hypothesis, stop), with the evidence for and against. Then finish.',
   incorporate_answer: 'The founder answered your question (below). Continue the work in light of the answer: findings, artifacts, human tasks or a proposal as appropriate. Then finish.',
   assignment: 'One of the owners gave you a specific assignment (below). Do it as well as you can within your job and the rules, save what you find with the right tools (findings, documents, ideas when there is no venture, a question if you need a decision), then finish with a short summary of what you did and found.',
-  lead_request: 'You are the team lead, and an owner just asked you something (under OWNER REQUEST). Decide the best way to handle it. (1) If you can answer from what is below (the venture, the team, recent work, findings, decisions), call reply_to_owner with a short, plain, direct answer. (2) If it asks for ANY change or work, you MUST first hand it to the best-suited teammate with assign_to_worker; a reply alone does not get anything done (use a name from THE TEAM; set build to true for changes to the product page, which go to the builder), then call reply_to_owner saying who is on it and why. (3) If it is a judgment call for the owners, say so in reply_to_owner. You may do a quick web search yourself when that is all it takes. Never claim work was done when it was only handed out. Always call reply_to_owner before you finish. Keep replies under 120 words. Then finish.',
-  kickoff: 'You are the team lead, and the owners just voted this venture in. Write the kickoff plan before anyone builds: ONE short page, not a business plan. Call save_kickoff_plan once with: who exactly the MVP is for; the riskiest assumption (the one belief that sinks the idea if it is wrong); what the MVP does (the smallest single page that lets real people try the core job and tests that assumption); what the MVP leaves out on purpose; the one number to watch, with a target (for example "40 people a week finish a calculation within a month"); and where the first users come from, by name (specific searches, subreddits, forums, directories). A quick web search is fine when it sharpens the plan. Then hand out the first work with assign_to_worker, at most 3 pieces, one per teammate, using names from THE TEAM: the MVP build goes to the builder with build set to true and an instruction that starts "Build the MVP:" and says what it does and what it leaves out; give research or launch prep to others where it fits. Ask the owners a question only if the plan truly cannot go ahead without their judgment. Then finish with a two-sentence summary of the plan.',
+  lead_request: 'You are the team lead, and an owner just asked you something (under OWNER REQUEST). Decide the best way to handle it. (1) If you can answer from what is below (the venture, the team, recent work, findings, decisions), call reply_to_owner with a short, plain, direct answer. (2) If it asks for ANY change or work, you MUST first hand it to the best-suited teammate with assign_to_worker; a reply alone does not get anything done (use a name from THE TEAM; set build to true for changes to the product page, which go to the builder), then call reply_to_owner saying who is on it and why. (3) If it is a judgment call for the owners, say so in reply_to_owner. (4) ONE FRONT DOOR FOR EQUAL OWNERS: if there is more than one owner (see THE OWNERS) and the request contradicts the kickoff plan, a decision the owners already made, or another owner\u2019s recent request or open discussion, do NOT hand out the work. Call raise_with_owners once with a short title, the question in plain words naming who wants what, and 2-4 options; then tell the owner in reply_to_owner that it went to all the owners, who decide by shares. Never pick a side between owners yourself. With a single owner, do what they ask and mention any conflict with the plan in your reply. (5) If the request is about a discussion (under DISCUSSION), give your honest view on it in reply_to_owner: it is posted in the thread for every owner. You may do a quick web search yourself when that is all it takes. Never claim work was done when it was only handed out. Always call reply_to_owner before you finish. Keep replies under 120 words. Then finish.',
+  kickoff: `You are the team lead, and the owners just voted this venture in. Write the kickoff plan before anyone builds: ONE short page, not a business plan. Call save_kickoff_plan once with: who exactly the MVP is for; the riskiest assumption (the one belief that sinks the idea if it is wrong); what the MVP does (the smallest single page that lets real people try the core job and tests that assumption); what the MVP leaves out on purpose; the one number to watch, with a target (for example "40 people a week finish a calculation within a month"); where the first users come from, by name (specific searches, subreddits, forums, directories); and roles_needed: the 2-4 roles this venture needs besides you, with one line each on why (jobs: ${JOBS.filter(j => j.key !== 'team_lead').map(j => `${j.key} = ${j.title}`).join(', ')}). Never two of the same role. A quick web search is fine when it sharpens the plan. If THE TEAM shows only you, the owners have not picked the team yet: save the plan and finish; the MVP build starts when they press Start work. Otherwise hand out the first work with assign_to_worker, at most 3 pieces, one per teammate, using names from THE TEAM: the MVP build goes to the builder with build set to true and an instruction that starts "Build the MVP:" and says what it does and what it leaves out; give research or launch prep to others where it fits. Ask the owners a question only if the plan truly cannot go ahead without their judgment. Then finish with a two-sentence summary of the plan.`,
   next_step: 'Look at the current state and take the single most useful next step in your job, toward launching and growing the product: research, a finding, a useful document, a question for a judgment call, a human task only for something a person must do (like creating an account), or a proposal with evidence for and against when a real decision is due (build, pivot, pause, stop). Do not repeat work that is already done or tasks that are already open. If there is no active venture, add ideas to the idea pool with suggest_idea instead. Then finish.',
 };
 
@@ -78,6 +78,38 @@ function foundingText(s: OrgState): string {
 }
 
 
+const ownerLabel = (s: OrgState, id: string | null | undefined) => s.members.find(m => m.id === id)?.displayName ?? 'an owner';
+
+/** D72: the owners are equal bosses; shares only settle disagreements. The lead sees what each of them asked for. */
+function ownersText(s: OrgState, run: AgentRun): string {
+  const total = outstandingUnits(s) || 1;
+  const pct = (id: string) => Math.round((memberUnits(s, id) / total) * 100);
+  const asks = (s.agentRuns ?? []).filter(r => r.purpose === 'lead_request' && r.id !== run.id && r.instruction).slice(-8).reverse();
+  const open = (s.discussions ?? []).filter(d => d.state === 'open').slice(-5);
+  const decided = (s.discussions ?? []).filter(d => d.state === 'decided').slice(-5);
+  return lines([
+    `THE OWNERS (${s.members.length}): ${s.members.map(m => `${m.displayName} (${pct(m.id)}% of shares)`).join(', ')}.`,
+    asks.length > 0 && 'RECENT REQUESTS FROM THE OWNERS:',
+    ...asks.map(r => `- ${ownerLabel(s, r.requestedBy)} (${r.state}): ${(r.instruction ?? '').slice(0, 200)}`),
+    open.length > 0 && 'OPEN DISCUSSIONS:',
+    ...open.map(d => `- "${d.title}"${d.options.length ? `: ${discussionTally(s, d).map(t => `${t.option} (${t.owners} owner${t.owners === 1 ? '' : 's'})`).join(' / ')}` : ''}`),
+    decided.length > 0 && 'DECIDED BY THE OWNERS (binding):',
+    ...decided.map(d => `- "${d.title}": ${d.outcome}`),
+  ]);
+}
+
+function discussionText(s: OrgState, id: string | null | undefined): string | false {
+  const d = id ? (s.discussions ?? []).find(x => x.id === id) : null;
+  if (!d) return false;
+  const who = (p: { memberId: string | null; workerId: string | null }) => (p.memberId ? ownerLabel(s, p.memberId) : s.workers.find(w => w.id === p.workerId)?.name ?? 'Team lead');
+  return lines([
+    `\nDISCUSSION: "${d.title}" (started by ${d.startedBy ? ownerLabel(s, d.startedBy) : 'you'})`,
+    d.body && d.body,
+    d.options.length > 0 && `Options: ${discussionTally(s, d).map(t => `${t.option} (${t.owners})`).join(' / ')}`,
+    ...d.posts.slice(-12).map(p => `- ${who(p)}: ${p.body.slice(0, 400)}`),
+  ]);
+}
+
 /** Who this worker is (D53): name, job, working style and the standing direction from the owner who hired them. */
 /** D65: what the team lead sees: who is on the team, whether they can run, and what they are doing. */
 function teamRoster(s: OrgState): string {
@@ -106,12 +138,12 @@ export function workerText(s: OrgState, run: AgentRun): string {
   if (!w) return '';
   const job = WORKER_JOBS.find(j => j.key === w.job);
   const style = WORKER_STYLES.find(x => x.key === w.style);
-  const boss = s.members.find(m => m.id === w.hiredBy)?.displayName ?? 'an owner';
   const team = s.workers.filter(x => x.state === 'active' && x.id !== w.id);
+  // D72: workers belong to the company, not to the owner who hired them. Every owner is an equal boss.
   return lines([
-    `YOU ARE ${w.name}, ${jobTitle(w.job)}, hired by ${boss}. ${job?.focus ?? ''}`,
+    `YOU ARE ${w.name}, ${jobTitle(w.job)}, on the company's team. You work for all the owners equally, whoever hired you. ${job?.focus ?? ''}`,
     style && `Working style: ${style.prompt}`,
-    w.direction && `Standing direction from ${boss} (follow it unless it conflicts with the rules or the idea criteria): ${w.direction}`,
+    w.direction && `Your focus, set by the owners (follow it unless it conflicts with the rules, the idea criteria or the kickoff plan; if it conflicts with the plan, follow the plan and say so in your summary): ${w.direction}`,
     job?.comingLater && `Not available yet: ${job.comingLater} Plan and research instead.`,
     team.length > 0 && `The rest of the team: ${team.map(x => `${x.name} (${jobTitle(x.job)})`).join(', ')}. Stay in your lane; mention in your summary when a teammate should pick something up.`,
     '',
@@ -140,11 +172,14 @@ export function buildContext(s: OrgState, run: AgentRun): string {
     if (t) trigger = `New verified evidence from "${t.title}":\n${t.evidence}`;
   }
   if (run.purpose === 'assignment' && run.instruction) trigger = `ASSIGNMENT: ${run.instruction}`;
-  if (run.purpose === 'lead_request' && run.instruction) trigger = `OWNER REQUEST: ${run.instruction}\n\n${teamRoster(s)}`;
-  if (run.purpose === 'kickoff') trigger = teamRoster(s);
+  if (run.purpose === 'lead_request' && run.instruction) trigger = lines([`OWNER REQUEST from ${ownerLabel(s, run.requestedBy)}: ${run.instruction}`, discussionText(s, run.discussionId), '', ownersText(s, run), '', teamRoster(s)]);
+  if (run.purpose === 'kickoff') trigger = lines([ownersText(s, run), '', teamRoster(s)]);
   if (run.purpose === 'incorporate_answer' && run.triggerRef) {
     const q = s.questions.find(x => x.id === run.triggerRef);
     if (q) trigger = `Your question: ${q.prompt}\nFounder's answer: ${q.answer}`;
+    // D72: a question the team lead raised with all the owners, now decided by shares.
+    const d = (s.discussions ?? []).find(x => x.id === run.triggerRef);
+    if (d) trigger = `You raised this with all the owners: "${d.title}". ${d.body}\nTHE OWNERS DECIDED (by shares): ${d.outcome}\nAct on the decision now: hand out the work it calls for with assign_to_worker, or do it yourself.\n\n${teamRoster(s)}`;
   }
 
   if (run.purpose === 'build') return buildRunContext(s, run);
@@ -213,10 +248,10 @@ function buildRunContext(s: OrgState, run: AgentRun): string {
 export function toolsFor(purpose: AgentRun['purpose']): ToolDef[] {
   const pick = (names: string[]) => TOOLS.filter(t => names.includes(t.function.name));
   if (purpose === 'build') return pick(['web_search', 'save_page', 'report_blocker', 'finish']);
-  if (purpose === 'kickoff') return pick(['save_kickoff_plan', 'assign_to_worker', 'web_search', 'read_page', 'ask_question', 'record_finding', 'report_blocker', 'finish']);
-  if (purpose === 'lead_request') return pick(['reply_to_owner', 'assign_to_worker', 'web_search', 'read_page', 'record_finding', 'ask_question', 'report_blocker', 'finish']);
+  if (purpose === 'kickoff') return pick(['save_kickoff_plan', 'assign_to_worker', 'raise_with_owners', 'web_search', 'read_page', 'ask_question', 'record_finding', 'report_blocker', 'finish']);
+  if (purpose === 'lead_request') return pick(['reply_to_owner', 'assign_to_worker', 'raise_with_owners', 'web_search', 'read_page', 'record_finding', 'ask_question', 'report_blocker', 'finish']);
   if (purpose === 'validate_idea') return pick(['web_search', 'read_page', 'sharpen_idea', 'report_blocker', 'finish']);
-  return TOOLS.filter(t => !['save_page', 'sharpen_idea', 'reply_to_owner', 'assign_to_worker', 'save_kickoff_plan'].includes(t.function.name));
+  return TOOLS.filter(t => !['save_page', 'sharpen_idea', 'reply_to_owner', 'assign_to_worker', 'save_kickoff_plan', 'raise_with_owners'].includes(t.function.name));
 }
 
 const str = { type: 'string' };
@@ -303,10 +338,12 @@ export const TOOLS: ToolDef[] = [
           not_in_mvp: { type: 'string', description: 'What the MVP leaves out on purpose' },
           measure: { type: 'string', description: 'The one number to watch, with a target' },
           first_users: { type: 'string', description: 'Where the first users come from, by name' },
+          roles_needed: { type: 'array', description: 'The 2-4 roles this venture needs besides the team lead', items: { type: 'object', required: ['job', 'why'], properties: { job: { type: 'string', enum: JOBS.filter(j => j.key !== 'team_lead').map(j => j.key) }, why: { type: 'string', description: 'One line on why' } } } },
         },
       },
     },
   },
+  { type: 'function', function: { name: 'raise_with_owners', description: 'Team lead only: when owners\u2019 requests conflict with each other, the plan or an earlier decision, put the question to ALL the owners as a poll. They decide by shares; you pick the work back up once they do.', parameters: { type: 'object', required: ['title', 'question', 'options'], properties: { title: { type: 'string', description: 'A few words' }, question: { type: 'string', description: 'Plain words: who wants what, and what the plan says' }, options: { type: 'array', items: str, description: '2-4 short options' } } } } },
   { type: 'function', function: { name: 'report_blocker', description: 'Report something preventing progress that the founder must resolve.', parameters: { type: 'object', required: ['message'], properties: { message: str } } } },
   { type: 'function', function: { name: 'finish', description: 'End this run. Call exactly once, last.', parameters: { type: 'object', required: ['outcome', 'summary'], properties: { outcome: { type: 'string', enum: ['completed_scope', 'needs_decision', 'needs_input', 'blocked'] }, summary: { type: 'string', description: 'Short plain-language summary for the founder' } } } } },
 ];
@@ -344,7 +381,8 @@ export function toSimpleOutput(name: string, a: Args): AgentOutput | null {
     case 'record_finding': return { type: 'record_finding', label: s(a, 'label') === 'hypothesis' ? 'hypothesis' : 'web_sourced', statement: s(a, 'statement'), sourceUrl: s(a, 'source_url') || null };
     case 'create_artifact': return { type: 'create_artifact', title: s(a, 'title'), artifactType: s(a, 'type') || 'Notes', content: s(a, 'content') };
     case 'report_blocker': return { type: 'report_blocker', message: s(a, 'message') };
-    case 'save_kickoff_plan': return { type: 'kickoff_plan', plan: { customer: s(a, 'customer'), riskiestAssumption: s(a, 'riskiest_assumption') || s(a, 'assumption'), mvp: s(a, 'mvp'), notInMvp: s(a, 'not_in_mvp') || s(a, 'left_out'), measure: s(a, 'measure') || s(a, 'metric'), firstUsers: s(a, 'first_users') || s(a, 'channels') } };
+    case 'save_kickoff_plan': return { type: 'kickoff_plan', plan: { customer: s(a, 'customer'), riskiestAssumption: s(a, 'riskiest_assumption') || s(a, 'assumption'), mvp: s(a, 'mvp'), notInMvp: s(a, 'not_in_mvp') || s(a, 'left_out'), measure: s(a, 'measure') || s(a, 'metric'), firstUsers: s(a, 'first_users') || s(a, 'channels'), rolesNeeded: Array.isArray(a['roles_needed']) ? (a['roles_needed'] as { job: never; why: string }[]) : [] } };
+    case 'raise_with_owners': return { type: 'raise_with_owners', title: s(a, 'title'), question: s(a, 'question') || s(a, 'body'), options: Array.isArray(a['options']) ? (a['options'] as unknown[]).map(String) : s(a, 'options').split(/;|\n|\//).map(x => x.trim()).filter(Boolean) };
     case 'reply_to_owner': return { type: 'lead_reply', text: s(a, 'text') || s(a, 'answer') || s(a, 'message') };
     case 'assign_to_worker': return { type: 'delegate', worker: s(a, 'worker') || s(a, 'name') || s(a, 'worker_name'), instruction: s(a, 'instruction') || s(a, 'task'), reason: s(a, 'reason'), build: a['build'] === true || a['build'] === 'true' };
     case 'suggest_idea': {

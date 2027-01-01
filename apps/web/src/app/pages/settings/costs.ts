@@ -4,7 +4,7 @@ import { Store } from '../../core/store';
 
 export const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`);
 
-/** D60: hosted model spend is a company cost. Total, this month and today, split by the owner who spent it. */
+/** D60/D72: hosted model spend is a company cost. Total, this month and today, split by the worker who spent it. */
 @Component({
   selector: 'app-company-costs',
   template: `
@@ -16,14 +16,14 @@ export const usd = (n: number) => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(
     } @else {
       <section class="card" aria-labelledby="costs-h">
         <div class="card-head"><h2 id="costs-h">Company costs</h2><span class="chip">AI models</span></div>
-        <p class="muted small">What hosted Claude models have cost the company. Each worker's spend counts toward the owner who hired them; connection tests count toward whoever ran them. Local workers are free.</p>
+        <p class="muted small">What hosted Claude models have cost the company, by worker. The team belongs to the company, so every owner shares the cost. Local workers are free.</p>
         <div class="table-wrap">
           <table class="small">
-            <thead><tr><th scope="col">Owner</th><th scope="col" class="num">Today</th><th scope="col" class="num">This month</th><th scope="col" class="num">All time</th></tr></thead>
+            <thead><tr><th scope="col">Worker</th><th scope="col" class="num">Today</th><th scope="col" class="num">This month</th><th scope="col" class="num">All time</th></tr></thead>
             <tbody>
-              @for (o of spend().owners; track o.ownerId) {
+              @for (o of byWorker(); track o.key) {
                 <tr><td>{{ o.name }}</td><td class="num">{{ usd(o.today) }}</td><td class="num">{{ usd(o.month) }}</td><td class="num">{{ usd(o.total) }}</td></tr>
-              }
+              } @empty { <tr><td colspan="4" class="muted">No Claude spend yet.</td></tr> }
             </tbody>
             <tfoot><tr><th scope="row">Total</th><td class="num"><strong>{{ usd(spend().today) }}</strong></td><td class="num"><strong>{{ usd(spend().month) }}</strong></td><td class="num"><strong>{{ usd(spend().total) }}</strong></td></tr></tfoot>
           </table>
@@ -47,4 +47,19 @@ export class CompanyCosts {
   protected store = inject(Store);
   protected usd = usd;
   protected spend = computed(() => modelSpend(this.store.state(), this.store.now()));
+  protected byWorker = computed(() => {
+    const s = this.store.state(), now = this.store.now();
+    const day = now.slice(0, 10), month = now.slice(0, 7);
+    const rows = new Map<string, { key: string; name: string; today: number; month: number; total: number }>();
+    for (const u of s.modelUsage ?? []) {
+      const key = u.workerId ?? 'tests';
+      const w = s.workers.find(x => x.id === u.workerId);
+      const r = rows.get(key) ?? { key, name: w ? `${w.name} · ${this.store.workerRole(w.id)}${w.state !== 'active' ? ' (left)' : ''}` : 'Connection tests', today: 0, month: 0, total: 0 };
+      r.total += u.costUsd;
+      if (u.at.slice(0, 7) === month) r.month += u.costUsd;
+      if (u.at.slice(0, 10) === day) r.today += u.costUsd;
+      rows.set(key, r);
+    }
+    return [...rows.values()].sort((a, b) => b.total - a.total);
+  });
 }

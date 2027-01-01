@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { JOB_TIER, MAX_WORKERS_PER_OWNER, WORKER_TEMPLATES, WorkerInput, WorkerJob, jobTitle, modelSpend, recommendedTeam, tierDef } from '@cw/domain';
+import { JOB_TIER, MAX_TEAM_SIZE, WORKER_TEMPLATES, WorkerInput, WorkerJob, jobTitle, modelSpend, recommendedTeam, tierDef } from '@cw/domain';
 import { Store } from '../../core/store';
 
 interface Pick { job: WorkerJob; why: string; worker: WorkerInput; state: 'pick' | 'on_team' | 'locked' }
@@ -28,7 +28,8 @@ interface Pick { job: WorkerJob; why: string; worker: WorkerInput; state: 'pick'
         }
 
         <div>
-          <h3 class="h3">Recommended for this idea</h3>
+          <h3 class="h3">{{ fromPlan() ? 'What the kickoff plan asks for' : 'Recommended for this idea' }}</h3>
+          @if (planning()) { <p class="small muted">Your Team Lead is writing the kickoff plan, including which roles it needs. These suggestions update when it's done.</p> }
           <div class="grid">
             @for (p of picks(); track p.job) {
               <label class="pick" [class.on]="chosen().has(p.job)" [class.off]="p.state !== 'pick'">
@@ -50,7 +51,7 @@ interface Pick { job: WorkerJob; why: string; worker: WorkerInput; state: 'pick'
             }
           </div>
           @if (allLocked()) { <p class="small notice"><span>Without Claude, {{ localNames() }} can still start on the free local model, with your team lead doing the groundwork. Connect Claude any time and hire the rest from Team.</span></p> }
-          @if (full()) { <p class="faint small">Each owner can have up to {{ max }} workers during the beta.</p> }
+          @if (full()) { <p class="faint small">The team can have up to {{ max }} workers besides the Team Lead during the beta.</p> }
         </div>
 
         <p class="faint small">{{ costLine() }}</p>
@@ -78,18 +79,22 @@ interface Pick { job: WorkerJob; why: string; worker: WorkerInput; state: 'pick'
 export class TeamPicker {
   protected store = inject(Store);
   private router = inject(Router);
-  protected max = MAX_WORKERS_PER_OWNER;
+  protected max = MAX_TEAM_SIZE;
   protected venture = computed(() => { const v = this.store.activeVenture(); return v && !v.teamReadyAt ? v : null; });
   protected team = computed(() => this.store.workers());
-  private me = computed(() => this.store.founder()?.id ?? null);
-  private mineCount = computed(() => this.team().filter(w => w.hiredBy === this.me() && w.templateKey !== 'starter').length);
+  /** D72: one limit for the company's team; the Team Lead doesn't count. */
+  private mineCount = computed(() => this.team().filter(w => w.job !== 'team_lead').length);
+  protected planning = computed(() => this.store.runs().some(r => r.purpose === 'kickoff' && (r.state === 'queued' || r.state === 'running')));
+  protected fromPlan = computed(() => !!this.venture()?.kickoff?.rolesNeeded?.length);
 
   protected picks = computed<Pick[]>(() => {
     const v = this.venture();
     if (!v) return [];
     const connected = this.store.state().modelSettings.connected;
     const taken = new Set(this.team().map(w => w.name.toLowerCase()));
-    return recommendedTeam(v).map(r => {
+    // D72: the roles the Team Lead's kickoff plan asks for, or a first guess from the idea.
+    const roles = v.kickoff?.rolesNeeded?.length ? v.kickoff.rolesNeeded : recommendedTeam(v);
+    return roles.map(r => {
       const t = WORKER_TEMPLATES.find(x => x.job === r.job);
       const worker: WorkerInput = { name: t?.name ?? jobTitle(r.job), job: r.job, style: t?.style ?? 'careful', direction: t?.direction ?? '', templateKey: t?.key ?? null };
       const onTeam = this.team().some(w => w.job === r.job) || taken.has(worker.name.toLowerCase());
