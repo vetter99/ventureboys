@@ -19,7 +19,11 @@ import { Working } from '../pages/agent/working';
             <a routerLink="/founding" routerLinkActive="active">Getting started</a>
             <p class="locked-note faint small">{{ store.pastVentures().length ? 'Opens once your next venture is chosen' : 'Opens once your venture is set up' }}</p>
             <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Home</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
-            <a routerLink="/team" routerLinkActive="active">Team <app-working compact /></a>
+            @if (store.activeVenture()) {
+              <a routerLink="/team" routerLinkActive="active">Team <app-working compact /></a>
+            } @else {
+              <span class="locked" aria-disabled="true" title="Opens once an idea is voted in"><span>Team</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+            }
             <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Records</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
             <a routerLink="/settings" routerLinkActive="active">Settings</a>
           } @else {

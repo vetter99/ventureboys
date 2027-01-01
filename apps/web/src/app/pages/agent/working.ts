@@ -49,15 +49,18 @@ const DEFAULT_VERBS = ['Working', 'Thinking', 'Researching'];
             @if (!waiting()) {
               <div class="latest small muted">{{ latest() }}</div>
             } @else if (paused()) {
-              <div class="small muted"><a routerLink="/team">Resume the team</a> to start it.</div>
+              <div class="small muted">@if (store.activeVenture()) { <a routerLink="/team">Resume the team</a> } @else { <button type="button" class="link" (click)="resume()">Resume the team</button> } to start it.</div>
             }
           </div>
-          @if (!waiting()) { <a class="small watch" routerLink="/team">Watch →</a> }
+          @if (!waiting() && store.activeVenture()) { <a class="small watch" routerLink="/team">Watch →</a> }
         </div>
       }
     }
   `,
   styles: `
+    .link { all: unset; color: var(--accent); cursor: pointer; }
+    .link:hover { text-decoration: underline; }
+    .link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     :host { display: contents; }
     .working { display: flex; align-items: center; gap: .8rem; padding: .75rem 1rem; border-radius: var(--radius-sm, 8px);
       border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border)); background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--surface);
@@ -134,5 +137,6 @@ export class Working {
     const busy = this.store.runningRun();
     return busy ? `Up next: ${this.who(r)}, once ${this.who(busy)} finishes.` : `${this.who(r)} is starting…`;
   });
+  protected resume() { void this.store.dispatch({ type: 'SetAgentPaused', paused: false }, 'The team is back at work.'); }
   protected who(r: AgentRun) { return r.workerId ? this.store.workerRole(r.workerId) : 'The team'; }
 }

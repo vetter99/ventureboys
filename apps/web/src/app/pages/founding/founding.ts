@@ -25,7 +25,7 @@ type Stage = 'profile' | 'ideas' | 'vote' | 'team' | 'open';
       <header class="stack tight">
         <h1>{{ lastStopped() ? 'Pick your next venture' : 'Getting started' }}</h1>
         <p class="sub">{{ lastStopped() ? 'Your last venture was stopped, so you are back to choosing one. Your profile carries over; the rest of the app opens again once the next venture is chosen.' : 'A few steps to choose your first venture and its team. The rest of the app opens once they start work.' }}</p>
-        @if (lastStopped(); as v) { <p class="notice small"><span>{{ v.name }} was stopped. Its history stays in the records. Your team can help: ask them for ideas, or give a worker an assignment on <a routerLink="/team">Your team</a>.</span></p> }
+        @if (lastStopped(); as v) { <p class="notice small"><span>{{ v.name }} was stopped. Its history stays in the records. Your team lead can help: ask for ideas below. The Team page opens again once the next idea is voted in.</span></p> }
       </header>
 
       <section class="card journey" aria-label="Progress">

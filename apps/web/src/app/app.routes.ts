@@ -6,6 +6,8 @@ import { Shell } from './shell/shell';
 const requireOrg: CanActivateFn = () => (inject(Store).org() ? true : inject(Router).createUrlTree(['/setup']));
 /** Until the first venture is chosen, everything except getting started and Settings is locked. */
 const unlocked: CanActivateFn = () => (inject(Store).gettingStarted() ? inject(Router).createUrlTree(['/founding']) : true);
+/** D70: the team opens once an idea has been gathered and voted in as the venture. */
+const teamOpen: CanActivateFn = () => (inject(Store).activeVenture() ? true : inject(Router).createUrlTree(['/founding']));
 const requireNoOrg: CanActivateFn = () => (inject(Store).org() ? inject(Router).createUrlTree(['/']) : true);
 
 export const routes: Routes = [
@@ -19,7 +21,7 @@ export const routes: Routes = [
       // D64: four places: Home (status), Team, Records (history and paperwork), Settings.
       { path: '', canActivate: [unlocked], title: 'VentureBoys', loadComponent: () => import('./pages/home/home').then(m => m.HomePage) },
       { path: 'founding', title: 'VentureBoys', loadComponent: () => import('./pages/founding/founding').then(m => m.FoundingPage) },
-      { path: 'team', title: 'VentureBoys', loadComponent: () => import('./pages/agent/agent').then(m => m.AgentPage) },
+      { path: 'team', canActivate: [teamOpen], title: 'VentureBoys', loadComponent: () => import('./pages/agent/agent').then(m => m.AgentPage) },
       {
         path: 'records', canActivate: [unlocked], loadComponent: () => import('./pages/records/records').then(m => m.RecordsPage),
         children: [
