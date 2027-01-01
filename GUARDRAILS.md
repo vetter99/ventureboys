@@ -22,7 +22,6 @@ v1 is a real tool with a real agent that **reads** the public web. It isn't a fi
 | Bank, card, payments, crypto, contracts, accounts | **No** | No such tools exist |
 | Shell, file system, arbitrary code | **No** | No such tools exist |
 | Present web content or hypotheses as verified demand | **No** | Findings carry a mandatory evidence label |
-| Pick a side between owners who disagree (D72) | **No** | The lead's only tool for a conflict is `raise_with_owners`: a poll every owner answers, decided by shares |
 
 ## Web access rules
 

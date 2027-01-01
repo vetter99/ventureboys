@@ -1,7 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import {
   Command, FOUNDING_KEYS, OrgState, activeVenture, creditSummary, currentCharter, emptyState, memberUnits, outstandingUnits, jobTitle,
-  discussionsAwaiting, modelSpend,
+  modelSpend,
 } from '@cw/domain';
 import { Toasts } from './toasts';
 
@@ -217,9 +217,7 @@ export class Store {
   }
   /** Claude spend on runs that finished today. */
   readonly spentToday = computed(() => this.spend().today);
-  /** D72: discussions, and the polls waiting on this owner's pick. */
-  readonly discussions = computed(() => [...(this.state().discussions ?? [])].reverse());
-  readonly awaitingMe = computed(() => discussionsAwaiting(this.state(), this.founder()?.id ?? null));
+
 
   /** "Maya Chen, Market Research Analyst" for a hired worker (D53); "Workers" for general staff. */
   workerName(id: string | null | undefined, withJob = true): string {

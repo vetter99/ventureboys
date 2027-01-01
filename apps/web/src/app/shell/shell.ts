@@ -25,9 +25,6 @@ import { Working } from '../pages/agent/working';
             } @else {
               <span class="locked" aria-disabled="true" title="Opens once an idea is voted in"><span>Team</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
             }
-            <a routerLink="/discussion" routerLinkActive="active">Discussion
-              @if (store.awaitingMe().length) { <span class="count" [attr.aria-label]="store.awaitingMe().length + ' polls need your pick'">{{ store.awaitingMe().length }}</span> }
-            </a>
             <span class="locked" aria-disabled="true" title="Opens once your venture is set up"><span>Records</span><svg aria-hidden="true" viewBox="0 0 16 16" width="13" height="13"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
             <a routerLink="/settings" routerLinkActive="active">Settings</a>
           } @else {
@@ -35,9 +32,6 @@ import { Working } from '../pages/agent/working';
               @if (needCount()) { <span class="count" [attr.aria-label]="needCount() + ' things need you'">{{ needCount() }}</span> }
             </a>
             <a routerLink="/team" routerLinkActive="active">Team <app-working compact /></a>
-            <a routerLink="/discussion" routerLinkActive="active">Discussion
-              @if (store.awaitingMe().length) { <span class="count" [attr.aria-label]="store.awaitingMe().length + ' polls need your pick'">{{ store.awaitingMe().length }}</span> }
-            </a>
             <a routerLink="/records" routerLinkActive="active">Records</a>
             <a routerLink="/settings" routerLinkActive="active">Settings</a>
           }
@@ -106,7 +100,7 @@ import { Working } from '../pages/agent/working';
 export class Shell {
   protected store = inject(Store);
   /** Everything on Home's "Needs you" list. */
-  protected needCount = computed(() => this.store.decisionCount() + this.store.activeTasks().filter(t => t.special !== 'founder_profile').length + this.store.awaitingMe().length);
+  protected needCount = computed(() => this.store.decisionCount() + this.store.activeTasks().filter(t => t.special !== 'founder_profile').length);
   protected usd = usd;
   protected capPct = computed(() => { const s = this.store.spend(); return s.capUsd ? Math.min(100, (s.today / s.capUsd) * 100) : 0; });
   protected terms = TERMS;

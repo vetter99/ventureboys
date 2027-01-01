@@ -263,40 +263,6 @@ export interface Vote {
   revisedAt: ISODate | null;
 }
 
-/**
- * D72: a place for the owners to talk. Anyone can start one; the team lead starts one when an
- * owner's request conflicts with the plan or another owner. With options it is also a poll,
- * decided by shares: an option wins once its owners hold more than half, or once everyone
- * has answered and it leads.
- */
-export interface Discussion {
-  id: string;
-  ventureId: string | null;
-  title: string;
-  body: string;
-  /** The owner who started it; null when the team lead raised it. */
-  startedBy: string | null;
-  /** Set when the team lead raised it, so the lead picks the work back up once it is decided. */
-  runId: string | null;
-  workerId: string | null;
-  options: string[];
-  answers: { memberId: string; option: string; at: ISODate }[];
-  posts: DiscussionPost[];
-  state: 'open' | 'decided' | 'closed';
-  outcome: string | null;
-  createdAt: ISODate;
-  closedAt: ISODate | null;
-}
-
-export interface DiscussionPost {
-  id: string;
-  /** An owner, or null for the team lead. */
-  memberId: string | null;
-  workerId: string | null;
-  body: string;
-  at: ISODate;
-}
-
 export interface ProposalComment {
   id: string;
   proposalId: string;
@@ -578,8 +544,6 @@ export interface AgentRun {
   delegatedFrom?: string | null;
   /** D72: the owner who asked the team lead, so every owner can see who asked for what. */
   requestedBy?: string | null;
-  /** D72: the discussion the team lead was asked to weigh in on. */
-  discussionId?: string | null;
 }
 
 /** The only ways the agent can affect state. Every one passes the policy gate. */
@@ -597,7 +561,6 @@ export type AgentOutput =
   | { type: 'build_page'; html: string; summary: string }
   | { type: 'lead_reply'; text: string }
   | { type: 'kickoff_plan'; plan: Pick<KickoffPlan, 'customer' | 'riskiestAssumption' | 'mvp' | 'notInMvp' | 'measure' | 'firstUsers' | 'rolesNeeded'> }
-  | { type: 'raise_with_owners'; title: string; question: string; options: string[] }
   | { type: 'delegate'; worker: string; instruction: string; reason: string; build?: boolean }
   | { type: 'report_blocker'; message: string };
 
@@ -634,7 +597,6 @@ export interface OrgState {
   proposals: Proposal[];
   votes: Vote[];
   comments: ProposalComment[];
-  discussions: Discussion[];
   reservations: CreditReservation[];
   creditJournal: CreditEntry[];
   shareJournal: ShareEntry[];

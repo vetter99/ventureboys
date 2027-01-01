@@ -20,7 +20,6 @@ export const routes: Routes = [
     children: [
       // D64: four places: Home (status), Team, Records (history and paperwork), Settings.
       { path: '', canActivate: [unlocked], title: 'VentureBoys', loadComponent: () => import('./pages/home/home').then(m => m.HomePage) },
-      { path: 'discussion', title: 'VentureBoys', loadComponent: () => import('./pages/discussion/discussion').then(m => m.DiscussionPage) },
       { path: 'founding', title: 'VentureBoys', loadComponent: () => import('./pages/founding/founding').then(m => m.FoundingPage) },
       { path: 'team', canActivate: [teamOpen], title: 'VentureBoys', loadComponent: () => import('./pages/agent/agent').then(m => m.AgentPage) },
       {

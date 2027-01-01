@@ -243,7 +243,7 @@ export async function runAgent(store: Store, hub: ModelHub, runId: string, signa
         } else if (name === 'finish' && run().purpose === 'lead_request' && !run().reply && !finishNudged) {
           finishNudged = true;
           result = 'Not finished yet: call reply_to_owner with your answer for the owner (say who you handed work to, if anyone), then finish.';
-        } else if (name === 'finish' && run().purpose === 'lead_request' && !leadChecked && !store.state.agentRuns.some(x => x.delegatedFrom === runId) && !(store.state.discussions ?? []).some(d => d.runId === runId)) {
+        } else if (name === 'finish' && run().purpose === 'lead_request' && !leadChecked && !store.state.agentRuns.some(x => x.delegatedFrom === runId)) {
           // D65: small models often promise work in the reply without handing it out. One check before finishing.
           leadChecked = true;
           result = 'Before you finish: you have not handed out any work. If the owner asked for ANY change or work (for example a change to the product), call assign_to_worker now (build: true for changes to the product page) and then reply_to_owner again with who is on it. If it was only a question, call finish again.';

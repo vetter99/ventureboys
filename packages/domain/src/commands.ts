@@ -3,11 +3,11 @@ import {
   ACTIVE_STAGES, DEFAULT_RULES, FOUNDING_ALLOWANCE, INITIAL_CREDITS, INITIAL_SHARE_UNITS, STAGE_ORDER,
   activeVenture, categoryFor, creditSummary, currentCharter, evaluateOpen,
   DEFAULT_PROOF_GOAL, TESTING_STAGES, proofCriteria, proofStatus,
-  formatShares, foundingComplete, directionComplete, profileHasText, memberUnits, outstandingUnits, thresholdMet, requestedCreditsFor, tally,
+  formatShares, foundingComplete, directionComplete, profileHasText, memberUnits, thresholdMet, requestedCreditsFor, tally,
 } from './rules';
 import {
   AgentOutcome, AgentOutput, AgentPurpose, AgentRun, AgentStep, CharterChanges, Idea, IdeaBallot, IdeaDraft, IdeaVerdict, VentureDraft, CharterRules, CommandContext, FindingLabel, FounderProfile,
-  FoundingValue, HiredWorker, ModelSettings, ModelTier, OrgState, ProofGoal, WorkerInput, Proposal, ProposalAction, ProposalInput, ProposalSource, StartPath, TaskDraft, Venture, VentureStage, VoteChoice, Discussion, WorkerJob,
+  FoundingValue, HiredWorker, ModelSettings, ModelTier, OrgState, ProofGoal, WorkerInput, Proposal, ProposalAction, ProposalInput, ProposalSource, StartPath, TaskDraft, Venture, VentureStage, VoteChoice, WorkerJob,
 } from './types';
 
 // ---------------------------------------------------------------- inputs
@@ -43,11 +43,7 @@ export type Command =
   | { type: 'UpdateWorker'; workerId: string; input: WorkerInput }
   | { type: 'LetGoWorker'; workerId: string }
   | { type: 'AssignWork'; workerId: string; instruction: string }
-  | { type: 'AskTeamLead'; message: string; discussionId?: string | null }
-  | { type: 'StartDiscussion'; title: string; body: string; options?: string[] }
-  | { type: 'PostToDiscussion'; discussionId: string; body: string }
-  | { type: 'AnswerDiscussion'; discussionId: string; option: string }
-  | { type: 'CloseDiscussion'; discussionId: string }
+  | { type: 'AskTeamLead'; message: string }
   | { type: 'RequestFoundingAdvice' }
   | { type: 'AddIdea'; idea: IdeaDraft }
   | { type: 'WithdrawIdea'; ideaId: string; reason?: string | null }
@@ -112,7 +108,6 @@ export function emptyState(): OrgState {
     ideas: [],
     ideaBallots: [],
     conversations: [],
-    discussions: [],
     nextProposalNumber: 1,
   };
 }
@@ -124,7 +119,8 @@ export function emptyState(): OrgState {
 export function upgradeState(saved: Partial<OrgState>, now: string = new Date().toISOString()): OrgState {
   const s = { ...emptyState(), ...saved } as OrgState;
   s.conversations = s.conversations ?? [];
-  s.discussions = s.discussions ?? [];
+  // D76: the Discussion page is gone; drop any saved threads.
+  delete (s as Partial<OrgState> & { discussions?: unknown }).discussions;
   s.workers = s.workers ?? [];
   s.builds = s.builds ?? [];
   // D60: every worker has a model tier; saved workers run Local. An organization with no team gets the starter worker.
@@ -236,11 +232,7 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'UpdateWorker': updateWorker(s, cmd.workerId, cmd.input, ctx); break;
     case 'LetGoWorker': letGoWorker(s, cmd.workerId, ctx); break;
     case 'AssignWork': assignWork(s, cmd.workerId, cmd.instruction, ctx); break;
-    case 'AskTeamLead': askTeamLead(s, cmd.message, ctx, cmd.discussionId ?? null); break;
-    case 'StartDiscussion': startDiscussion(s, cmd.title, cmd.body, cmd.options ?? [], ctx); break;
-    case 'PostToDiscussion': postToDiscussion(s, cmd.discussionId, cmd.body, ctx); break;
-    case 'AnswerDiscussion': answerDiscussion(s, cmd.discussionId, cmd.option, ctx); break;
-    case 'CloseDiscussion': closeDiscussion(s, cmd.discussionId, ctx); break;
+    case 'AskTeamLead': askTeamLead(s, cmd.message, ctx); break;
     case 'RequestFoundingAdvice': requestFoundingAdvice(s, ctx); break;
     case 'AddIdea': addIdea(s, cmd.idea, 'human', ctx); break;
     case 'WithdrawIdea': withdrawIdea(s, cmd.ideaId, cmd.reason ?? null, ctx); break;
@@ -1116,88 +1108,6 @@ function assignWork(s: OrgState, workerId: string, instruction: string, ctx: Com
   s.agentRuns.splice(firstQueued < 0 ? s.agentRuns.length : firstQueued, 0, run);
 }
 
-// ---------------------------------------------------------------- discussions (D72)
-
-const MAX_DISCUSSION_OPTIONS = 4;
-
-function newDiscussion(s: OrgState, d: { title: string; body: string; options: string[]; startedBy: string | null; runId: string | null; workerId: string | null }, ctx: CommandContext): Discussion {
-  const options = [...new Set((Array.isArray(d.options) ? d.options : []).map(o => text(String(o ?? ''), 'Option', { max: 120 })).filter(Boolean))];
-  if (options.length === 1) fail('invalid_input', 'Give at least two options, or none for an open discussion.');
-  if (options.length > MAX_DISCUSSION_OPTIONS) fail('invalid_input', `Give at most ${MAX_DISCUSSION_OPTIONS} options.`);
-  const disc: Discussion = {
-    id: ctx.newId(), ventureId: activeVenture(s)?.id ?? null,
-    title: text(d.title, 'Title', { required: true, max: 140 }), body: text(d.body, 'Question', { max: 2000 }),
-    startedBy: d.startedBy, runId: d.runId, workerId: d.workerId, options, answers: [], posts: [],
-    state: 'open', outcome: null, createdAt: ctx.now, closedAt: null,
-  };
-  s.discussions.push(disc);
-  const who = d.startedBy ? ownerName(s, d.startedBy) : `${workerLabel(s, d.workerId)} (team lead)`;
-  audit(s, ctx, 'discussion_started', 'discussion', disc.id, `${who} started a discussion: ${disc.title}`, d.startedBy ? 'human' : 'agent');
-  return disc;
-}
-
-function openDiscussion(s: OrgState, id: string): Discussion {
-  const d = s.discussions.find(x => x.id === id) ?? fail('not_found', 'Discussion not found.');
-  if (d.state !== 'open') fail('invalid_state', 'This discussion is closed.');
-  return d;
-}
-
-function startDiscussion(s: OrgState, title: string, body: string, options: string[], ctx: CommandContext) {
-  newDiscussion(s, { title, body, options, startedBy: ctx.actorId, runId: null, workerId: null }, ctx);
-}
-
-function postToDiscussion(s: OrgState, id: string, body: string, ctx: CommandContext) {
-  const d = openDiscussion(s, id);
-  d.posts.push({ id: ctx.newId(), memberId: ctx.actorId, workerId: null, body: text(body, 'Message', { required: true, max: 2000 }), at: ctx.now });
-}
-
-/** D72: each owner picks one option (and can change it). Shares decide. */
-function answerDiscussion(s: OrgState, id: string, option: string, ctx: CommandContext) {
-  const d = openDiscussion(s, id);
-  if (!d.options.includes(option)) fail('invalid_input', 'Pick one of the options.');
-  d.answers = d.answers.filter(a => a.memberId !== ctx.actorId);
-  d.answers.push({ memberId: ctx.actorId, option, at: ctx.now });
-  settleDiscussion(s, d, ctx);
-}
-
-/** Share weight behind each option; an option wins with more than half of all shares, or leads once everyone has answered. */
-export function discussionTally(s: OrgState, d: Discussion): { option: string; units: number; owners: number }[] {
-  return d.options.map(option => {
-    const mine = d.answers.filter(a => a.option === option);
-    return { option, units: mine.reduce((n, a) => n + memberUnits(s, a.memberId), 0), owners: mine.length };
-  });
-}
-
-function settleDiscussion(s: OrgState, d: Discussion, ctx: CommandContext) {
-  const total = outstandingUnits(s);
-  const rows = discussionTally(s, d).sort((a, b) => b.units - a.units);
-  const everyone = s.members.every(m => d.answers.some(a => a.memberId === m.id));
-  const top = rows[0];
-  const winner = top && (top.units * 2 > total || (everyone && top.units > (rows[1]?.units ?? 0))) ? top.option : null;
-  if (!winner) return;
-  d.state = 'decided'; d.outcome = winner; d.closedAt = ctx.now;
-  audit(s, ctx, 'discussion_decided', 'discussion', d.id, `The owners decided “${d.title}”: ${winner}`, 'system');
-  // Raised by the team lead: the lead picks the work back up with the owners' decision.
-  const lead = teamLead(s);
-  if (d.runId && lead) {
-    const before = s.agentRuns.length;
-    enqueueRun(s, ctx, 'incorporate_answer', `The owners decided: ${clip(winner, 60)}`, d.id, null, lead.id);
-    const run = s.agentRuns[before];
-    if (run) { run.assignedBecause = `${lead.name} raised this with the owners and picks it back up.`; jumpLine(s, run); }
-  }
-}
-
-function closeDiscussion(s: OrgState, id: string, ctx: CommandContext) {
-  const d = openDiscussion(s, id);
-  d.state = 'closed'; d.closedAt = ctx.now;
-  audit(s, ctx, 'discussion_closed', 'discussion', d.id, `${ownerName(s, ctx.actorId)} closed the discussion “${d.title}”`);
-}
-
-/** Polls waiting on this owner's pick. */
-export function discussionsAwaiting(s: OrgState, memberId: string | null): Discussion[] {
-  return (s.discussions ?? []).filter(d => d.state === 'open' && d.options.length > 1 && !d.answers.some(a => a.memberId === memberId));
-}
-
 function cleanRoles(x: unknown): { job: WorkerJob; why: string }[] {
   if (!Array.isArray(x)) return [];
   const jobs: WorkerJob[] = WORKER_JOBS.map(j => j.key as WorkerJob).filter(k => k !== 'team_lead');
@@ -1224,10 +1134,9 @@ function jumpLine(s: OrgState, run: AgentRun) {
 }
 
 /** D65: an owner asks the team lead something. The lead answers, or hands it to the right teammate. */
-function askTeamLead(s: OrgState, message: string, ctx: CommandContext, discussionId: string | null = null) {
+function askTeamLead(s: OrgState, message: string, ctx: CommandContext) {
   const lead = teamLead(s) ?? fail('invalid_state', 'Your team has no team lead.');
   const words = text(message, 'Message', { required: true, max: 600 });
-  const thread = discussionId ? (s.discussions.find(d => d.id === discussionId) ?? fail('not_found', 'Discussion not found.')) : null;
   const waiting = s.agentRuns.filter(r => r.state === 'queued' && r.purpose === 'lead_request').length;
   if (waiting >= MAX_LEAD_WAITING) fail('invalid_state', `${lead.name} already has ${MAX_LEAD_WAITING} questions waiting. Give them a moment.`);
   const before = s.agentRuns.length;
@@ -1237,7 +1146,6 @@ function askTeamLead(s: OrgState, message: string, ctx: CommandContext, discussi
   run.reply = null;
   run.assignedBecause = `${ownerName(s, ctx.actorId)} asked the team lead.`;
   run.requestedBy = ctx.actorId;
-  run.discussionId = thread?.id ?? null;
   jumpLine(s, run);
 }
 
@@ -1638,16 +1546,6 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       if (r.purpose !== 'lead_request') fail('forbidden', 'Replies to the owners go through the team lead.');
       const t = text(o.text, 'Reply', { required: true, max: 3000 });
       r.reply = clip([r.reply, t].filter(Boolean).join('\n\n'), 4000);
-      // D72: asked to weigh in on a discussion, the lead answers in the thread, where every owner sees it.
-      const d = r.discussionId ? s.discussions.find(x => x.id === r.discussionId) : null;
-      if (d && d.state === 'open') d.posts.push({ id: ctx.newId(), memberId: null, workerId: r.workerId ?? null, body: t, at: ctx.now });
-      break;
-    }
-    case 'raise_with_owners': {
-      if (r.purpose !== 'lead_request' && r.purpose !== 'kickoff') fail('forbidden', 'Only the team lead raises things with all the owners.');
-      if (s.discussions.some(d => d.runId === r.id)) fail('forbidden', 'Raise one thing per request.');
-      const d = newDiscussion(s, { title: o.title, body: o.question, options: o.options, startedBy: null, runId: r.id, workerId: r.workerId ?? null }, ctx);
-      if (d.options.length < 2) fail('invalid_input', 'Give the owners 2 to 4 options to choose from.');
       break;
     }
     case 'delegate': delegate(s, r, o, ctx); break;

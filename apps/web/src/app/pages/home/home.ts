@@ -80,7 +80,6 @@ interface Milestone { key: 'team' | 'plan' | 'build' | 'proof' | 'move'; title: 
           </form>
           <div class="row wrap suggest" aria-label="Things you can ask">
             @for (sg of suggestions; track sg) { <button type="button" class="ghost small" (click)="question = sg">{{ sg }}</button> }
-            <a class="btn ghost small" routerLink="/discussion" [queryParams]="{ new: 1 }">Post a question to the other owners</a>
           </div>
           @if (thread().length) {
             <ul class="list thread">
@@ -93,7 +92,6 @@ interface Milestone { key: 'team' | 'plan' | 'build' | 'proof' | 'move'; title: 
                     @else if (t.run.state === 'running') { <p class="muted">Thinking…</p> }
                     @else if (t.run.reply) { <p class="pre">{{ t.run.reply }}</p> }
                     @else { <p class="muted">{{ t.run.blocker || firstLine(t.run.summary) || 'No answer this time. Try asking again.' }}</p> }
-                    @if (raised(t.run.id); as d) { <p class="handed">→ Put to all the owners: <a routerLink="/discussion">{{ d.title }}</a></p> }
                     @for (d of t.handed; track d.id) {
                       <p class="handed">→ {{ store.workerRole(d.workerId) }}: {{ d.instruction || purpose(d) }} <span class="faint">· {{ handedState(d) }}</span></p>
                     }
@@ -126,9 +124,6 @@ interface Milestone { key: 'team' | 'plan' | 'build' | 'proof' | 'move'; title: 
                   <a class="small" [routerLink]="['/records/decisions', p.id]">Details</a>
                 </div>
               </li>
-            }
-            @for (d of store.awaitingMe(); track d.id) {
-              <li><span class="kind">Poll</span><div class="what"><strong>{{ d.title }}</strong>@if (d.body) { <p class="small muted clip">{{ d.body }}</p> }</div><div class="acts"><a class="btn small" routerLink="/discussion">Pick</a></div></li>
             }
             @for (p of store.drafts(); track p.id) {
               <li><span class="kind">Draft</span><div class="what">{{ p.title }}</div><div class="acts"><a class="btn small" [routerLink]="['/records/decisions', p.id]">Review</a></div></li>
@@ -285,11 +280,10 @@ export class HomePage {
   protected busy = computed(() => !!this.store.runningRun() || (this.store.queuedRuns().length > 0 && !this.store.org()?.agentPaused));
 
   protected openTasks = computed(() => this.store.activeTasks().filter(t => t.special !== 'founder_profile'));
-  protected needCount = computed(() => this.store.decisionCount() + this.openTasks().length + this.store.awaitingMe().length);
-  /** D72: starting points for the Ask box. */
+  protected needCount = computed(() => this.store.decisionCount() + this.openTasks().length);
+  /** Starting points for the Ask box. */
   protected readonly suggestions = ['What should we focus on next?', 'What did the team get done today?', 'Change the MVP: '];
   protected asker(r: AgentRun) { return r.requestedBy && r.requestedBy !== this.myId() ? this.store.memberName(r.requestedBy) : 'You'; }
-  protected raised(runId: string) { return (this.store.state().discussions ?? []).find(d => d.runId === runId) ?? null; }
   protected usd = usd;
 
   private myId = computed(() => this.store.founder()?.id ?? null);
