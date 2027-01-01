@@ -70,7 +70,6 @@ export const TERMS = {
   shares: 'Shares set your voting weight. They are virtual: no cash value and not real equity in any business.',
   sharePct: 'Your share of all outstanding shares, which is also your share of every vote.',
   outstanding: 'All shares held by owners right now.',
-  rewardReserve: 'A fixed pool of extra shares that can only be paid out as rewards for verified human tasks.',
   quorum: 'The minimum part of all share weight that must vote (approve, reject or abstain) for a result to count.',
   ordinary: 'An everyday decision. Passes with a simple majority of share weight.',
   constitutional: 'A change to the charter or another big decision. Needs a larger majority (two thirds by default).',

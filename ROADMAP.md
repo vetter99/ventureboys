@@ -13,7 +13,7 @@ A local, persistent web app (Angular + Node + SQLite) on the founder's Mac with 
 - Agent discovery or validation runs that produce cited, self-reviewed `CREATE_VENTURE` proposals.
 - Full governance panel. Sponsor & open, vote, reject with feedback. Exact resolution, CR reserved exactly once.
 - Execution runs inside the CR reservation: findings, artifacts, human tasks and questions.
-- Task evidence → self-verification → SH reward once → the agent proposes continue, pivot or stop.
+- Task evidence → self-verification → the agent proposes continue, pivot or stop. (Share rewards for tasks were removed in D68.)
 - "Since your last visit" briefing, pause/resume, cancel and retry runs, environment health checks.
 - Treasury & shares, charter amendments by constitutional vote, achievements, start over.
 
@@ -54,12 +54,20 @@ Only after the solo tool proves useful:
 - equal initial share split
 - concurrent voting
 - revisiting the threshold model for casual groups (G2)
-- conflict-of-interest rules for rewards (G6), including **[FUTURE] a per-person reward cap** (for example no one earns more than a third of the reward reserve), D46
+- paying owners for their work: see the peer split below (replaces per-task rewards, D68)
 - notifications
 - a scheduled agent cadence (T2)
 - reviewer separation for human tasks
 
 No cash trading or crypto. Solo remains supported.
+
+### [FUTURE] Peer split: paying the owners who do the most work, D68
+
+Once there's more than one owner:
+- Each month the owners divide a pool among the **other** owners. Nobody can give to themselves.
+- It captures work that never shows up as a task (the idea that got picked, customer conversations, money spent on hosted workers) and is hard to game.
+- It takes a few minutes of everyone's time each period.
+- **Open:** what the pool is (new shares, or a separate payout share kept apart from voting weight), how big it is each month, and what happens when someone skips their split. Anything in real money needs separate legal review (GUARDRAILS).
 
 ### [FUTURE] Join with a code, D45
 

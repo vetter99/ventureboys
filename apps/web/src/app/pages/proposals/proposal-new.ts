@@ -103,14 +103,6 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
                 <div class="notice">There is no active venture to change. <a routerLink="/records/venture">Choose one from the idea pool.</a></div>
               }
             }
-            @case ('REWARD_EXCEPTION') {
-              <div class="form-grid">
-                <label class="field full"><span>Human task title</span><input type="text" [(ngModel)]="rx.title" name="rxtitle" maxlength="140" /></label>
-                <label class="field full"><span>Instructions</span><textarea [(ngModel)]="rx.instructions" name="rxinst" rows="3"></textarea></label>
-                <label class="field full"><span>Evidence required</span><textarea [(ngModel)]="rx.evidence" name="rxev" rows="2"></textarea></label>
-                <label class="field"><span>Reward (shares) <span class="field-hint">{{ store.reserveLeft() | sh }} left in reserve</span></span><input type="number" [(ngModel)]="rx.rewardSh" name="rxsh" min="0.1" step="0.1" /></label>
-              </div>
-            }
             @case ('AMEND_CHARTER') {
               <p class="notice info">Charter change: needs {{ constitutionalText() }}. Only the fields you change are included.</p>
               <div class="form-grid">
@@ -192,7 +184,6 @@ export class ProposalNewPage implements OnInit {
   protected v = { name: '', budget: 300, customer: '', problem: '', hypothesis: '', founderFit: founderFitFrom(this.store.state().profile), validationPlan: '', successCriteria: '', stopCriteria: '' };
   protected b = { scope: 'venture' as 'venture' | 'operations', amount: 200, allowedUse: '', expiresInDays: 30, noExpiry: false };
   protected st = { ventureId: '', toStage: 'BUILD' as VentureStage, pivot: false, pivotHypothesis: '' };
-  protected rx = { title: '', instructions: '', evidence: '', rewardSh: 20 };
   protected ch = this.charterForm(this.store.charter()!.rules);
 
   protected ventures = computed(() => this.store.state().ventures.filter(x => !x.archivedAt));
@@ -219,8 +210,6 @@ export class ProposalNewPage implements OnInit {
   private charterForm(r: CharterRules) {
     return {
       ordinary: fkey(r.ordinaryThreshold), constitutional: fkey(r.constitutionalThreshold), quorum: fkey(r.quorum),
-      small: r.rewardTiersTenths.small / 10, medium: r.rewardTiersTenths.medium / 10, large: r.rewardTiersTenths.large / 10, exceptional: r.rewardTiersTenths.exceptional / 10,
-      reserve: r.rewardReserveCapTenths / 10,
       priceModel: r.creditPrices.modelCall, pricePage: r.creditPrices.pageRead, priceSearch: r.creditPrices.webSearch,
       capTools: r.runCaps.toolCalls, capModel: r.runCaps.modelCalls, capMinutes: r.runCaps.minutes, dailySearch: r.dailySearchCap,
     };
@@ -234,8 +223,6 @@ export class ProposalNewPage implements OnInit {
       ordinaryThreshold: THRESHOLDS.find(t => fkey(t) === c.ordinary) ?? cur.ordinaryThreshold,
       constitutionalThreshold: THRESHOLDS.find(t => fkey(t) === c.constitutional) ?? cur.constitutionalThreshold,
       quorum: QUORUMS.find(q => fkey(q) === c.quorum) ?? cur.quorum,
-      rewardTiersTenths: { small: tenths(c.small), medium: tenths(c.medium), large: tenths(c.large), exceptional: tenths(c.exceptional) },
-      rewardReserveCapTenths: tenths(c.reserve),
       creditPrices: { modelCall: Number(c.priceModel), pageRead: Number(c.pricePage), webSearch: Number(c.priceSearch) },
       runCaps: { toolCalls: Number(c.capTools), modelCalls: Number(c.capModel), minutes: Number(c.capMinutes) },
       dailySearchCap: Number(c.dailySearch),
@@ -255,8 +242,6 @@ export class ProposalNewPage implements OnInit {
         return { kind: 'AUTHORIZE_BUDGET', scope: this.b.scope, amount: Number(this.b.amount), allowedUse: this.b.allowedUse, expiresInDays: this.b.noExpiry ? null : Number(this.b.expiresInDays) };
       case 'CHANGE_VENTURE_STAGE':
         return { kind: 'CHANGE_VENTURE_STAGE', ventureId: this.st.ventureId, toStage: this.st.toStage, pivotHypothesis: this.st.pivot ? this.st.pivotHypothesis : null };
-      case 'REWARD_EXCEPTION':
-        return { kind: 'REWARD_EXCEPTION', rewardTenths: Math.round(Number(this.rx.rewardSh) * 10), task: { title: this.rx.title, instructions: this.rx.instructions, evidenceRequirements: this.rx.evidence } };
       case 'AMEND_CHARTER':
         return { kind: 'AMEND_CHARTER', changes: this.charterChanges() };
       default:

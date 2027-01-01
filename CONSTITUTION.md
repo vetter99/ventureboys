@@ -85,7 +85,7 @@ The UI states plainly what an approval authorizes, what happens next and what do
 
 ### Human task rewards
 
-> **[CONFIRMED D68] Paused.** Human tasks pay no share reward for now, and the Rewarded task decision is unavailable (`TASK_REWARDS_ON` in the domain catalog). The rules below describe the design to revisit; the share ledger and reward reserve stay in place.
+> **[CONFIRMED D68] Removed.** Human tasks pay no shares, and there is no reward reserve, no reward tiers and no Rewarded task decision. It's too early to pay for work. The planned replacement is a monthly **peer split** (ROADMAP, Phase 3). The rules below are kept only as history.
 - **[ASSUMPTION] Tiers** for **human tasks**: small 2 SH · medium 5 SH · large 10 SH · exceptional 20 SH (exceptional needs a `REWARD_EXCEPTION` proposal). **Questions** carry no reward.
 - The tier and reward are fixed before the human task can be claimed. The reward is reserved from the reserve when the human task is published. If the reserve can't cover it, the human task can't be published and the error explains why.
 - Evidence is required. The reward is issued **once, on human verification**, never on claim or submission. It's released if the human task is cancelled or rejected without resubmission.

@@ -3,11 +3,11 @@ import {
   ACTIVE_STAGES, DEFAULT_RULES, FOUNDING_ALLOWANCE, INITIAL_CREDITS, INITIAL_SHARE_UNITS, STAGE_ORDER,
   activeVenture, categoryFor, creditSummary, currentCharter, evaluateOpen,
   DEFAULT_PROOF_GOAL, TESTING_STAGES, proofCriteria, proofStatus,
-  formatShares, foundingComplete, directionComplete, memberUnits, thresholdMet, requestedCreditsFor, reserveRemaining, tally, tierUnits,
+  formatShares, foundingComplete, directionComplete, memberUnits, thresholdMet, requestedCreditsFor, tally,
 } from './rules';
 import {
   AgentOutcome, AgentOutput, AgentPurpose, AgentRun, AgentStep, CharterChanges, Idea, IdeaBallot, IdeaDraft, IdeaVerdict, VentureDraft, CharterRules, CommandContext, FindingLabel, FounderProfile,
-  FoundingValue, HiredWorker, ModelSettings, ModelTier, OrgState, ProofGoal, WorkerInput, Proposal, ProposalAction, ProposalInput, ProposalSource, RewardTier, StartPath, TaskDraft, VentureStage, VoteChoice,
+  FoundingValue, HiredWorker, ModelSettings, ModelTier, OrgState, ProofGoal, WorkerInput, Proposal, ProposalAction, ProposalInput, ProposalSource, StartPath, TaskDraft, VentureStage, VoteChoice,
 } from './types';
 
 // ---------------------------------------------------------------- inputs
@@ -23,8 +23,7 @@ export type Command =
   | { type: 'CancelProposal'; proposalId: string; reason: string }
   | { type: 'CommentOnProposal'; proposalId: string; body: string }
   | { type: 'Tick' }
-  /** Owner-created tasks carry no share reward (D46). Rewards come from worker requests or an approved Rewarded task proposal. */
-  | { type: 'PublishHumanTask'; task: TaskDraft; tier?: RewardTier }
+  | { type: 'PublishHumanTask'; task: TaskDraft }
   | { type: 'ClaimHumanTask'; taskId: string }
   | { type: 'SubmitEvidence'; taskId: string; evidence: string }
   | { type: 'SubmitProfileTask'; taskId: string; profile: FounderProfile }
@@ -74,7 +73,7 @@ export type Command =
 export const AGENT_ONLY_COMMANDS: Command['type'][] = ['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'FinishAgentRun', 'MarkInterruptedRuns', 'SetModelConnection', 'RecordModelUsage'];
 
 import { FOUNDING_TITLES, JOBS_FOR_PURPOSE, MAX_WORKERS_PER_OWNER, WORKER_JOBS, WORKER_STYLES, describeFoundingValue, describeProofGoal, jobTitle,
-  JOB_TIER, STARTER_WORKER_NAME, tierDef, DEFAULT_DAILY_CAP_USD, MAX_DAILY_CAP_USD, HOSTED_AUTO_RUNS_PER_DAY, SPEND_CAP_MESSAGE, TASK_REWARDS_ON } from './catalog';
+  JOB_TIER, STARTER_WORKER_NAME, tierDef, DEFAULT_DAILY_CAP_USD, MAX_DAILY_CAP_USD, HOSTED_AUTO_RUNS_PER_DAY, SPEND_CAP_MESSAGE } from './catalog';
 import { SHORT, LONG, text, int, addHours, audit, unlock, getProposal, getTask, label, reserveCredits, releaseReservation } from './helpers';
 import { outstanding } from './rules';
 
@@ -93,7 +92,6 @@ export function emptyState(): OrgState {
     reservations: [],
     creditJournal: [],
     shareJournal: [],
-    rewardReserve: { capUnits: 0, reservedUnits: 0, issuedUnits: 0 },
     ventures: [],
     findings: [],
     artifacts: [],
@@ -209,10 +207,7 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'CancelProposal': cancelProposal(s, cmd.proposalId, cmd.reason, ctx); break;
     case 'CommentOnProposal': comment(s, cmd.proposalId, cmd.body, ctx); break;
     case 'Tick': tick(s, ctx); break;
-    case 'PublishHumanTask':
-      if (cmd.tier && cmd.tier !== 'none') fail('forbidden', 'Tasks you create carry no share reward. To offer one, propose a Rewarded task for the owners to vote on.');
-      publishHumanTask(s, cmd.task, 'none', null, ctx);
-      break;
+    case 'PublishHumanTask': publishHumanTask(s, cmd.task, ctx); break;
     case 'ClaimHumanTask': claimTask(s, cmd.taskId, ctx); break;
     case 'SubmitEvidence': submitEvidence(s, cmd.taskId, cmd.evidence, ctx); break;
     case 'SubmitProfileTask': submitProfileTask(s, cmd.taskId, cmd.profile, ctx); break;
@@ -307,23 +302,20 @@ function completeSetup(s: OrgState, cmd: Extract<Command, { type: 'CompleteSetup
   s.creditJournal.push({ id: ctx.newId(), type: 'issue', amount: INITIAL_CREDITS, reservationId: null, reason: 'Initial treasury', actorType: 'system', key: 'issue:initial', at: ctx.now });
   reserveCredits(s, ctx, { scope: 'operations', ventureId: null, proposalId: null, allowedUse: 'Founding allowance: initial discovery, drafting and next-step assessments', amount: FOUNDING_ALLOWANCE, expiresAt: null });
   s.shareJournal.push({ id: ctx.newId(), memberId: ctx.actorId, unitsDelta: INITIAL_SHARE_UNITS, sourceType: 'founding', sourceId: null, reason: 'Founding shares', reviewerId: null, key: 'issue:founding', at: ctx.now });
-  s.rewardReserve = { capUnits: DEFAULT_RULES.rewardReserveCapTenths, reservedUnits: 0, issuedUnits: 0 };
   const ev = audit(s, ctx, 'charter_activated', 'organization', s.organization.id, `Charter activated for ${name}: 10,000 credits treasury (500-credit founding allowance), 1,000 shares to ${founderName}`);
   unlock(s, ctx, 'founder', ev);
   // D47: the profile is filled in during setup. The profile task (D32) remains only for setups without one.
   // D49: with a profile, workers start recommending the founding decisions right away.
   if (Object.values(profile).some(v => v)) { enqueueRun(s, ctx, 'founding_advice', 'Setup complete', null); return; }
-  const units = TASK_REWARDS_ON ? tierUnits(DEFAULT_RULES, 'small') : 0;
   const taskId = ctx.newId();
-  s.rewardReserve.reservedUnits += units;
   s.humanTasks.push({
     id: taskId, ventureId: null, title: 'Complete your founder profile',
     instructions: 'Describe your skills, experience, problems you have run into, people you can reach, resources and constraints. The workers use this to find opportunities where you have a real advantage.',
     evidenceRequirements: 'A completed founder profile. The problems you have run into matter most.',
-    tier: units ? 'small' : 'none', rewardUnits: units, state: 'claimed', assigneeId: ctx.actorId, evidence: null, revisionNote: null,
+    state: 'claimed', assigneeId: ctx.actorId, evidence: null, revisionNote: null,
     reviewerId: null, selfVerified: false, sourceProposalId: null, special: 'founder_profile', createdAt: ctx.now, verifiedAt: null,
   });
-  audit(s, ctx, 'human_task_published', 'human_task', taskId, `Human task published: Complete your founder profile${units ? ` (${formatShares(units)} shares)` : ''}`, 'system');
+  audit(s, ctx, 'human_task_published', 'human_task', taskId, 'Human task published: Complete your founder profile', 'system');
 }
 
 const EMPTY_PROFILE: FounderProfile = { skills: '', experience: '', problems: '', customerAccess: '', assets: '', interests: '', inspiration: '', constraints: '' };
@@ -356,8 +348,6 @@ function validateRules(changes: CharterChanges, base: CharterRules): CharterRule
     if (f.num > f.den) fail('invalid_input', `${name} can't exceed 100%.`);
   }
   int(merged.quorum.num, 'Quorum numerator', 0, 100); int(merged.quorum.den, 'Quorum denominator', 1, 100);
-  for (const k of ['small', 'medium', 'large', 'exceptional'] as const) int(merged.rewardTiersTenths[k], `Reward tier ${k}`, 1, 10_000);
-  int(merged.rewardReserveCapTenths, 'Reward reserve', 0, 1_000_000);
   for (const k of ['modelCall', 'pageRead', 'webSearch'] as const) int(merged.creditPrices[k], `Price ${k}`, 0, 1000);
   int(merged.runCaps.toolCalls, 'Tool calls per run', 1, 200);
   int(merged.runCaps.modelCalls, 'Model calls per run', 1, 500);
@@ -399,9 +389,6 @@ function cleanAction(s: OrgState, a: ProposalAction): ProposalAction {
       const pivot = a.pivotHypothesis === null ? null : text(a.pivotHypothesis, 'New hypothesis', { required: true, max: 2000 });
       return { kind: a.kind, ventureId: a.ventureId, toStage: a.toStage, pivotHypothesis: pivot };
     }
-    case 'REWARD_EXCEPTION':
-      if (!TASK_REWARDS_ON) fail('forbidden', 'Task rewards are off for now.');
-      return { kind: a.kind, task: cleanTask(a.task), rewardTenths: int(a.rewardTenths, 'Reward', 1, 10_000) };
     case 'AMEND_CHARTER': {
       if (!a.changes || Object.keys(a.changes).length === 0) fail('invalid_input', 'List at least one charter change.');
       validateRules(a.changes, currentCharter(s).rules);
@@ -450,15 +437,9 @@ function checkPreconditions(s: OrgState, a: ProposalAction) {
       if (!TESTING_STAGES.includes(v.stage)) fail('invalid_state', `The proof goal applies while a venture is in Testing; “${v.name}” is in ${v.stage.toLowerCase()}.`);
       break;
     }
-    case 'REWARD_EXCEPTION':
-      if (reserveRemaining(s) < a.rewardTenths) fail('reserve_exhausted', `The reward reserve has ${formatShares(reserveRemaining(s))} shares left, not enough for ${formatShares(a.rewardTenths)} shares.`);
+    case 'AMEND_CHARTER':
+      validateRules(a.changes, currentCharter(s).rules);
       break;
-    case 'AMEND_CHARTER': {
-      const merged = validateRules(a.changes, currentCharter(s).rules);
-      const used = s.rewardReserve.reservedUnits + s.rewardReserve.issuedUnits;
-      if (merged.rewardReserveCapTenths < used) fail('invalid_input', `The reward reserve can't go below the ${formatShares(used)} shares already reserved or issued.`);
-      break;
-    }
   }
 }
 
@@ -648,7 +629,6 @@ function applyAction(s: OrgState, p: Proposal, ctx: CommandContext) {
         }
         for (const t of s.humanTasks.filter(t => t.ventureId === v.id && (t.state === 'open' || t.state === 'claimed'))) {
           t.state = 'cancelled';
-          s.rewardReserve.reservedUnits -= t.rewardUnits;
         }
       }
       const verb = a.pivotHypothesis !== null ? `pivoted (${from} → ${a.toStage})` : `${from} → ${a.toStage}`;
@@ -657,14 +637,10 @@ function applyAction(s: OrgState, p: Proposal, ctx: CommandContext) {
       if (a.pivotHypothesis !== null || a.toStage === 'STOPPED') unlock(s, ctx, 'pivot', ev);
       break;
     }
-    case 'REWARD_EXCEPTION':
-      publishHumanTask(s, a.task, 'exceptional', { proposalId: p.id, units: a.rewardTenths }, ctx);
-      break;
     case 'AMEND_CHARTER': {
       const prev = currentCharter(s);
       const rules = validateRules(a.changes, prev.rules);
       s.charters.push({ id: ctx.newId(), version: prev.version + 1, rules, effectiveAt: ctx.now, sourceProposalId: p.id });
-      s.rewardReserve.capUnits = rules.rewardReserveCapTenths;
       audit(s, ctx, 'charter_amended', 'charter', null, `Charter amended to version ${prev.version + 1} by ${label(p)}`, 'system');
       break;
     }
@@ -778,20 +754,15 @@ function cleanTask(t: TaskDraft): TaskDraft {
   };
 }
 
-function publishHumanTask(s: OrgState, draft: TaskDraft, tier: RewardTier, exception: { proposalId: string; units: number } | null, ctx: CommandContext) {
-  if (tier === 'exceptional' && !exception) fail('forbidden', 'Exceptional rewards need an approved Reward exception decision.');
-  if (!['none', 'small', 'medium', 'large', 'exceptional'].includes(tier)) fail('invalid_input', 'Choose a reward tier.');
+function publishHumanTask(s: OrgState, draft: TaskDraft, ctx: CommandContext) {
   const task = cleanTask(draft);
-  const units = exception ? exception.units : tierUnits(currentCharter(s).rules, tier);
-  if (reserveRemaining(s) < units) fail('reserve_exhausted', `The reward reserve has ${formatShares(reserveRemaining(s))} shares left, not enough for this ${formatShares(units)} shares reward.`);
   const id = ctx.newId();
-  s.rewardReserve.reservedUnits += units;
   s.humanTasks.push({
-    id, ventureId: activeVenture(s)?.id ?? null, ...task, tier, rewardUnits: units, state: 'open',
+    id, ventureId: activeVenture(s)?.id ?? null, ...task, state: 'open',
     assigneeId: null, evidence: null, revisionNote: null, reviewerId: null, selfVerified: false,
-    sourceProposalId: exception?.proposalId ?? null, special: null, createdAt: ctx.now, verifiedAt: null,
+    sourceProposalId: null, special: null, createdAt: ctx.now, verifiedAt: null,
   });
-  audit(s, ctx, 'human_task_published', 'human_task', id, `Human task published: ${task.title}${units ? ` (${formatShares(units)} shares)` : ' (no reward)'}`, exception ? 'system' : 'human');
+  audit(s, ctx, 'human_task_published', 'human_task', id, `Human task published: ${task.title}`);
 }
 
 function claimTask(s: OrgState, id: string, ctx: CommandContext) {
@@ -826,18 +797,13 @@ function submitProfileTask(s: OrgState, id: string, profile: FounderProfile, ctx
 function verifyTask(s: OrgState, id: string, ctx: CommandContext) {
   const t = getTask(s, id);
   if (t.state !== 'submitted') fail('invalid_state', t.state === 'verified' ? 'This task is already verified.' : 'There is no submitted evidence to verify.');
-  const key = `human_task:${t.id}:reward`;
-  if (s.shareJournal.some(e => e.key === key)) fail('invalid_state', 'This reward was already issued.');
   // D46: with more than one owner, nobody verifies their own work (the founder profile is onboarding and exempt).
   if (s.members.length > 1 && t.assigneeId === ctx.actorId && t.special !== 'founder_profile') fail('forbidden', 'Another owner has to verify a task you did yourself.');
   t.state = 'verified'; t.reviewerId = ctx.actorId; t.selfVerified = t.reviewerId === t.assigneeId; t.verifiedAt = ctx.now;
-  s.rewardReserve.reservedUnits -= t.rewardUnits;
-  s.rewardReserve.issuedUnits += t.rewardUnits;
-  if (t.rewardUnits > 0) s.shareJournal.push({ id: ctx.newId(), memberId: t.assigneeId!, unitsDelta: t.rewardUnits, sourceType: 'human_task', sourceId: t.id, reason: `Verified: ${t.title}`, reviewerId: ctx.actorId, key, at: ctx.now });
   const isProfile = t.special === 'founder_profile';
   // The profile task is onboarding, not demand evidence, and not real-world field work.
   if (!isProfile) s.findings.push({ id: ctx.newId(), ventureId: t.ventureId, label: 'founder_evidence', statement: `${t.title}: ${t.evidence}`, sourceUrl: null, humanTaskId: t.id, createdAt: ctx.now });
-  const ev = audit(s, ctx, 'human_task_verified', 'human_task', t.id, `Verified${t.selfVerified ? ' (self-verified)' : ''}: ${t.title}${t.rewardUnits ? `; ${formatShares(t.rewardUnits)} shares issued` : ''}`);
+  const ev = audit(s, ctx, 'human_task_verified', 'human_task', t.id, `Verified${t.selfVerified ? ' (self-verified)' : ''}: ${t.title}`);
   if (!isProfile) {
     unlock(s, ctx, 'field_work', ev);
     enqueueRun(s, ctx, 'incorporate_evidence', `Human task verified: ${t.title}`, t.id);
@@ -858,16 +824,14 @@ function rejectTask(s: OrgState, id: string, note: string, ctx: CommandContext) 
   if (t.special === 'founder_profile') fail('invalid_input', 'A founder profile can\u2019t be rejected. Send it back for changes, or edit it any time in Settings.');
   t.revisionNote = text(note, 'Reason', { required: true, max: 2000 });
   t.state = 'rejected'; t.reviewerId = ctx.actorId;
-  s.rewardReserve.reservedUnits -= t.rewardUnits;
-  audit(s, ctx, 'human_task_rejected', 'human_task', t.id, `Rejected: ${t.title}; reward returned to the reserve`);
+  audit(s, ctx, 'human_task_rejected', 'human_task', t.id, `Rejected: ${t.title}`);
 }
 
 function cancelTask(s: OrgState, id: string, ctx: CommandContext) {
   const t = getTask(s, id);
   if (t.state !== 'open' && t.state !== 'claimed') fail('invalid_state', 'Only open or claimed tasks can be cancelled.');
   t.state = 'cancelled';
-  s.rewardReserve.reservedUnits -= t.rewardUnits;
-  audit(s, ctx, 'human_task_cancelled', 'human_task', t.id, `Cancelled: ${t.title}; reward returned to the reserve`);
+  audit(s, ctx, 'human_task_cancelled', 'human_task', t.id, `Cancelled: ${t.title}`);
 }
 
 // ---------------------------------------------------------------- questions, findings, artifacts
@@ -1450,8 +1414,7 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       break;
     }
     case 'request_human_task':
-      if (!['small', 'medium', 'large'].includes(o.tier)) fail('forbidden', 'Workers can only request small, medium or large human tasks.');
-      publishHumanTask(s, o.task, TASK_REWARDS_ON ? o.tier : 'none', null, ctx);
+      publishHumanTask(s, o.task, ctx);
       s.humanTasks[s.humanTasks.length - 1].workerId = r.workerId ?? null;
       break;
     case 'ask_question': {

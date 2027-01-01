@@ -68,10 +68,10 @@ One consistent sidebar and top bar. **[ASSUMPTION]** Eight areas:
 
    Stages: DISCOVERY → VALIDATION → BUILD → PILOT, plus PAUSED, STOPPED, COMPLETED. Every stage change goes through a proposal. One active venture at a time (D19).
 5. **Human tasks & Questions.**
-   - **Human tasks**: real-world work only you can do (tier and reward, evidence requirements, claim → submit evidence → verify/reject/request revision)
-   - **Questions**: the agent needs your judgment (answer options or free text, no reward)
+   - **Human tasks**: real-world work only you can do (evidence requirements, claim → submit evidence → verify/reject/request revision)
+   - **Questions**: the agent needs your judgment (answer options or free text)
 
-   Verification records the `self_verified` flag in solo. Shows the remaining reward reserve. Errors such as reserve exhausted or already verified are explained in plain language.
+   Verification records the `self_verified` flag in solo. Errors such as reserve exhausted or already verified are explained in plain language.
 6. **Agent** (the workforce view).
    - status and queue
    - run history: each run's trigger, steps, **every search query and URL read**, CR consumed, outputs and outcome
@@ -81,7 +81,7 @@ One consistent sidebar and top bar. **[ASSUMPTION]** Eight areas:
    No chat (D18).
 7. **Treasury & Shares.**
    - CR: available, reserved (by reservation), spent, journal (filter by venture/run)
-   - SH: outstanding supply, ownership, reward reserve, issuance ledger
+   - SH: outstanding supply, ownership, issuance ledger
 
    CR and SH are visually separate. A permanent note says: virtual, no cash value, SH is not equity.
 8. **Settings / Charter.**
@@ -116,7 +116,6 @@ Alternative flows to support:
 - Ollama down, model missing or Brave key missing → blocked with a fix
 - duplicate clicks (idempotent)
 - charter change by constitutional vote
-- reward reserve exhausted
 - negative evidence → pivot or stop
 
 ## Achievements (event-driven)

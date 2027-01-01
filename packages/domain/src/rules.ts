@@ -1,6 +1,6 @@
 import {
   CharterRules, CharterVersion, CreditReservation, FoundingKey, Fraction, Mission, OrgState, ProofGoal, Proposal, ProposalAction,
-  RewardTier, VentureStage, Vote,
+  VentureStage, Vote,
 } from './types';
 
 export const INITIAL_CREDITS = 10_000;
@@ -12,8 +12,6 @@ export const DEFAULT_RULES: CharterRules = {
   ordinaryThreshold: { num: 1, den: 2, strict: true },
   constitutionalThreshold: { num: 2, den: 3, strict: false },
   quorum: { num: 1, den: 2 },
-  rewardTiersTenths: { small: 20, medium: 50, large: 100, exceptional: 200 },
-  rewardReserveCapTenths: 900,
   creditPrices: { modelCall: 1, pageRead: 2, webSearch: 5 },
   runCaps: { toolCalls: 10, modelCalls: 20, minutes: 10 },
   dailySearchCap: 100,
@@ -152,14 +150,7 @@ export function outstandingUnits(state: OrgState): number {
   return state.shareJournal.reduce((s, e) => s + e.unitsDelta, 0);
 }
 
-export function reserveRemaining(state: OrgState): number {
-  const r = state.rewardReserve;
-  return r.capUnits - r.reservedUnits - r.issuedUnits;
-}
 
-export function tierUnits(rules: CharterRules, tier: RewardTier): number {
-  return tier === 'none' ? 0 : rules.rewardTiersTenths[tier];
-}
 
 export function formatShares(units: number): string {
   const whole = Math.trunc(units / UNITS_PER_SHARE);

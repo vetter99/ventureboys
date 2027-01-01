@@ -2,7 +2,7 @@ import { Component, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import {
-  ACTION_LABELS, CharterRules, FOUNDING_TITLES, describeFoundingValue, STAGE_LABELS, TIER_LABELS, VoteChoice, describeEffect, describeFraction, formatShares, tally,
+  ACTION_LABELS, CharterRules, FOUNDING_TITLES, describeFoundingValue, STAGE_LABELS, VoteChoice, describeEffect, describeFraction, formatShares, tally,
 } from '@cw/domain';
 import { Store } from '../../core/store';
 import { SHARED_PIPES, safeUrl, statusTone, TERMS } from '../../core/format';
@@ -70,12 +70,6 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
                     <dt>Venture</dt><dd>{{ store.ventureName(p.action.ventureId) }}</dd>
                     <dt>Move to</dt><dd>{{ stageLabels[p.action.toStage] }}</dd>
                     @if (p.action.pivotHypothesis) { <dt>New hypothesis</dt><dd>{{ p.action.pivotHypothesis }}</dd> }
-                  }
-                  @case ('REWARD_EXCEPTION') {
-                    <dt>Task</dt><dd>{{ p.action.task.title }}</dd>
-                    <dt>Instructions</dt><dd>{{ p.action.task.instructions }}</dd>
-                    <dt>Evidence</dt><dd>{{ p.action.task.evidenceRequirements }}</dd>
-                    <dt>Reward</dt><dd>{{ p.action.rewardTenths | sh }} ({{ tierLabels.exceptional }})</dd>
                   }
                   @case ('FOUNDING_DECISION') {
                     <dt>Decision</dt><dd>{{ foundingTitles[p.action.value.key] }}</dd>
@@ -208,7 +202,6 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
                   <p class="muted small">The approved action ran once.</p>
                   @if (p.action.kind === 'CREATE_VENTURE' || p.action.kind === 'CHANGE_VENTURE_STAGE') { <a routerLink="/records/venture" class="small">Open venture →</a> }
                   @if (p.action.kind === 'FOUNDING_DECISION') { <a [routerLink]="store.foundingComplete() ? '/records/venture' : '/founding'" class="small">{{ store.foundingComplete() ? 'Founding complete. Workers are starting →' : 'Next founding decision →' }}</a> }
-                  @if (p.action.kind === 'REWARD_EXCEPTION') { <a routerLink="/tasks" class="small">Open human tasks →</a> }
                   @if (p.action.kind === 'AUTHORIZE_BUDGET') { <a routerLink="/records/shares" class="small">Open finances →</a> }
                 }
               </section>
@@ -244,7 +237,6 @@ export class ProposalDetailPage {
 
   protected actionLabels = ACTION_LABELS;
   protected stageLabels = STAGE_LABELS;
-  protected tierLabels = TIER_LABELS;
   protected link = safeUrl;
   protected foundingTitles = FOUNDING_TITLES;
   protected describeFounding = describeFoundingValue;
@@ -283,8 +275,6 @@ export class ProposalDetailPage {
     add('ordinaryThreshold', 'Ordinary threshold', describeFraction);
     add('constitutionalThreshold', 'Constitutional threshold', describeFraction);
     add('quorum', 'Quorum', q => `${q.num}/${q.den}`);
-    add('rewardTiersTenths', 'Reward tiers (shares)', r => `${formatShares(r.small)} / ${formatShares(r.medium)} / ${formatShares(r.large)} / ${formatShares(r.exceptional)}`);
-    add('rewardReserveCapTenths', 'Reward reserve', u => `${formatShares(u)} shares`);
     add('creditPrices', 'Credit prices (model / page / search)', c => `${c.modelCall} / ${c.pageRead} / ${c.webSearch}`);
     add('runCaps', 'Run caps (tools / model / min)', c => `${c.toolCalls} / ${c.modelCalls} / ${c.minutes}`);
     add('dailySearchCap', 'Daily search cap', n => String(n));

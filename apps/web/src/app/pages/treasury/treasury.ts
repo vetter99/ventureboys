@@ -130,7 +130,6 @@ export class TreasuryPage {
   protected remaining = outstanding;
 
   protected c = this.store.credits;
-  protected reserve = computed(() => this.store.state().rewardReserve);
   protected reservations = computed(() => [...this.store.state().reservations].reverse());
   protected journal = computed(() => [...this.store.state().creditJournal].reverse().filter(e => this.crFilter() === 'all' || e.type === this.crFilter()));
   protected shareJournal = computed(() => [...this.store.state().shareJournal].reverse());
@@ -140,10 +139,6 @@ export class TreasuryPage {
       const units = memberUnits(this.store.state(), m.id);
       return { ...m, units, raw: total ? (units / total) * 100 : 0, pct: this.fmtPct(units, total) };
     });
-  });
-  protected reservePct = computed(() => {
-    const r = this.reserve();
-    return r.capUnits ? { issued: (r.issuedUnits / r.capUnits) * 100, reserved: (r.reservedUnits / r.capUnits) * 100 } : { issued: 0, reserved: 0 };
   });
 
   private fmtPct(part: number, whole: number) {

@@ -369,7 +369,7 @@ export class FoundingPage implements OnInit {
       return;
     }
     const ok = await this.store.dispatch({ type: 'SubmitProfileTask', taskId: t.id, profile: this.profileDraft }, 'Profile saved. Workers are preparing recommendations for your founding decisions.');
-    // Solo, there is no one else to review it; record it as self-verified and issue the reward.
+    // Solo, there is no one else to review it; record it as self-verified.
     if (ok && this.soloOwner()) await this.store.dispatch({ type: 'VerifyHumanTask', taskId: t.id });
   }
 

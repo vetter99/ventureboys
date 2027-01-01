@@ -14,8 +14,6 @@ export interface CharterRules {
   ordinaryThreshold: Fraction;
   constitutionalThreshold: Fraction;
   quorum: { num: number; den: number };
-  rewardTiersTenths: { small: number; medium: number; large: number; exceptional: number };
-  rewardReserveCapTenths: number;
   creditPrices: { modelCall: number; pageRead: number; webSearch: number };
   runCaps: { toolCalls: number; modelCalls: number; minutes: number };
   dailySearchCap: number;
@@ -207,7 +205,6 @@ export type ProposalAction =
   | { kind: 'CREATE_VENTURE'; venture: VentureDraft; budget: number }
   | { kind: 'AUTHORIZE_BUDGET'; scope: 'venture' | 'operations'; amount: number; allowedUse: string; expiresInDays: number | null }
   | { kind: 'CHANGE_VENTURE_STAGE'; ventureId: string; toStage: VentureStage; pivotHypothesis: string | null }
-  | { kind: 'REWARD_EXCEPTION'; task: TaskDraft; rewardTenths: number }
   | { kind: 'AMEND_CHARTER'; changes: CharterChanges }
   | { kind: 'FOUNDING_DECISION'; value: FoundingValue }
   | { kind: 'SET_PROOF_GOAL'; ventureId: string; goal: ProofGoal }
@@ -313,11 +310,6 @@ export interface ShareEntry {
   at: ISODate;
 }
 
-export interface RewardReserve {
-  capUnits: number;
-  reservedUnits: number;
-  issuedUnits: number;
-}
 
 export interface Venture {
   id: string;
@@ -367,8 +359,6 @@ export interface Artifact {
   createdAt: ISODate;
 }
 
-/** 'none': tasks owners create for themselves carry no share reward (D46). */
-export type RewardTier = 'none' | 'small' | 'medium' | 'large' | 'exceptional';
 export type HumanTaskState = 'open' | 'claimed' | 'submitted' | 'verified' | 'rejected' | 'cancelled';
 
 export interface HumanTask {
@@ -377,8 +367,6 @@ export interface HumanTask {
   title: string;
   instructions: string;
   evidenceRequirements: string;
-  tier: RewardTier;
-  rewardUnits: number;
   state: HumanTaskState;
   assigneeId: string | null;
   evidence: string | null;
@@ -532,7 +520,7 @@ export interface AgentRun {
 /** The only ways the agent can affect state. Every one passes the policy gate. */
 export type AgentOutput =
   | { type: 'draft_proposal'; input: ProposalInput; selfReviewNotes: string }
-  | { type: 'request_human_task'; task: TaskDraft; tier: 'small' | 'medium' | 'large' }
+  | { type: 'request_human_task'; task: TaskDraft }
   | { type: 'ask_question'; prompt: string; options: string[] }
   | { type: 'record_finding'; label: 'web_sourced' | 'hypothesis'; statement: string; sourceUrl: string | null }
   | { type: 'create_artifact'; title: string; artifactType: string; content: string }
@@ -582,7 +570,6 @@ export interface OrgState {
   reservations: CreditReservation[];
   creditJournal: CreditEntry[];
   shareJournal: ShareEntry[];
-  rewardReserve: RewardReserve;
   ventures: Venture[];
   findings: Finding[];
   artifacts: Artifact[];

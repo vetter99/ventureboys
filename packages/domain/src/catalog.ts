@@ -1,4 +1,4 @@
-import { AchievementKey, ActionKind, AgentPurpose, WorkerJob, WorkerStyle, FoundingKey, FoundingValue, Mission, ProofGoal, ProposalAction, RewardTier, VentureStage, ModelTier } from './types';
+import { AchievementKey, ActionKind, AgentPurpose, WorkerJob, WorkerStyle, FoundingKey, FoundingValue, Mission, ProofGoal, ProposalAction, VentureStage, ModelTier } from './types';
 
 export interface AchievementDef {
   key: AchievementKey;
@@ -41,7 +41,6 @@ export const ACTION_LABELS: Record<ActionKind, string> = {
   CREATE_VENTURE: 'Create venture',
   AUTHORIZE_BUDGET: 'Authorize budget',
   CHANGE_VENTURE_STAGE: 'Change venture stage',
-  REWARD_EXCEPTION: 'Rewarded task',
   AMEND_CHARTER: 'Amend charter',
   FOUNDING_DECISION: 'Founding decision',
   SET_PROOF_GOAL: 'Proof goal',
@@ -52,20 +51,12 @@ export const ACTION_HELP: Record<ActionKind, string> = {
   CREATE_VENTURE: 'Start a new venture and reserve its research budget. Only one venture can be active at a time.',
   AUTHORIZE_BUDGET: 'Reserve more credits for the active venture or for operations.',
   CHANGE_VENTURE_STAGE: 'Move the venture to another stage, pivot its hypothesis, pause, stop or complete it.',
-  REWARD_EXCEPTION: 'Publish a human task that pays a share reward. Tasks you create yourself pay nothing; a reward needs the owners\u2019 approval.',
-  AMEND_CHARTER: 'Change governance rules, rewards or worker limits. Needs the higher constitutional threshold.',
+  AMEND_CHARTER: 'Change governance rules or worker limits. Needs the higher constitutional threshold.',
   FOUNDING_DECISION: 'One of the three founding decisions. Made on the Getting started page.',
   SET_PROOF_GOAL: 'Change how much customer proof the venture needs before the owners can vote to build it.',
   RECORD_DECISION: 'Record a decision. Nothing executes automatically.',
 };
 
-export const TIER_LABELS: Record<RewardTier, string> = {
-  none: 'No reward',
-  small: 'Small',
-  medium: 'Medium',
-  large: 'Large',
-  exceptional: 'Approved by vote',
-};
 
 /** Plain-language statement of what an approval does — and what it does not. */
 export function describeEffect(a: ProposalAction, ventureName: (id: string) => string): { does: string[]; doesNot: string[] } {
@@ -88,11 +79,6 @@ export function describeEffect(a: ProposalAction, ventureName: (id: string) => s
       if (a.toStage === 'STOPPED' || a.toStage === 'COMPLETED') does.push('Archives the venture, releases its unused credits and cancels its open human tasks.');
       return { does, doesNot: ['Does not reserve new credits.', 'Does not change ownership.'] };
     }
-    case 'REWARD_EXCEPTION':
-      return {
-        does: [`Publishes the human task “${a.task.title}” with a ${(a.rewardTenths / 10).toLocaleString('en-US')} shares reward reserved from the reward reserve.`],
-        doesNot: ['Does not issue shares until the task’s evidence is verified.'],
-      };
     case 'AMEND_CHARTER':
       return {
         does: ['Creates a new charter version with the listed changes, effective immediately.'],
@@ -369,9 +355,6 @@ export const MAX_DAILY_CAP_USD = 100;
 /** Automatic (not owner-asked) runs on hosted tiers per day. The overall limit is AUTO_RUNS_PER_DAY. */
 export const HOSTED_AUTO_RUNS_PER_DAY = 4;
 /** Shown when hosted workers pause for the day. */
-/** D68: human tasks pay no share reward for now, while a fairer way to pay the owners who do the most work is designed. */
-export const TASK_REWARDS_ON = false;
-
 export const SPEND_CAP_MESSAGE = 'Daily spend cap reached, resumes tomorrow.';
 
 /**

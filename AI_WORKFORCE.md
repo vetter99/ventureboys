@@ -82,8 +82,8 @@ The agent cannot call domain commands. It emits typed outputs that the **policy 
 | Output | Effect if accepted |
 |---|---|
 | `draft_proposal` | Creates a DRAFT proposal carrying one typed action (see CONSTITUTION §2), rationale, citations, CR request, risks, success and stop criteria, and self-review notes |
-| `request_human_task` | Creates a human task at a predeclared reward tier (see CONSTITUTION §4) within the current approved scope. Exceptional-tier rewards need a `REWARD_EXCEPTION` proposal |
-| `ask_question` | Asks the founder a **Question** (options or free text). No reward. The run can continue or finish with outcome `needs_input` |
+| `request_human_task` | Creates a human task within the current approved scope. Tasks pay no shares (D68). Exceptional-tier rewards need a `REWARD_EXCEPTION` proposal |
+| `ask_question` | Asks the founder a **Question** (options or free text). The run can continue or finish with outcome `needs_input` |
 | `record_finding` | Adds a finding to the active venture, labeled `web-sourced` (with URL), `founder-evidence` (with human task or question reference) or `hypothesis` (no source) |
 | `create_artifact` | Saves a document (interview script, competitor table, landing page copy, MVP outline) to the venture |
 | `report_blocker` | Records why the run can't continue and what the human needs to do |

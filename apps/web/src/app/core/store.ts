@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import {
-  Command, FOUNDING_KEYS, OrgState, activeVenture, creditSummary, currentCharter, emptyState, memberUnits, outstandingUnits, reserveRemaining, jobTitle,
+  Command, FOUNDING_KEYS, OrgState, activeVenture, creditSummary, currentCharter, emptyState, memberUnits, outstandingUnits, jobTitle,
 } from '@cw/domain';
 import { Toasts } from './toasts';
 
@@ -54,7 +54,6 @@ export class Store {
     const total = this.totalUnits();
     return total ? `${((this.myUnits() / total) * 100).toFixed(2).replace(/\.?0+$/, '')}%` : '0%';
   });
-  readonly reserveLeft = computed(() => reserveRemaining(this.state()));
   readonly activeVenture = computed(() => activeVenture(this.state()));
 
   readonly drafts = computed(() => this.state().proposals.filter(p => p.status === 'DRAFT'));

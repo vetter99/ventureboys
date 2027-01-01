@@ -298,7 +298,7 @@ export function toProposalOutput(a: Args, state: OrgState, notes: string): Agent
 
 export function toSimpleOutput(name: string, a: Args): AgentOutput | null {
   switch (name) {
-    case 'request_human_task': return { type: 'request_human_task', tier: (['small', 'medium', 'large'].includes(s(a, 'tier')) ? s(a, 'tier') : 'medium') as 'small', task: { title: s(a, 'title'), instructions: s(a, 'instructions'), evidenceRequirements: s(a, 'evidence_required') } };
+    case 'request_human_task': return { type: 'request_human_task', task: { title: s(a, 'title'), instructions: s(a, 'instructions'), evidenceRequirements: s(a, 'evidence_required') } };
     case 'ask_question': return { type: 'ask_question', prompt: s(a, 'question'), options: Array.isArray(a['options']) ? (a['options'] as unknown[]).map(String) : [] };
     case 'record_finding': return { type: 'record_finding', label: s(a, 'label') === 'hypothesis' ? 'hypothesis' : 'web_sourced', statement: s(a, 'statement'), sourceUrl: s(a, 'source_url') || null };
     case 'create_artifact': return { type: 'create_artifact', title: s(a, 'title'), artifactType: s(a, 'type') || 'Notes', content: s(a, 'content') };

@@ -51,7 +51,7 @@ type TaskTab = 'open' | 'progress' | 'done';
             <article class="card stack" [attr.aria-labelledby]="'t-' + t.id">
               <div class="row between">
                 <h3 [id]="'t-' + t.id">{{ t.title }}</h3>
-                <div class="row small">@if (t.rewardUnits) { <span class="chip accent">{{ t.rewardUnits | sh }}</span> }<span class="chip" [class.good]="t.state === 'verified'" [class.bad]="t.state === 'rejected'" [class.info]="t.state === 'submitted'">{{ stateText(t) }}</span>@if (t.workerId) { <span class="faint">Requested by {{ store.workerName(t.workerId) }}</span> }</div>
+                <div class="row small"><span class="chip" [class.good]="t.state === 'verified'" [class.bad]="t.state === 'rejected'" [class.info]="t.state === 'submitted'">{{ stateText(t) }}</span>@if (t.workerId) { <span class="faint">Requested by {{ store.workerName(t.workerId) }}</span> }</div>
               </div>
               <dl class="facts small">
                 <dt>Instructions</dt><dd>{{ t.instructions }}</dd>
@@ -90,7 +90,7 @@ type TaskTab = 'open' | 'progress' | 'done';
                   } @else {
                   @if (t.assigneeId === store.founder()?.id) { <p class="notice small">Solo mode: you're verifying your own work. That's recorded as <strong>&nbsp;self-verified</strong>. Once friends join, someone else has to verify it.</p> }
                   <label class="field"><span class="small">Note <span class="field-hint">required to send back or reject</span></span><textarea [(ngModel)]="notes[t.id]" [name]="'note' + t.id" rows="2"></textarea></label>
-                  <div class="row"><button class="good small" (click)="verify(t)">{{ t.rewardUnits ? 'Verify & issue ' + (t.rewardUnits | sh) : 'Verify' }}</button>
+                  <div class="row"><button class="good small" (click)="verify(t)">Verify</button>
                     <button class="small" (click)="revise(t)">Request revision</button>
                     @if (t.special !== 'founder_profile') { <button class="danger small" (click)="reject(t)">Reject</button> }</div>
                   }
@@ -208,7 +208,7 @@ export class TasksPage implements OnInit {
 
   protected claim(t: HumanTask) { void this.store.dispatch({ type: 'ClaimHumanTask', taskId: t.id }, 'Task claimed.'); }
   protected cancelTask(t: HumanTask) { void this.store.dispatch({ type: 'CancelHumanTask', taskId: t.id }, 'Task cancelled.'); }
-  protected verify(t: HumanTask) { void this.store.dispatch({ type: 'VerifyHumanTask', taskId: t.id }, t.rewardUnits ? `Verified. ${t.rewardUnits / 10} ${t.rewardUnits === 10 ? 'share' : 'shares'} issued.` : 'Verified.'); }
+  protected verify(t: HumanTask) { void this.store.dispatch({ type: 'VerifyHumanTask', taskId: t.id }, 'Verified.'); }
   protected async revise(t: HumanTask) {
     if (await this.store.dispatch({ type: 'RequestRevision', taskId: t.id, note: this.notes[t.id] ?? '' }, 'Sent back for revision.')) delete this.notes[t.id];
   }
