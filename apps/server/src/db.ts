@@ -48,7 +48,21 @@ export class Db {
     this.put('last-visit', iso);
   }
 
+  /** Secrets (D60: the Claude API key). Server-only: never in org state, prompts, logs or the browser. */
+  getSecret(name: string): string | null {
+    return this.get(`secret:${name}`);
+  }
+
+  setSecret(name: string, value: string) {
+    this.put(`secret:${name}`, value);
+  }
+
+  deleteSecret(name: string) {
+    this.db.prepare('DELETE FROM kv WHERE key = ?').run(`secret:${name}`);
+  }
+
+  /** Starting over keeps the saved secrets; disconnect removes those. */
   clear() {
-    this.db.exec('DELETE FROM kv');
+    this.db.exec("DELETE FROM kv WHERE key NOT LIKE 'secret:%'");
   }
 }

@@ -3,7 +3,7 @@ import { Command, OrgState, emptyState, execute, tickDue, upgradeState } from '@
 import { Db } from './db';
 
 export type ServerEvent =
-  | { type: 'state'; state: OrgState }
+  | { type: 'state'; state: OrgState; rev: number }
   | { type: 'activity'; runId: string | null; text: string };
 
 /**
@@ -12,8 +12,10 @@ export type ServerEvent =
  * are no interleaved writes. Every change is persisted, then broadcast.
  */
 export class Store {
-  private db = new Db();
+  readonly db = new Db();
   private listeners = new Set<(e: ServerEvent) => void>();
+  /** Grows with every state change (time-based, so it keeps growing across restarts). Clients drop older states. */
+  rev = Date.now();
   state: OrgState;
 
   constructor() {
@@ -35,7 +37,8 @@ export class Store {
     });
     this.db.saveState(next);
     this.state = next;
-    this.emit({ type: 'state', state: next });
+    this.rev = Math.max(this.rev + 1, Date.now());
+    this.emit({ type: 'state', state: next, rev: this.rev });
     return next;
   }
 
@@ -53,7 +56,8 @@ export class Store {
     this.db.clear();
     this.state = emptyState();
     this.db.setLastVisit(new Date().toISOString());
-    this.emit({ type: 'state', state: this.state });
+    this.rev = Math.max(this.rev + 1, Date.now());
+    this.emit({ type: 'state', state: this.state, rev: this.rev });
   }
 
   activity(runId: string | null, text: string) {

@@ -1,8 +1,9 @@
-import { AgentOutcome, AgentOutput, AgentRun, DomainError, currentCharter, outstanding } from '@cw/domain';
+import { AgentOutcome, AgentOutput, AgentRun, DomainError, SPEND_CAP_MESSAGE, currentCharter, modelSpend, runModelPlan, tierDef, usageCost } from '@cw/domain';
 import { Store } from '../store';
 import { FetchBlocked, readPage } from './fetcher';
-import { ChatMessage, ModelError, ModelProvider } from './model';
-import { REVIEW_SCHEMA, SYSTEM_PROMPT, TOOLS, buildContext, reviewPrompt, toProposalOutput, toSimpleOutput } from './prompts';
+import { ChatMessage, ModelError, ModelUsageTokens } from './model';
+import { ModelHub } from './models';
+import { REVIEW_SCHEMA, SYSTEM_PROMPT, buildContext, reviewPrompt, toProposalOutput, toSimpleOutput, toolsFor } from './prompts';
 import { SearchUnavailable, braveSearch, checkQuery } from './search';
 
 class Stop extends Error {
@@ -24,16 +25,29 @@ function parseArgs(raw: unknown): Record<string, unknown> {
  * before every metered call; caps end the run; pause/cancel stop it at the
  * next step boundary.
  */
-export async function runAgent(store: Store, model: ModelProvider, runId: string, signal: AbortSignal): Promise<void> {
+export async function runAgent(store: Store, hub: ModelHub, runId: string, signal: AbortSignal): Promise<void> {
   const started = Date.now();
   const run = (): AgentRun => store.state.agentRuns.find(r => r.id === runId)!;
+  // D60: the worker's tier picks the model, decided once, up front. No silent switch to another paid model.
+  const plan = runModelPlan(store.state, runId, new Date().toISOString());
+  const tier = plan.ok ? plan.tier : 'local';
+  const hosted = tier !== 'local';
+  const model = hub.forTier(tier);
+  const def = tierDef(tier);
+  const record = (u: ModelUsageTokens | undefined) => {
+    if (!hosted || !u) return;
+    try { store.dispatch({ type: 'RecordModelUsage', runId, workerId: run()?.workerId ?? null, tier, ...u }); } catch (e) { console.error(e); }
+  };
   const rules = () => currentCharter(store.state).rules;
   let modelCalls = 0;
   let toolCalls = 0;
   let nudges = 0;
   const researched: string[] = [];
   const revised = new Set<string>();
-  const tally = { saved: 0, refused: 0, heldBack: 0, drafts: 0, ideas: 0 };
+  const tally = { saved: 0, refused: 0, heldBack: 0, drafts: 0, ideas: 0, built: 0, sharpened: 0 };
+  // D59: building a page needs a bigger context window and more time per answer.
+  const building = run().purpose === 'build';
+  const runMinutes = () => (building ? Math.max(rules().runCaps.minutes, 25) : rules().runCaps.minutes);
   let finishNudged = false;
   const uncheckedAtStart = (store.state.ideas ?? []).filter(i => i.state === 'candidate' && !i.check).map(i => i.id);
   const checkedNow = (id: string) => !!store.state.ideas.find(i => i.id === id)?.check;
@@ -47,15 +61,13 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
     const r = run();
     if (!r || r.state !== 'running') throw new Stop('cancelled', 'Cancelled.');
     if (store.state.organization?.agentPaused) throw new Stop('interrupted', 'Paused by you. Retry to continue.');
-    if (Date.now() - started > rules().runCaps.minutes * 60_000) throw new Stop('cap_reached', `Reached the ${rules().runCaps.minutes}-minute limit for one run.`);
+    if (Date.now() - started > runMinutes() * 60_000) throw new Stop('cap_reached', `Reached the ${runMinutes()}-minute limit for one run.`);
   };
 
-  const affordable = (cost: number) => {
-    const res = store.state.reservations.find(x => x.id === run().reservationId);
-    return !!res && res.state === 'active' && outstanding(res) >= cost;
-  };
+  // D55: credits are switched off for now; runs are limited by the per-run caps and the daily search cap.
+  const affordable = (_cost: number) => true;
 
-  const step = (kind: 'model' | 'search' | 'read_page' | 'review' | 'output' | 'note', input: string, result: string, cost: number, status: 'ok' | 'refused' | 'error' = 'ok') => {
+  const step = (kind: 'model' | 'plan' | 'search' | 'read_page' | 'review' | 'output' | 'note', input: string, result: string, cost: number, status: 'ok' | 'refused' | 'error' = 'ok') => {
     try {
       store.dispatch({ type: 'RecordAgentStep', runId, step: { kind, input, result, status }, cost });
     } catch (e) {
@@ -67,12 +79,26 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
 
   const callModel = async (messages: ChatMessage[], label: string, format?: Record<string, unknown>) => {
     checkpoint();
-    const price = rules().creditPrices.modelCall;
+    const price = 0;
     if (modelCalls >= rules().runCaps.modelCalls) throw new Stop('cap_reached', `Reached the limit of ${rules().runCaps.modelCalls} model calls for one run.`);
     if (!affordable(price)) throw new Stop('budget_exhausted', 'The approved budget for this work is used up. Approve more budget to continue.');
+    if (hosted) {
+      // D60: estimate before every hosted call (about 3.5 characters a token, plus a typical answer) and stop at the daily cap.
+      const inTokens = Math.ceil(JSON.stringify(messages).length / 3.5);
+      const estimate = usageCost(tier, { inputTokens: inTokens, outputTokens: building ? 12_000 : 2_000, cacheReadTokens: 0, cacheWriteTokens: 0 });
+      const spend = modelSpend(store.state, new Date().toISOString());
+      if (spend.today + estimate > spend.capUsd) throw new Stop('blocked', SPEND_CAP_MESSAGE);
+    }
     modelCalls++;
     say(label);
-    const reply = await model.chat(messages, format ? { format, signal } : { tools: TOOLS, signal });
+    let reply: ChatMessage;
+    try {
+      reply = await model.chat(messages, format ? { format, signal, maxTokens: 4_000 } : { tools: toolsFor(run().purpose), signal, ...(building ? { numCtx: 24_576, timeoutMs: 900_000, maxTokens: 32_000 } : {}) });
+    } catch (e) {
+      record((e as { usage?: ModelUsageTokens }).usage);
+      throw e;
+    }
+    record(reply.usage);
     step(format ? 'review' : 'model', label, reply.tool_calls?.length ? reply.tool_calls.map(t => t.function.name).join(', ') : reply.content.slice(0, 500), price);
     return reply;
   };
@@ -84,6 +110,8 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
       if (output.type !== 'report_blocker') tally.saved++;
       if (output.type === 'draft_proposal') tally.drafts++;
       if (output.type === 'suggest_idea') tally.ideas++;
+      if (output.type === 'build_page') tally.built++;
+      if (output.type === 'sharpen_idea') tally.sharpened++;
       return 'Saved.';
     } catch (e) {
       if (!(e instanceof DomainError)) throw e;
@@ -100,10 +128,17 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
   ];
 
   try {
+    if (!plan.ok) throw new Stop('blocked', plan.reason);
+    step('note', 'Model', `${def.name}: ${def.modelLabel}${plan.fellBack ? ` (${plan.fellBack})` : ''}`, 0);
+    if (plan.fellBack) say(plan.fellBack);
     for (;;) {
       const reply = await callModel(messages, modelCalls === 0 ? 'Thinking about the task…' : 'Thinking…');
       messages.push(reply);
       const calls = reply.tool_calls ?? [];
+      // D54: the worker's own words about what it is doing next, shown live to the owners.
+      const said = reply.content.replace(/<think>[\s\S]*?<\/think>/g, '')
+        .replace(/```(?:html)?[\s\S]*?(```|$)/gi, m => `[wrote the page: ${m.split('\n').length} lines]`).trim();
+      if (said && calls.length) { step('plan', 'Plan', said.slice(0, 800), 0); say(said.slice(0, 200)); }
       let revisionRequested = false;
       if (!calls.length) {
         if (++nudges > 2) throw new Stop('needs_decision', reply.content.slice(0, 1500) || 'The agent stopped without a summary.');
@@ -118,7 +153,7 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
 
         if (name === 'web_search' || name === 'read_page') {
           const r = rules();
-          const price = name === 'web_search' ? r.creditPrices.webSearch : r.creditPrices.pageRead;
+          const price = 0;
           if (toolCalls >= r.runCaps.toolCalls) {
             result = `Tool limit reached (${r.runCaps.toolCalls} per run). Produce your outputs now and finish.`;
           } else if (!affordable(price)) {
@@ -180,6 +215,19 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
             if (revised.size) tally.heldBack = Math.max(0, tally.heldBack - 1);
             result = persist(toProposalOutput(args, store.state, notes));
           }
+        } else if (name === 'save_page') {
+          // The page comes from the ```html block in this reply (or the latest one written this run).
+          const fenced = (txt: string) => [...txt.matchAll(/```html\s*([\s\S]*?)(```|$)/gi)].map(m => m[1]).pop() ?? (/<html[\s\S]*<\/html>/i.exec(txt)?.[0] ?? null);
+          let html = typeof args['html'] === 'string' ? String(args['html']) : fenced(reply.content);
+          for (let i = messages.length - 1; !html && i >= 0; i--) if (messages[i].role === 'assistant') html = fenced(messages[i].content);
+          if (!html) result = 'No page found. Write the complete page in a single ```html code block in your message, then call save_page again.';
+          else { say('Saving the new version'); result = persist({ type: 'build_page', html, summary: String(args['summary'] ?? '') }); }
+        } else if (name === 'finish' && building && tally.built === 0 && !finishNudged) {
+          finishNudged = true;
+          result = 'Not finished yet: write the complete page in a ```html code block, then call save_page. Then finish.';
+        } else if (name === 'finish' && run().purpose === 'validate_idea' && tally.sharpened === 0 && !finishNudged) {
+          finishNudged = true;
+          result = 'Not finished yet: call sharpen_idea with your sharpened version of the founders\u2019 idea, then finish.';
         } else if (name === 'finish' && run().purpose === 'check_ideas' && uncheckedAtStart.some(id => !checkedNow(id))) {
           result = `Not finished yet: still call check_idea for ids: ${uncheckedAtStart.filter(id => !checkedNow(id)).join(', ')}. Then call finish.`;
         } else if (name === 'finish' && run().purpose === 'discover' && tally.ideas === 0 && !finishNudged) {
@@ -198,7 +246,7 @@ export async function runAgent(store: Store, model: ModelProvider, runId: string
           if (out) { say(`Saving: ${name.replace(/_/g, ' ')}`); result = persist(out, args); }
           else result = `Unknown tool "${name}". Use only the tools provided.`;
         }
-        messages.push({ role: 'tool', tool_name: name, content: result });
+        messages.push({ role: 'tool', tool_name: name, tool_call_id: call.id, content: result });
       }
     }
   } catch (e) {

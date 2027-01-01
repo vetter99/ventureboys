@@ -9,7 +9,8 @@ import { Store } from '../../core/store';
 import { founderFitFrom } from '../../core/founder-defaults';
 import { SHARED_PIPES } from '../../core/format';
 
-const KINDS: ActionKind[] = ['AUTHORIZE_BUDGET', 'CHANGE_VENTURE_STAGE', 'REWARD_EXCEPTION', 'AMEND_CHARTER', 'RECORD_DECISION'];
+// D55: credits are off, so no budget proposals for now.
+const KINDS: ActionKind[] = ['CHANGE_VENTURE_STAGE', 'REWARD_EXCEPTION', 'AMEND_CHARTER', 'RECORD_DECISION'];
 const THRESHOLDS: Fraction[] = [
   { num: 1, den: 2, strict: true }, { num: 3, den: 5, strict: false }, { num: 2, den: 3, strict: false },
   { num: 3, den: 4, strict: false }, { num: 1, den: 1, strict: false },
@@ -97,7 +98,7 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
                     <label class="field full"><span>New hypothesis</span><textarea [(ngModel)]="st.pivotHypothesis" name="spivoth" rows="2"></textarea></label>
                   }
                 </div>
-                <p class="faint small">Stopping or completing archives the venture, releases its unused credits and cancels its open human tasks.</p>
+                <p class="faint small">Stopping or completing archives the venture, cancels its open human tasks.</p>
               } @else {
                 <div class="notice">There is no active venture to change. <a routerLink="/venture">Choose one from the idea pool.</a></div>
               }
@@ -147,9 +148,9 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
         <div class="form-grid">
           <label class="field full"><span>Title</span><input type="text" [(ngModel)]="title" name="title" maxlength="140" /></label>
           <label class="field full"><span>Summary <span class="field-hint">One or two sentences</span></span><textarea [(ngModel)]="summary" name="summary" rows="2" maxlength="1000"></textarea></label>
-          <label class="field full"><span>Rationale</span><textarea [(ngModel)]="rationale" name="rationale" rows="4"></textarea></label>
+          <label class="field full"><span>Evidence for <span class="field-hint">why vote yes</span></span><textarea [(ngModel)]="rationale" name="rationale" rows="4"></textarea></label>
           <label class="field full"><span>Citations <span class="field-hint">One per line: URLs or task evidence. Uncited claims should be marked as assumptions.</span></span><textarea [(ngModel)]="citations" name="citations" rows="3"></textarea></label>
-          <label class="field full"><span>Risks</span><textarea [(ngModel)]="risks" name="risks" rows="2"></textarea></label>
+          <label class="field full"><span>Evidence against <span class="field-hint">risks and reasons to vote no</span></span><textarea [(ngModel)]="risks" name="risks" rows="2"></textarea></label>
           <label class="field"><span>Success criteria</span><textarea [(ngModel)]="successCriteria" name="succ" rows="2"></textarea></label>
           <label class="field"><span>Stop / pivot criteria</span><textarea [(ngModel)]="stopCriteria" name="stop" rows="2"></textarea></label>
         </div>
@@ -196,7 +197,7 @@ export class ProposalNewPage implements OnInit {
   protected key = fkey;
   protected describe = describeFraction;
 
-  protected kind = signal<ActionKind>('AUTHORIZE_BUDGET');
+  protected kind = signal<ActionKind>('CHANGE_VENTURE_STAGE');
   protected source: ProposalSource = 'human';
   protected title = '';
   protected summary = '';

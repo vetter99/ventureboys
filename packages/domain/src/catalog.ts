@@ -1,4 +1,4 @@
-import { AchievementKey, ActionKind, FoundingKey, FoundingValue, Mission, ProofGoal, ProposalAction, RewardTier, VentureStage } from './types';
+import { AchievementKey, ActionKind, AgentPurpose, WorkerJob, WorkerStyle, FoundingKey, FoundingValue, Mission, ProofGoal, ProposalAction, RewardTier, VentureStage, ModelTier } from './types';
 
 export interface AchievementDef {
   key: AchievementKey;
@@ -15,9 +15,16 @@ export const ACHIEVEMENTS: AchievementDef[] = [
   { key: 'field_work', name: 'Field Work', description: 'Verified your first real-world human task.', locked: false },
   { key: 'evidence_based', name: 'Evidence-Based', description: 'Changed a venture stage backed by founder evidence.', locked: false },
   { key: 'pivot', name: 'Pivot', description: 'Authorized a pivot or a stop.', locked: false },
-  { key: 'first_dollar', name: 'First Dollar', description: 'Real revenue, reported by the founders. Coming later.', locked: true },
-  { key: 'break_even', name: 'Break Even', description: 'Real revenue covers real costs. Coming later.', locked: true },
-  { key: 'greater_good', name: 'Greater Good', description: 'Verified real-world impact. Coming later.', locked: true },
+  { key: 'first_build', name: 'First Build', description: 'Your team built the first version of your product.', locked: false },
+  { key: 'launched', name: 'Launched', description: 'A product is live on the internet for anyone to use. Coming when workers can ship.', locked: true },
+  { key: 'first_user', name: 'First Real User', description: 'Someone outside the organization uses the product. Coming when workers can ship.', locked: true },
+  { key: 'users_100', name: '100 Users', description: '100 real people have used the product. Coming when workers can ship.', locked: true },
+  { key: 'users_1000', name: '1,000 Users', description: '1,000 real people have used the product. Coming when workers can ship.', locked: true },
+  { key: 'page_one', name: 'Page One', description: 'The product shows up on the first page of Google for a search it targets. Coming when workers can ship.', locked: true },
+  { key: 'first_dollar', name: 'First Dollar', description: 'The product earns its first real dollar (ads, affiliate or a sale). Coming when workers can ship.', locked: true },
+  { key: 'month_100', name: '$100 Month', description: 'The product earns $100 in one calendar month. Coming when workers can ship.', locked: true },
+  { key: 'break_even', name: 'Break Even', description: 'Real revenue covers real costs. Coming when workers can ship.', locked: true },
+  { key: 'month_1000', name: '$1,000 Month', description: 'The product earns $1,000 in one calendar month. Coming when workers can ship.', locked: true },
 ];
 
 export const STAGE_LABELS: Record<VentureStage, string> = {
@@ -109,8 +116,6 @@ export function describeEffect(a: ProposalAction, ventureName: (id: string) => s
 
 export const MISSION_OPTIONS: { value: Mission; label: string; description: string }[] = [
   { value: 'for_profit', label: 'For-profit', description: 'A solid side business: steady profit from customers who pay for something we deliver online. Revenue is the clearest proof you created value.' },
-  { value: 'philanthropy', label: 'Philanthropy', description: 'Pursue measurable positive impact. Success is verified outcomes, not revenue.' },
-  { value: 'hybrid', label: 'Hybrid', description: 'Earn revenue and create impact. Harder to balance; be explicit about which wins in a conflict.' },
   { value: 'experimental', label: 'Experimental', description: 'Mainly learn and explore. Fine for a first season; revisit once something works.' },
 ];
 
@@ -128,16 +133,16 @@ export const FOUNDING_DECISIONS: FoundingDef[] = [
     key: 'mission', title: 'Mission', question: 'What does success mean for this organization?',
     why: 'Everything else (which ideas count, how progress is measured) depends on what you are optimizing for.',
     practice: [
-      'For a side business that means for-profit: a few customers paying every month is the least ambiguous proof.',
+      'For a side gig that means for-profit: real users and the first dollars from ads or payments are the clearest proof.',
       'Pick one primary mission. "A bit of everything" makes every later decision harder.',
     ],
   },
   {
-    key: 'focus_areas', title: 'Where we look', question: 'Which problems and communities do we know from the inside?',
-    why: 'Good business ideas are noticed, not brainstormed. They come from problems you have lived and people you know.',
+    key: 'focus_areas', title: 'Where we look', question: 'Which communities and interests do we know well?',
+    why: 'Good ideas are noticed, not brainstormed. They come from things you use and people you know.',
     practice: [
-      'Name communities and problems you know ("local businesses with outdated websites", "coaches who struggle to spot talent"), not industries ("sports tech").',
-      'Favor problems you can solve from a laptop: websites, software, automation, data. Skip anything that needs you on site.',
+      'Name specific communities and interests ("fantasy football players", "rec league basketball teams"), not industries ("sports tech").',
+      'Favor places where people already use online tools and search for answers: that is where a small product gets found.',
       'Beware ideas that sound plausible but nobody actually wants, and crowded ideas that many people have tried and failed at.',
     ],
   },
@@ -145,23 +150,22 @@ export const FOUNDING_DECISIONS: FoundingDef[] = [
     key: 'selection_criteria', title: 'Idea selection criteria', question: 'What must an idea have before we pursue it?',
     why: 'Deciding your filters before you fall in love with an idea is how you avoid fooling yourself.',
     practice: [
-      'A few customers who will pay now beat many people who mildly like it.',
-      'It has to fit your lives: online, a few hours a week, cheap to start.',
-      'Don\u2019t skip an idea just because it is boring. Boring businesses are often the solid ones.',
+      'Proof that people already search for it beats a clever idea nobody looks for.',
+      'Software has to do the work once it is live: no services, sales calls or heavy support.',
+      'Don\u2019t skip an idea just because it is boring. A plain, useful calculator can earn for years.',
     ],
   },
 ];
 
 export const DEFAULT_CRITERIA: string[] = [
-  'We can deliver it entirely online, with no in-person work',
-  'Someone would pay for it within the first month',
-  'It runs on a few hours a week around our day jobs',
-  'It costs little to start (a few hundred dollars at most)',
-  'We want this ourselves, or have watched people we know struggle with it',
-  'We can test it within 2 weeks with something small or done by hand',
-  'Real people describe the pain unprompted',
-  'It is not a crowded idea, or we know why we would win',
-];
+  'Software does all the work once it is live, with no service or sales work',
+  'People already search for it or ask for it online',
+  'It is one page that does one job, buildable in a weekend',
+  'It can earn from ads, affiliate links or a small payment',
+  'It costs almost nothing to run',
+  'The current options are clunky, outdated or buried in ads',
+  'We use it ourselves, or know the people who would',
+]
 
 const CRITERION_STOPWORDS = new Set(['a','an','the','it','we','our','us','can','would','for','with','within','no','of','to','is','or','and','at','most','on','in','be','by','that','this','something','someone','people','they','you','your','its']);
 const CRITERION_SYNONYMS: Record<string, string> = { little: 'low', cheap: 'low', startup: 'start', inexpensive: 'low', customer: 'pay', paid: 'pay' };
@@ -226,17 +230,155 @@ export interface Principle { title: string; text: string; source: string }
  * Paraphrased from Paul Graham, The Mom Test and bootstrapping advice.
  */
 export const BUSINESS_PRINCIPLES: Principle[] = [
-  { title: 'A solid side business, not a unicorn', text: 'Aim for steady profit from a small number of happy paying customers. Fundraising, hyper-growth and a big exit are not the goal.', source: 'Bootstrapping advice; Rob Walling, "Start Small, Stay Small"' },
-  { title: 'Delivered with technology', text: 'Favor businesses the owners can run entirely online: software, websites, automation, email and video calls. Avoid anything that needs the owners in person.', source: 'VentureBoys founding focus' },
-  { title: 'Fits around a day job', text: 'The business should run on a few hours a week per owner. Prefer work that can be done asynchronously and on your own schedule.', source: 'VentureBoys founding focus' },
-  { title: 'Get paid early', text: 'A customer paying, even a small amount, is the clearest proof. Charge from the start instead of growing first and earning later.', source: 'Paul Graham, "Ramen Profitable"' },
-  { title: 'Start with a service, productize later', text: 'Doing the work for a few clients (for example redoing their websites) teaches you the problem. Turn repeated work into templates or software once you see the pattern.', source: 'Rob Walling, "The Stair Step Approach to Bootstrapping"' },
-  { title: 'Make something people want', text: 'Build something a specific group wants badly enough to pay for. Measure that, not activity.', source: 'Y Combinator motto; Paul Graham' },
-  { title: 'Notice ideas, don\u2019t brainstorm them', text: 'The best ideas come from problems the owners have themselves or see up close at work, in hobbies and in their communities.', source: 'Paul Graham, "How to Get Startup Ideas"' },
-  { title: 'Avoid ideas nobody asked for', text: 'Ideas that sound plausible but no real person has asked for are the most common trap. Look for real pain described unprompted.', source: 'Paul Graham, "How to Get Startup Ideas"' },
-  { title: 'Have a specific customer in mind', text: 'Know exactly who pays ("independent gyms with outdated websites"), not "small businesses" or "everyone".', source: 'Paul Graham, "The 18 Mistakes That Kill Startups"' },
-  { title: 'Talk to customers', text: 'Ask about specific past behavior and what they already pay for. Count commitments (time, money), not compliments. Video calls, email and messages all count.', source: 'Rob Fitzpatrick, "The Mom Test"' },
-  { title: 'Don\u2019t fear boring work', text: 'Tedious, unglamorous problems are often open because others avoid them, and boring businesses can be very solid.', source: 'Paul Graham, "Schlep Blindness"' },
-  { title: 'Spend little', text: 'Keep costs near zero until customers pay. Use cheap, existing tools before building anything custom.', source: 'Paul Graham, "Default Alive or Default Dead?"' },
-  { title: 'Be good to customers', text: 'Be honest and do good work. Repeat customers and referrals are how a small business lasts.', source: 'Paul Graham, "Be Good"' },
+  { title: 'Software does the work', text: 'Build products that earn on their own once they are live: tools, calculators, templates, content sites, small apps. Avoid services, sales calls, in-person work and anything that needs heavy support.', source: 'VentureBoys principles' },
+  { title: 'A small, real win', text: 'Aim for real users and steady small income (ads, affiliate links, a small payment), not a unicorn. A side gig that works beats a big idea that never ships.', source: 'VentureBoys principles' },
+  { title: 'Find real demand', text: 'Look for things people already search for or ask about in forums and communities, unprompted. That is the best early sign someone wants it.', source: 'VentureBoys principles' },
+  { title: 'Beat what is there', text: 'Know why ours would be better than the current options: those that are clunky, outdated, slow on phones or buried in ads are open doors.', source: 'VentureBoys principles' },
+  { title: 'One problem, one page', text: 'Start with the smallest version that solves one problem well. Ship it, learn, then improve.', source: 'VentureBoys principles' },
+  { title: 'Nearly free to run', text: 'Prefer static pages and free hosting. No servers, logins or databases unless they are truly needed.', source: 'VentureBoys principles' },
+  { title: 'Plan how people find it', text: 'Decide from day one how people will find the product: search, communities or directories. A product nobody finds earns nothing.', source: 'VentureBoys principles' },
+  { title: 'Notice ideas from our world', text: 'The best ideas come from things the owners use or see in their own hobbies and communities, where they know what people need.', source: 'Paul Graham, "How to Get Startup Ideas"' },
+  { title: 'Judge by numbers', text: 'Visitors, users and revenue decide what works, not opinions. Set a simple target and check it honestly.', source: 'VentureBoys principles' },
+  { title: 'Earn honestly', text: 'Ads and payments should not ruin the product. Be useful first; people come back to tools that respect them.', source: 'VentureBoys principles' },
+]
+
+// ---------------------------------------------------------------- hired workers (D53)
+
+/** D58: one-click reasons for withdrawing an idea. Owners can pick several, or write their own. */
+export const WITHDRAW_REASONS: readonly string[] = [
+  'Too big for a small team',
+  'Needs too much human work',
+  'Already exists or too crowded',
+  'Unlikely to make money',
+  'Serves no purpose; wouldn’t interest anyone',
+  'Not interesting to us',
 ];
+
+export const MAX_WORKERS_PER_OWNER = 3;
+
+export interface WorkerJobDef {
+  key: WorkerJob;
+  title: string;
+  /** One line for cards. */
+  summary: string;
+  /** What this job focuses on; goes into every run this worker does. */
+  focus: string;
+  /** Work that needs tools the workers do not have yet. */
+  comingLater?: string;
+}
+
+export const WORKER_JOBS: WorkerJobDef[] = [
+  {
+    key: 'generalist', title: 'Generalist',
+    summary: 'Does a bit of everything: research, checking ideas, plans and simple pages. Runs free on the local model.',
+    focus: 'You do a bit of everything the team needs: research, checking ideas, short plans and simple pages. Keep work small, concrete and honest.',
+  },
+  {
+    key: 'market_research_analyst', title: 'Market Research Analyst',
+    summary: 'Finds small problems people search for, sizes demand and checks the competition.',
+    focus: 'You find and check ideas: real search demand, who already solves it, and gaps a small software product could fill. Back claims with sources.',
+  },
+  {
+    key: 'product_manager', title: 'Product Manager',
+    summary: 'Turns research into a plan, keeps the scope small and proposes the next step.',
+    focus: 'You turn research into a plan: the smallest product that solves one problem well, what to do next, and when to ask the owners for a decision.',
+  },
+  {
+    key: 'seo_specialist', title: 'SEO Specialist',
+    summary: 'Finds searches worth ranking for and plans how the product gets found on Google.',
+    focus: 'You think about how people find the product on Google: searches with steady monthly volume and weak competition, page titles, descriptions and content that answers the search.',
+  },
+  {
+    key: 'software_engineer', title: 'Software Engineer',
+    summary: 'Plans how to build the product simply. Building and publishing come later.',
+    focus: 'You think about how to build the product as simply as possible: a fast, static, mobile-friendly page with no servers or logins unless truly needed, and what could go wrong.',
+    comingLater: 'Writing code and publishing sites needs tools the workers do not have yet.',
+  },
+  {
+    key: 'growth_marketer', title: 'Growth Marketer',
+    summary: 'Finds where the users already are and plans how to reach them for free.',
+    focus: 'You find where the target users already gather online (forums, communities, directories) and plan low-cost ways to reach them without spam.',
+  },
+  {
+    key: 'data_analyst', title: 'Data Analyst',
+    summary: 'Sets the numbers to watch and judges what is working. Live tracking comes later.',
+    focus: 'You think in numbers: which measures show the product is working (visitors, users, revenue), realistic targets, and what the evidence so far does and does not show.',
+    comingLater: 'Tracking visitors and revenue needs tools the workers do not have yet.',
+  },
+];
+
+export const WORKER_STYLES: { key: WorkerStyle; label: string; description: string; prompt: string }[] = [
+  { key: 'careful', label: 'Careful', description: 'Double-checks, prefers safe bets and says when evidence is thin.', prompt: 'Be careful: prefer safe, proven bets, double-check claims and say plainly when evidence is thin.' },
+  { key: 'bold', label: 'Bold', description: 'Goes after bigger opportunities and proposes ambitious next steps.', prompt: 'Be bold: look for bigger opportunities and propose ambitious next steps, while staying honest about risk.' },
+  { key: 'thorough', label: 'Thorough', description: 'Researches deeply and compares several options before deciding.', prompt: 'Be thorough: research deeply and compare several options before recommending one.' },
+  { key: 'fast', label: 'Fast', description: 'Keeps things short and moves to the next step quickly.', prompt: 'Be fast: keep outputs short, skip nice-to-haves and move to the next concrete step quickly.' },
+];
+
+export interface WorkerTemplate { key: string; name: string; job: WorkerJob; style: WorkerStyle; direction: string }
+
+/** Ready-made workers for the roles small online software businesses hire most. */
+export const WORKER_TEMPLATES: WorkerTemplate[] = [
+  { key: 'maya', name: 'Maya Chen', job: 'market_research_analyst', style: 'thorough', direction: 'Find small problems people search for every month where the current tools are clunky, outdated or buried in ads.' },
+  { key: 'sam', name: 'Sam Ortiz', job: 'product_manager', style: 'careful', direction: 'Keep every product to one page that solves one problem well, and only ask us to vote on things that matter.' },
+  { key: 'priya', name: 'Priya Nair', job: 'seo_specialist', style: 'thorough', direction: 'Target searches with steady monthly volume and weak competition that a simple tool can answer better than the current results.' },
+  { key: 'jordan', name: 'Jordan Lee', job: 'software_engineer', style: 'careful', direction: 'Keep it simple: static pages that load fast and work well on phones, with nothing to maintain.' },
+  { key: 'riley', name: 'Riley Brooks', job: 'growth_marketer', style: 'bold', direction: 'Find the communities where our target users already ask for help, and plan how to show up there without spamming.' },
+  { key: 'alex', name: 'Alex Kim', job: 'data_analyst', style: 'careful', direction: 'Pick the two or three numbers that show whether a product is working, and tell us honestly what the evidence says.' },
+];
+
+/** D60: the starter worker every organization begins with. Rename here. */
+export const STARTER_WORKER_NAME = 'Alex Rivera';
+
+/** D60: model tiers. Prices are US dollars per million tokens (cache writes at 1.25x input, reads at 0.05x). */
+export interface ModelTierDef {
+  key: ModelTier;
+  name: string;
+  provider: 'ollama' | 'anthropic';
+  model: string;
+  modelLabel: string;
+  effort: 'low' | 'medium' | 'high' | null;
+  inputPerM: number;
+  outputPerM: number;
+  cacheReadPerM: number;
+  cacheWritePerM: number;
+  summary: string;
+}
+export const MODEL_TIERS: ModelTierDef[] = [
+  { key: 'local', name: 'Local', provider: 'ollama', model: 'qwen3:14b', modelLabel: 'qwen3:14b on this computer', effort: null, inputPerM: 0, outputPerM: 0, cacheReadPerM: 0, cacheWritePerM: 0, summary: 'Free, private, slower and less reliable.' },
+  { key: 'standard', name: 'Standard', provider: 'anthropic', model: 'claude-sonnet-5-5', modelLabel: 'Claude Sonnet 5.5', effort: 'medium', inputPerM: 2, outputPerM: 10, cacheReadPerM: 0.1, cacheWritePerM: 2.5, summary: 'Strong research and writing at a moderate cost.' },
+  { key: 'advanced', name: 'Advanced', provider: 'anthropic', model: 'claude-opus-5-5', modelLabel: 'Claude Opus 5.5', effort: 'high', inputPerM: 4, outputPerM: 20, cacheReadPerM: 0.2, cacheWritePerM: 5, summary: 'The strongest model, best for building pages.' },
+];
+export const tierDef = (t: ModelTier | null | undefined): ModelTierDef => MODEL_TIERS.find(x => x.key === t) ?? MODEL_TIERS[0];
+/** Which tier each job needs. Edit to change what connecting Claude unlocks. */
+export const JOB_TIER: Record<WorkerJob, ModelTier> = {
+  generalist: 'local',
+  market_research_analyst: 'standard',
+  seo_specialist: 'standard',
+  growth_marketer: 'standard',
+  data_analyst: 'standard',
+  product_manager: 'standard',
+  software_engineer: 'advanced',
+};
+export const DEFAULT_DAILY_CAP_USD = 2;
+export const MAX_DAILY_CAP_USD = 100;
+/** Automatic (not owner-asked) runs on hosted tiers per day. The overall limit is AUTO_RUNS_PER_DAY. */
+export const HOSTED_AUTO_RUNS_PER_DAY = 4;
+/** Shown when hosted workers pause for the day. */
+export const SPEND_CAP_MESSAGE = 'Daily spend cap reached, resumes tomorrow.';
+
+export const jobTitle = (j: WorkerJob | null | undefined) => WORKER_JOBS.find(x => x.key === j)?.title ?? 'Worker';
+
+/** Which jobs suit each kind of run, best first. Any hired worker can take a run if none of these are hired. */
+export const JOBS_FOR_PURPOSE: Record<AgentPurpose, WorkerJob[]> = {
+  founding_advice: ['product_manager', 'market_research_analyst'],
+  discover: ['market_research_analyst', 'seo_specialist', 'product_manager'],
+  check_ideas: ['market_research_analyst', 'seo_specialist', 'product_manager'],
+  validate_idea: ['market_research_analyst', 'seo_specialist', 'data_analyst'],
+  execute: ['product_manager', 'market_research_analyst', 'software_engineer'],
+  next_step: ['product_manager', 'market_research_analyst', 'growth_marketer'],
+  redraft: ['product_manager', 'market_research_analyst'],
+  incorporate_evidence: ['data_analyst', 'product_manager', 'market_research_analyst'],
+  incorporate_answer: ['product_manager', 'market_research_analyst'],
+  assignment: [],
+  build: ['software_engineer', 'product_manager'],
+};

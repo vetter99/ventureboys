@@ -1,4 +1,4 @@
-import { FounderProfile } from '@cw/domain';
+import { FounderProfile, IdeaDraft } from '@cw/domain';
 
 /**
  * Prefilled answers for the founder-profile forms. Edit these to change what
@@ -14,7 +14,21 @@ export const FOUNDER_DEFAULTS: FounderProfile = {
   customerAccess: 'Teammates, opponents and fans from the sports I play, watch and compete in.',
   assets: '',
   interests: 'Playing, watching and competing in sports.',
+  inspiration: '',
   constraints: 'A side business: a few hours a week around a full-time job. Online only, no in-person work. Low startup cost.',
+};
+
+/**
+ * The idea every new setup starts with, for prototyping: it lands in the idea pool ready to vote on and build.
+ * Set to null to start with an empty pool. Setup has a checkbox to leave it out.
+ */
+export const DEFAULT_SEED_IDEA: IdeaDraft | null = {
+  name: 'Golf IQ: predict your handicap',
+  customer: 'Weekend golfers, roughly 5 to 30 handicap, who enjoy quizzes and want to know how their course knowledge stacks up against their friends.',
+  problem: 'A handicap only measures scores. Golfers argue about smart shot choices, but there is no quick, fun way to test on-course decision-making and compare it with friends.',
+  hypothesis: 'A one-page quiz game. It plays 12 on-course scenarios (lie, distance, wind, hazards, pin position, match situation), each with 3 or 4 choices covering club selection, target, shot type and rules calls. Each answer is scored against what strong players would do, with a one-line explanation. At the end it predicts a "knowledge handicap" (for example, "You think like an 8 handicap"), breaks it down by course management, short game, rules and strategy, and gives a shareable result. Everything runs in the browser from a built-in question set, with no account.',
+  founderFit: 'We play, watch and compete in sports and can build and ship it ourselves as application engineers.',
+  howToTest: 'Share it in golf communities (r/golf, golf forums, club group chats) and track completions and shares. Ask 10 golfers to play and compare the predicted handicap with their real one. Check search interest for "golf quiz" and "golf IQ test".',
 };
 
 /** The founder profile form, shared by setup and the getting-started page. */
@@ -25,6 +39,7 @@ export const PROFILE_FIELDS: { key: keyof FounderProfile; label: string; hint: s
   { key: 'customerAccess', label: 'People you can reach', hint: 'Who could you message or call this week?' },
   { key: 'assets', label: 'Tools and resources', hint: 'Software, audience, savings' },
   { key: 'interests', label: 'Interests', hint: 'What you would enjoy working on' },
+  { key: 'inspiration', label: 'Ideas you wish you had thought of', hint: 'Products you admire and why. Workers use them as inspiration, not to copy.', full: true },
   { key: 'constraints', label: 'Constraints', hint: 'Time per week, budget, anything off-limits' },
 ];
 

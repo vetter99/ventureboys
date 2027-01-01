@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import {
-  Command, FOUNDING_KEYS, OrgState, activeVenture, creditSummary, currentCharter, emptyState, memberUnits, outstandingUnits, reserveRemaining,
+  Command, FOUNDING_KEYS, OrgState, activeVenture, creditSummary, currentCharter, emptyState, memberUnits, outstandingUnits, reserveRemaining, jobTitle,
 } from '@cw/domain';
 import { Toasts } from './toasts';
 
@@ -9,6 +9,16 @@ export interface Health {
   ollama: { ok: boolean; error: string | null };
   modelPresent: boolean;
   brave: { configured: boolean };
+}
+
+/** D60: what the server says about the Claude connection. Never includes the key. */
+export interface ModelStatus {
+  source: 'saved_key' | 'env_key' | 'sign_in_or_none';
+  keyLast4: string | null;
+  connected: boolean;
+  label: string | null;
+  ok?: boolean;
+  message?: string;
 }
 
 /**
@@ -28,6 +38,7 @@ export class Store {
   readonly now = signal(new Date().toISOString());
   readonly lastVisitAt = signal<string | null>(null);
   readonly health = signal<Health | null>(null);
+  readonly modelStatus = signal<ModelStatus | null>(null);
   readonly connected = signal(false);
   /** Live "what the agent is doing right now" line. */
   readonly activity = signal<string>('');
@@ -57,7 +68,10 @@ export class Store {
   readonly foundingLeft = computed(() => FOUNDING_KEYS.filter(k => !this.state().founding?.decided?.[k]));
   readonly foundingComplete = computed(() => this.foundingLeft().length === 0);
   /** Until the first venture is chosen and the founding decisions are made, only getting started and Settings are open. */
-  readonly gettingStarted = computed(() => !!this.org() && (this.state().ventures.length === 0 || !this.foundingComplete()));
+  /** No venture right now (none chosen yet, or the last one was stopped): back to Getting started (D56). */
+  readonly gettingStarted = computed(() => !!this.org() && (!this.activeVenture() || !this.foundingComplete()));
+  /** Ventures that were stopped or completed. */
+  readonly pastVentures = computed(() => this.state().ventures.filter(v => v.stage === 'STOPPED' || v.stage === 'COMPLETED'));
   readonly runs = computed(() => this.state().agentRuns ?? []);
   readonly runningRun = computed(() => this.runs().find(r => r.state === 'running') ?? null);
   readonly queuedRuns = computed(() => this.runs().filter(r => r.state === 'queued'));
@@ -75,8 +89,8 @@ export class Store {
     try {
       const visit = await this.api<{ lastVisitAt: string | null }>('POST', '/api/visit');
       this.lastVisitAt.set(visit.lastVisitAt);
-      const { state } = await this.api<{ state: OrgState }>('GET', '/api/state');
-      this.state.set(state);
+      const { state, rev } = await this.api<{ state: OrgState; rev?: number }>('GET', '/api/state');
+      this.applyState(state, rev);
       this.listen();
       void this.refreshHealth();
     } catch {
@@ -88,11 +102,18 @@ export class Store {
     setInterval(() => void this.refreshHealth(), 60_000);
   }
 
+  private lastRev = 0;
+  /** A command reply and a live update can arrive out of order; never let an older state overwrite a newer one. */
+  private applyState(state: OrgState, rev?: number) {
+    if (rev != null) { if (rev < this.lastRev) return; this.lastRev = rev; }
+    this.state.set(state);
+  }
+
   private listen() {
     const es = new EventSource('/api/events');
     es.onopen = () => this.connected.set(true);
     es.onerror = () => this.connected.set(false);
-    es.addEventListener('state', ev => this.state.set((JSON.parse((ev as MessageEvent).data) as { state: OrgState }).state));
+    es.addEventListener('state', ev => { const d = JSON.parse((ev as MessageEvent).data) as { state: OrgState; rev?: number }; this.applyState(d.state, d.rev); });
     es.addEventListener('activity', ev => this.activity.set((JSON.parse((ev as MessageEvent).data) as { text: string }).text));
   }
 
@@ -105,8 +126,8 @@ export class Store {
     const run = async () => {
       this.busy.set(true);
       try {
-        const { state } = await this.api<{ state: OrgState }>('POST', '/api/commands', { command: cmd });
-        this.state.set(state);
+        const { state, rev } = await this.api<{ state: OrgState; rev?: number }>('POST', '/api/commands', { command: cmd });
+        this.applyState(state, rev);
         if (successMessage) this.toasts.success(successMessage);
         return true;
       } catch (e) {
@@ -128,7 +149,42 @@ export class Store {
     this.lastVisitAt.set(null);
   }
 
-  private async api<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  // ---------- D60: connecting Claude ----------
+  async loadModelStatus() {
+    try { this.modelStatus.set(await this.api<ModelStatus>('GET', '/api/models')); } catch { /* shown as unknown */ }
+  }
+
+  /** Save an API key (server-side only) and test it. Returns the test result. */
+  async saveModelKey(key: string): Promise<ModelStatus | null> {
+    return this.modelCall('POST', '/api/models/key', { key });
+  }
+
+  async testModelConnection(): Promise<ModelStatus | null> {
+    return this.modelCall('POST', '/api/models/test', {});
+  }
+
+  async disconnectModel(): Promise<ModelStatus | null> {
+    return this.modelCall('DELETE', '/api/models/key');
+  }
+
+  private async modelCall(method: 'POST' | 'DELETE', path: string, body?: unknown): Promise<ModelStatus | null> {
+    this.busy.set(true);
+    try {
+      const s = await this.api<ModelStatus>(method, path, body);
+      this.modelStatus.set(s);
+      if (s.ok === false) this.toasts.error(s.message ?? 'The connection test failed.');
+      else if (s.ok) this.toasts.success('Claude is connected.');
+      else if (method === 'DELETE') this.toasts.success('Claude disconnected. Hosted workers wait until you reconnect.');
+      return s;
+    } catch (e) {
+      this.toasts.error(e instanceof Error ? e.message : String(e));
+      return null;
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async api<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: unknown): Promise<T> {
     let res: Response;
     try {
       res = await fetch(path, { method, headers: body !== undefined ? { 'content-type': 'application/json' } : undefined, body: body !== undefined ? JSON.stringify(body) : undefined });
@@ -138,6 +194,15 @@ export class Store {
     const data = (await res.json().catch(() => ({}))) as T & { message?: string };
     if (!res.ok) throw new Error(data.message ?? `Server error (${res.status}). Nothing was saved.`);
     return data;
+  }
+
+  readonly workers = computed(() => (this.state().workers ?? []).filter(w => w.state === 'active'));
+
+  /** "Maya Chen, Market Research Analyst" for a hired worker (D53); "Workers" for general staff. */
+  workerName(id: string | null | undefined, withJob = true): string {
+    const w = id ? (this.state().workers ?? []).find(x => x.id === id) : null;
+    if (!w) return 'Workers';
+    return withJob ? `${w.name}, ${jobTitle(w.job)}` : w.name;
   }
 
   memberName(id: string | null): string {

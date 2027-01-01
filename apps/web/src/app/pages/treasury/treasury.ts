@@ -3,23 +3,20 @@ import { RouterLink } from '@angular/router';
 import { ACHIEVEMENTS, CreditEntryType, memberUnits, outstanding } from '@cw/domain';
 import { Store } from '../../core/store';
 import { SHARED_PIPES, TERMS } from '../../core/format';
+import { CompanyCosts } from '../settings/costs';
 
 @Component({
   selector: 'app-finances',
-  imports: [RouterLink, ...SHARED_PIPES],
+  imports: [RouterLink, CompanyCosts, ...SHARED_PIPES],
   template: `
     <div class="page">
       <div class="page-head">
         <div>
-          <h1>Finances</h1>
-          <p class="sub">Two separate ledgers. Credits pay for worker activity; shares set voting weight.</p>
+          <h1>Shares</h1>
+          <p class="sub">Shares set each owner’s voting weight. Rewards for human tasks add new shares.</p>
         </div>
       </div>
 
-      <div class="tabs" role="tablist" aria-label="Finances sections">
-        <a role="tab" routerLink="/finances/treasury" [attr.aria-selected]="tab() === 'treasury'">Treasury <span class="faint">{{ c().available | cr }}</span></a>
-        <a role="tab" routerLink="/finances/shares" [attr.aria-selected]="tab() === 'shares'">Shares <span class="faint">{{ store.myUnits() | sh }} · {{ store.myPct() }}</span></a>
-      </div>
 
       @if (tab() === 'treasury') {
       <section class="grid cols-4">
@@ -116,6 +113,7 @@ import { SHARED_PIPES, TERMS } from '../../core/format';
         </table></div>
       </section>
       }
+      <div style="margin-top:1rem"><app-company-costs /></div>
     </div>
   `,
   styles: `

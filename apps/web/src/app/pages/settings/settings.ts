@@ -1,14 +1,15 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FOUNDING_KEYS, FOUNDING_TITLES, BUSINESS_PRINCIPLES, FounderProfile, describeFoundingValue, describeFraction, formatShares } from '@cw/domain';
 import { Store } from '../../core/store';
 import { Toasts } from '../../core/toasts';
 import { SHARED_PIPES, TERMS } from '../../core/format';
+import { ModelsSettings } from './models';
 
 @Component({
   selector: 'app-settings',
-  imports: [FormsModule, RouterLink, ...SHARED_PIPES],
+  imports: [FormsModule, RouterLink, ModelsSettings, ...SHARED_PIPES],
   template: `
     <div class="page" style="max-width:960px">
       <div class="page-head"><div><h1>Settings & Charter</h1><p class="sub">Your profile is yours to edit. Charter rules change only by constitutional proposal.</p></div></div>
@@ -17,6 +18,7 @@ import { SHARED_PIPES, TERMS } from '../../core/format';
         <button role="tab" [attr.aria-selected]="tab() === 'profile'" (click)="tab.set('profile')">Founder profile</button>
         <button role="tab" [attr.aria-selected]="tab() === 'charter'" (click)="tab.set('charter')">Charter</button>
         <button role="tab" [attr.aria-selected]="tab() === 'principles'" (click)="tab.set('principles')">Principles</button>
+        <button role="tab" [attr.aria-selected]="tab() === 'models'" (click)="tab.set('models')">Models</button>
         <button role="tab" [attr.aria-selected]="tab() === 'system'" (click)="tab.set('system')">System</button>
       </div>
 
@@ -56,7 +58,7 @@ import { SHARED_PIPES, TERMS } from '../../core/format';
           <dt>Default deadline</dt><dd>{{ r().defaultDeadlineHours === null ? 'None' : r().defaultDeadlineHours + ' hours' }}</dd>
           <dt>Human task rewards</dt><dd>Tasks the workers request: Small {{ sh(r().rewardTiersTenths.small) }} · Medium {{ sh(r().rewardTiersTenths.medium) }} · Large {{ sh(r().rewardTiersTenths.large) }} shares. Tasks owners create pay nothing unless the owners approve a Rewarded task proposal. With more than one owner, someone else verifies your work.</dd>
           <dt>Reward reserve <app-tip label="reward reserve" [text]="terms.rewardReserve" /></dt><dd>{{ sh(r().rewardReserveCapTenths) }} shares</dd>
-          <dt>Worker costs</dt><dd>{{ r().creditPrices.modelCall }} credits per model call · {{ r().creditPrices.pageRead }} per page read · {{ r().creditPrices.webSearch }} per search</dd>
+          
           <dt>Worker run caps</dt><dd>{{ r().runCaps.toolCalls }} tool calls · {{ r().runCaps.modelCalls }} model calls · {{ r().runCaps.minutes }} min · {{ r().dailySearchCap }} searches/day</dd>
         </dl>
         @if (store.state().charters.length > 1) {
@@ -78,14 +80,16 @@ import { SHARED_PIPES, TERMS } from '../../core/format';
           @for (pr of principles; track pr.title) { <li><strong>{{ pr.title }}</strong><p class="muted small">{{ pr.text }}</p><p class="faint small">{{ pr.source }}</p></li> }
         </ul>
       </section>
+      } @else if (tab() === 'models') {
+      <app-models-settings />
       } @else {
       <section class="card" aria-labelledby="envs">
         <div class="card-head"><h2 id="envs">Environment</h2></div>
         <dl class="facts small">
           <dt>Phase</dt><dd>1b: local workers</dd>
           <dt>Storage</dt><dd>A SQLite file on this computer (<code>data/ventureboys.db</code> in the project folder).</dd>
-          <dt>Model</dt><dd>Runs locally through Ollama. Your data isn't sent to an AI company.</dd>
-          <dt>Network</dt><dd>Only the workers' web searches (to Brave) and the public pages it reads.</dd>
+          <dt>Model</dt><dd>Local workers run through Ollama on this computer, and their data isn't sent to an AI company. Standard and Advanced workers use Claude (see Models).</dd>
+          <dt>Network</dt><dd>The workers' web searches (to Brave), the public pages they read and, for Standard and Advanced workers only, Claude (Anthropic).</dd>
         </dl>
       </section>
 
@@ -101,7 +105,9 @@ import { SHARED_PIPES, TERMS } from '../../core/format';
 })
 export class SettingsPage {
   protected terms = TERMS;
-  protected tab = signal<'profile' | 'charter' | 'principles' | 'system'>('profile');
+  private route = inject(ActivatedRoute);
+  protected tab = signal<'profile' | 'charter' | 'principles' | 'models' | 'system'>(
+    (['profile', 'charter', 'principles', 'models', 'system'] as const).find(x => x === this.route.snapshot.queryParamMap.get('tab')) ?? 'profile');
   protected principles = BUSINESS_PRINCIPLES;
   protected store = inject(Store);
   private toasts = inject(Toasts);
@@ -113,12 +119,13 @@ export class SettingsPage {
   protected describeFounding = describeFoundingValue;
   protected editing = signal(false);
   protected confirmName = '';
-  protected draft: FounderProfile = { skills: '', experience: '', problems: '', customerAccess: '', assets: '', interests: '', constraints: '' };
+  protected draft: FounderProfile = { skills: '', experience: '', problems: '', customerAccess: '', assets: '', interests: '', inspiration: '', constraints: '' };
   protected fields: { key: keyof FounderProfile; label: string; full?: boolean }[] = [
     { key: 'skills', label: 'Skills' }, { key: 'experience', label: 'Domain experience' },
     { key: 'problems', label: 'Problems you have run into', full: true },
     { key: 'customerAccess', label: 'Customer access' }, { key: 'assets', label: 'Assets and resources' },
     { key: 'interests', label: 'Interests' }, { key: 'constraints', label: 'Constraints' },
+    { key: 'inspiration', label: 'Ideas you wish you had thought of', full: true },
   ];
 
   protected charter = computed(() => this.store.charter()!);

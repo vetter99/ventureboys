@@ -1,6 +1,7 @@
 import { spawn, ChildProcess } from 'node:child_process';
 import { Store } from '../store';
-import { ModelProvider } from './model';
+import { runModelPlan } from '@cw/domain';
+import { ModelHub } from './models';
 import { runAgent } from './runtime';
 
 /** Runs queued agent runs one at a time, in order. Nothing runs when the queue is empty or the agent is paused. */
@@ -8,7 +9,7 @@ export class Worker {
   private looping = false;
   private current: { runId: string; abort: AbortController } | null = null;
 
-  constructor(private store: Store, private model: ModelProvider) {}
+  constructor(private store: Store, private hub: ModelHub) {}
 
   poke() {
     if (!this.looping) void this.loop();
@@ -25,7 +26,9 @@ export class Worker {
         const s = this.store.state;
         if (!s.organization || s.organization.agentPaused) break;
         if (s.agentRuns.some(r => r.state === 'running')) break;
-        const next = s.agentRuns.find(r => r.state === 'queued');
+        // D60: a hosted worker's run waits (paused) while Claude is disconnected or the daily cap is hit; local work goes ahead.
+        const now = new Date().toISOString();
+        const next = s.agentRuns.find(r => r.state === 'queued' && runModelPlan(s, r.id, now).ok);
         if (!next) break;
         try {
           this.store.dispatch({ type: 'StartAgentRun', runId: next.id });
@@ -36,7 +39,7 @@ export class Worker {
         this.current = { runId: next.id, abort };
         const awake = keepAwake();
         try {
-          await runAgent(this.store, this.model, next.id, abort.signal);
+          await runAgent(this.store, this.hub, next.id, abort.signal);
         } finally {
           awake?.kill();
           this.current = null;

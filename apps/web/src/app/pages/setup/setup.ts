@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { DEFAULT_RULES, FounderProfile, INITIAL_CREDITS, describeFraction } from '@cw/domain';
 import { Store } from '../../core/store';
-import { DEFAULT_FOUNDER_NAME, DEFAULT_ORG_NAME, FOUNDER_DEFAULTS, PROFILE_FIELDS } from '../../core/founder-defaults';
+import { DEFAULT_FOUNDER_NAME, DEFAULT_ORG_NAME, DEFAULT_SEED_IDEA, FOUNDER_DEFAULTS, PROFILE_FIELDS } from '../../core/founder-defaults';
 import { TERMS } from '../../core/format';
 import { Tip } from '../../core/tip';
 
@@ -46,7 +46,7 @@ const STEPS = ['Organization', 'Rules', 'Your profile'];
             <div class="stack">
               <h2>Rules and economy</h2>
               <dl class="facts">
-                <dt>Treasury</dt><dd>{{ initialCredits.toLocaleString('en-US') }} credits: the workers' budget. Every worker action costs credits from a budget you approve.</dd>
+                
                 <dt>Shares</dt><dd>1,000 shares, all yours. Shares set voting weight. Up to {{ rules.rewardReserveCapTenths / 10 }} more shares are reserved for verified human tasks.</dd>
                 <dt>Ordinary proposals <app-tip label="ordinary proposals" [text]="terms.ordinary" /></dt><dd>Pass with {{ ordinary }}.</dd>
                 <dt>Charter changes <app-tip label="charter changes" [text]="terms.constitutional" /></dt><dd>Pass with {{ constitutional }}.</dd>
@@ -68,6 +68,10 @@ const STEPS = ['Organization', 'Rules', 'Your profile'];
                     <textarea [(ngModel)]="profile[f.key]" [name]="'pf-' + f.key" rows="3" maxlength="2000"></textarea></label>
                 }
               </div>
+              @if (seed) {
+                <label class="seed small"><input type="checkbox" [(ngModel)]="useSeed" name="seed" />
+                  <span><strong>Start with a prototype idea: {{ seed.name }}</strong><span class="muted">It goes into your idea pool, ready to vote on and build. You can withdraw it any time.</span></span></label>
+              }
             </div>
           }
         }
@@ -92,6 +96,9 @@ const STEPS = ['Organization', 'Rules', 'Your profile'];
     .steps li.current { color: var(--text); border-color: var(--accent); }
     .steps li.current .n { background: var(--accent); color: var(--accent-ink); }
     .steps li.done { color: var(--text-2); }
+    .seed { display: flex; gap: .6rem; align-items: flex-start; padding: .7rem .8rem; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2); }
+    .seed input { margin-top: .2rem; }
+    .seed > span { display: flex; flex-direction: column; gap: .15rem; }
   `,
 })
 export class SetupPage {
@@ -110,6 +117,8 @@ export class SetupPage {
   protected founderName = DEFAULT_FOUNDER_NAME;
   protected profile: FounderProfile = { ...FOUNDER_DEFAULTS };
   protected profileFields = PROFILE_FIELDS;
+  protected seed = DEFAULT_SEED_IDEA;
+  protected useSeed = !!DEFAULT_SEED_IDEA;
   protected next() {
     const msg = this.validate(this.step());
     this.error.set(msg);
@@ -134,7 +143,7 @@ export class SetupPage {
     }
     const ok = await this.store.dispatch({
       type: 'CompleteSetup', orgName: this.orgName, founderName: this.founderName,
-      profile: this.profile, startPath: 'discover', idea: null,
+      profile: this.profile, startPath: 'discover', idea: null, seedIdea: this.useSeed ? this.seed : null,
     }, 'Charter activated. Next: gather ideas for your first vote.');
     if (ok) await this.router.navigateByUrl('/');
   }

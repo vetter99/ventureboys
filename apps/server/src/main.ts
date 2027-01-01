@@ -2,17 +2,20 @@ import http from 'node:http';
 import { AGENT_ONLY_COMMANDS, Command, DomainError } from '@cw/domain';
 import { config } from './config';
 import { Store } from './store';
-import { LocalOllamaProvider } from './agent/model';
+import { ModelError } from './agent/model';
+import { ModelHub } from './agent/models';
 import { Worker } from './agent/worker';
 
 const store = new Store();
-const model = new LocalOllamaProvider();
-const worker = new Worker(store, model);
+const hub = new ModelHub(store);
+const model = hub.local;
+const worker = new Worker(store, hub);
 
 // A run that was in progress when the server stopped is never silently resumed.
 if (store.state.agentRuns.some(r => r.state === 'running')) store.dispatch({ type: 'MarkInterruptedRuns' });
 store.tickIfDue();
-setInterval(() => { try { store.tickIfDue(); } catch (e) { console.error(e); } }, 30_000);
+// The poke also restarts hosted work paused by the daily cap once a new day begins (D60).
+setInterval(() => { try { store.tickIfDue(); worker.poke(); } catch (e) { console.error(e); } }, 30_000);
 worker.poke();
 
 const MAX_BODY = 1_000_000;
@@ -46,6 +49,29 @@ async function health() {
   };
 }
 
+function modelStatus() {
+  const s = hub.status();
+  return { ...s, connected: store.state.modelSettings.connected, label: store.state.modelSettings.connectionLabel };
+}
+
+/** One tiny Standard-tier call; its cost is recorded like any other. */
+async function connectionTest(res: http.ServerResponse) {
+  if (!store.state.organization) return send(res, 400, { code: 'invalid_state', message: 'Finish setup first.' });
+  try {
+    const usage = await hub.test();
+    store.dispatch({ type: 'RecordModelUsage', runId: null, workerId: null, tier: 'standard', ...usage });
+    const s = hub.status();
+    const label = s.source === 'saved_key' ? `API key ending ${s.keyLast4}` : s.source === 'env_key' ? `ANTHROPIC_API_KEY ending ${s.keyLast4}` : 'Anthropic Console sign-in';
+    store.dispatch({ type: 'SetModelConnection', connected: true, label });
+    worker.poke();
+    return send(res, 200, { ok: true, ...modelStatus() });
+  } catch (e) {
+    if (store.state.modelSettings.connected) store.dispatch({ type: 'SetModelConnection', connected: false, label: null });
+    const message = e instanceof ModelError ? e.message : `Connection test failed: ${(e as Error).message}`;
+    return send(res, 200, { ok: false, message, ...modelStatus() });
+  }
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
   // Reject cross-site browser requests: only same-origin pages (our app, via the dev proxy) may call the API.
@@ -53,7 +79,7 @@ const server = http.createServer(async (req, res) => {
   if (site && site !== 'same-origin' && site !== 'none') return send(res, 403, { code: 'forbidden', message: 'Cross-site request blocked.' });
 
   try {
-    if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { state: store.state });
+    if (req.method === 'GET' && url.pathname === '/api/state') return send(res, 200, { state: store.state, rev: store.rev });
     if (req.method === 'POST' && url.pathname === '/api/visit') return send(res, 200, { lastVisitAt: store.visit() });
     if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, await health());
 
@@ -64,20 +90,35 @@ const server = http.createServer(async (req, res) => {
       if (!cmd || typeof cmd !== 'object' || typeof cmd.type !== 'string') return send(res, 400, { code: 'invalid_input', message: 'Missing command.' });
       if (AGENT_ONLY_COMMANDS.includes(cmd.type)) return send(res, 403, { code: 'forbidden', message: 'Only the agent runtime can issue that command.' });
       try {
-        const state = store.dispatch(cmd);
+        store.dispatch(cmd);
         if (cmd.type === 'CancelAgentRun') worker.abortCurrent();
         worker.poke();
-        return send(res, 200, { state });
+        // Reply with the newest state: the worker may already have moved on (e.g. started the run).
+        return send(res, 200, { state: store.state, rev: store.rev });
       } catch (e) {
         if (e instanceof DomainError) return send(res, 400, { code: e.code, message: e.message });
         throw e;
       }
     }
 
+    // D60: connecting Claude. The key is stored server-side only; replies carry no secret.
+    if (url.pathname === '/api/models' && req.method === 'GET') return send(res, 200, modelStatus());
+    if (url.pathname === '/api/models/key' && req.method === 'POST') {
+      const body = (await readJson(req)) as { key?: unknown };
+      try { hub.saveKey(String(body.key ?? '')); } catch (e) { return send(res, 400, { code: 'invalid_input', message: (e as Error).message }); }
+      return connectionTest(res);
+    }
+    if (url.pathname === '/api/models/key' && req.method === 'DELETE') {
+      hub.forgetKey();
+      store.dispatch({ type: 'SetModelConnection', connected: false, label: null });
+      return send(res, 200, modelStatus());
+    }
+    if (url.pathname === '/api/models/test' && req.method === 'POST') return connectionTest(res);
+
     if (req.method === 'POST' && url.pathname === '/api/reset') {
       worker.abortCurrent();
       store.reset();
-      return send(res, 200, { state: store.state });
+      return send(res, 200, { state: store.state, rev: store.rev });
     }
 
     if (req.method === 'GET' && url.pathname === '/api/events') {

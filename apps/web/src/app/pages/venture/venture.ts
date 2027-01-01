@@ -4,14 +4,14 @@ import { RouterLink } from '@angular/router';
 import { ACTION_LABELS, Finding, STAGE_LABELS, STAGE_ORDER, Venture, outstanding } from '@cw/domain';
 import { Store } from '../../core/store';
 import { IdeaPool } from './idea-pool';
-import { ProofPanel } from './proof-panel';
 import { SHARED_PIPES, safeUrl, statusTone, TERMS } from '../../core/format';
 
 type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
 
+import { Working } from '../agent/working';
 @Component({
   selector: 'app-venture',
-  imports: [FormsModule, RouterLink, IdeaPool, ProofPanel, ...SHARED_PIPES],
+  imports: [Working, FormsModule, RouterLink, IdeaPool, ...SHARED_PIPES],
   template: `
     <div class="page">
       @if (store.activeVenture(); as v) {
@@ -19,7 +19,6 @@ type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
           <div class="row between">
             <span class="faint small">Venture · created {{ v.createdAt | ago: store.now() }}</span>
             <div class="row">
-              <button class="small" (click)="nextStep()" [disabled]="workersBusy()">Ask workers for the next step</button>
               <a class="btn small" routerLink="/proposals/new" [queryParams]="{ kind: 'CHANGE_VENTURE_STAGE' }">Change stage / pivot</a>
             </div>
           </div>
@@ -31,7 +30,7 @@ type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
             }
           </div>
           @if (v.stage === 'PAUSED') { <p class="notice warn">Paused. Resuming needs a stage-change proposal.</p> }
-          @if (store.runningRun()) { <p class="faint small">Workers: {{ store.activity() || 'working…' }}</p> }
+          <app-working />
         </header>
 
         <div class="tabs" role="tablist" aria-label="Venture sections">
@@ -42,7 +41,6 @@ type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
 
         @switch (tab()) {
           @case ('overview') {
-            <app-proof-panel />
             <div class="grid main-side">
               <section class="card">
                 <dl class="facts">
@@ -64,8 +62,6 @@ type Tab = 'overview' | 'context' | 'evidence' | 'work' | 'history';
                   </div>
                 </section>
                 <section class="card">
-                  <div class="stat"><span class="label">Budget left <app-tip label="budget left" [text]="terms.credits" /></span><span class="value">{{ budgetLeft() | cr }}</span></div>
-                  <a class="small" routerLink="/proposals/new" [queryParams]="{ kind: 'AUTHORIZE_BUDGET' }">Request more budget →</a>
                 </section>
               </aside>
             </div>
@@ -295,7 +291,7 @@ export class VenturePage {
     if (!p) return [];
     return [
       ['Problems they have seen', p.problems], ['People they can reach', p.customerAccess], ['Skills', p.skills],
-      ['Experience', p.experience], ['Interests', p.interests], ['Assets', p.assets], ['Constraints', p.constraints],
+      ['Experience', p.experience], ['Interests', p.interests], ['Ideas they wish they had thought of', p.inspiration], ['Assets', p.assets], ['Constraints', p.constraints],
     ].filter(([, v]) => v).map(([label, value]) => ({ label, value }));
   });
   protected versions = computed(() => {
@@ -330,7 +326,7 @@ export class VenturePage {
   }
 
   protected toggle(id: string) { this.open.set(this.open() === id ? null : id); }
-  protected nextStep() { void this.store.dispatch({ type: 'RequestNextStep' }, 'Workers are on it. Follow along on the Workers page.'); }
+  protected nextStep() { void this.store.dispatch({ type: 'RequestNextStep' }, 'Workers are on it. Follow along on Your team.'); }
 
   protected async addFinding() {
     const ok = await this.store.dispatch({ type: 'AddFinding', label: this.findingLabel, statement: this.findingText, sourceUrl: this.findingLabel === 'web_sourced' ? this.findingUrl : null }, 'Finding saved.');

@@ -24,8 +24,8 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
               <span class="chip">{{ actionLabels[p.action.kind] }}</span>
               <span class="chip" [class.warn]="p.category === 'constitutional'">{{ p.category === 'constitutional' ? 'Charter change' : 'Ordinary' }} <app-tip [label]="p.category === 'constitutional' ? 'charter change' : 'ordinary'" [text]="p.category === 'constitutional' ? terms.constitutional : terms.ordinary" /></span>
               @if (p.source === 'agent_manual') { <span class="chip accent">AI draft (pasted in)</span> }
-              @if (p.source === 'agent') { <span class="chip accent">Drafted by the workers</span> }
-              <span class="faint">by {{ store.memberName(p.authorId) }} · {{ p.createdAt | ago: store.now() }}</span>
+              @if (p.source === 'agent') { <span class="chip accent">Drafted by {{ p.workerId ? store.workerName(p.workerId) : 'the workers' }}</span> }
+              <span class="faint">@if (p.source !== 'agent') { by {{ store.memberName(p.authorId) }} · }{{ p.createdAt | ago: store.now() }}</span>
             </div>
           </div>
         </div>
@@ -85,8 +85,8 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
                     @for (c of charterDiff(); track c.label) { <dt>{{ c.label }}</dt><dd>{{ c.from }} → <strong>{{ c.to }}</strong></dd> }
                   }
                 }
-                @if (p.rationale) { <dt>Rationale</dt><dd>{{ p.rationale }}</dd> }
-                @if (p.risks) { <dt>Risks</dt><dd>{{ p.risks }}</dd> }
+                @if (p.rationale) { <dt>Evidence for</dt><dd>{{ p.rationale }}</dd> }
+                @if (p.risks) { <dt>Evidence against</dt><dd>{{ p.risks }}</dd> }
                 @if (p.successCriteria) { <dt>Success criteria</dt><dd>{{ p.successCriteria }}</dd> }
                 @if (p.stopCriteria) { <dt>Stop / pivot</dt><dd>{{ p.stopCriteria }}</dd> }
               </dl>

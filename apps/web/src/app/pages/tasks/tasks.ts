@@ -53,7 +53,7 @@ type TaskTab = 'open' | 'progress' | 'done';
             <article class="card stack" [attr.aria-labelledby]="'t-' + t.id">
               <div class="row between">
                 <h3 [id]="'t-' + t.id">{{ t.title }}</h3>
-                <div class="row small"><span class="chip" [class.accent]="t.rewardUnits > 0">{{ t.rewardUnits ? (t.rewardUnits | sh) : 'No reward' }}</span><span class="chip" [class.good]="t.state === 'verified'" [class.bad]="t.state === 'rejected'" [class.info]="t.state === 'submitted'">{{ stateText(t) }}</span></div>
+                <div class="row small"><span class="chip" [class.accent]="t.rewardUnits > 0">{{ t.rewardUnits ? (t.rewardUnits | sh) : 'No reward' }}</span><span class="chip" [class.good]="t.state === 'verified'" [class.bad]="t.state === 'rejected'" [class.info]="t.state === 'submitted'">{{ stateText(t) }}</span>@if (t.workerId) { <span class="faint">Requested by {{ store.workerName(t.workerId) }}</span> }</div>
               </div>
               <dl class="facts small">
                 <dt>Instructions</dt><dd>{{ t.instructions }}</dd>
@@ -101,7 +101,7 @@ type TaskTab = 'open' | 'progress' | 'done';
             </article>
           } @empty {
             <div class="card"><div class="empty"><h3>{{ tab() === 'open' ? 'No open human tasks' : tab() === 'progress' ? 'Nothing in progress' : 'Nothing finished yet' }}</h3>
-              @if (tab() === 'open') { <p>Real conversations with potential customers are the strongest evidence a venture can get. Log each one on the <a routerLink="/venture">venture page</a> so it counts toward the proof goal.</p> }</div></div>
+              @if (tab() === 'open') { <p>Nothing to grab. Your team only asks for things a person must do, like creating an account or giving a login.</p> }</div></div>
           }
         </section>
       } @else {
@@ -178,6 +178,7 @@ export class TasksPage implements OnInit {
     { key: 'customerAccess', label: 'Customer access', hint: 'People you could talk to this week' },
     { key: 'assets', label: 'Assets and resources', hint: 'Tools, audience, time, money' },
     { key: 'interests', label: 'Interests', hint: 'What you would enjoy working on' },
+    { key: 'inspiration', label: 'Ideas you wish you had thought of', hint: 'Products you admire and why', full: true },
     { key: 'constraints', label: 'Constraints', hint: 'Time, budget, anything off-limits' },
   ];
 

@@ -33,7 +33,8 @@ export interface CharterVersion {
 
 export type StartPath = 'discover' | 'own_idea';
 
-export type Mission = 'for_profit' | 'philanthropy' | 'hybrid' | 'experimental';
+/** D52: for-profit only (non-profit options removed). */
+export type Mission = 'for_profit' | 'experimental';
 export type FoundingKey = 'mission' | 'focus_areas' | 'selection_criteria';
 /** `additions`: the founders' own extra context for this decision (D41). Everything here is shared with all workers. */
 export type FoundingValue =
@@ -94,6 +95,8 @@ export interface FounderProfile {
   customerAccess: string;
   assets: string;
   interests: string;
+  /** Existing products the founder wishes they had thought of. Inspiration for the kind of idea they like, not ideas to copy. */
+  inspiration: string;
   constraints: string;
 }
 
@@ -140,6 +143,8 @@ export interface Idea extends IdeaDraft {
   id: string;
   source: 'human' | 'agent';
   authorId: string;
+  /** The hired worker who suggested it (D53). */
+  workerId?: string | null;
   state: 'candidate' | 'chosen' | 'withdrawn';
   check: IdeaCheck | null;
   ventureId: string | null;
@@ -147,6 +152,31 @@ export interface Idea extends IdeaDraft {
   /** Why the owners withdrew it. Workers read these to look for better ideas (D48). */
   withdrawnReason?: string | null;
   withdrawnAt?: ISODate | null;
+  /** A worker's sharpened, one-page version of an owner's idea (D59). The owners choose whether to use it. */
+  sharpened?: SharpenedIdea | null;
+}
+
+export interface SharpenedIdea {
+  draft: IdeaDraft;
+  /** What was left out to keep it to one page that does one job. */
+  cut: string;
+  workerId: string | null;
+  runId: string;
+  at: ISODate;
+}
+
+/** One version of the venture's product: a single self-contained web page built by a worker (D59). */
+export interface ProductBuild {
+  id: string;
+  ventureId: string;
+  version: number;
+  html: string;
+  summary: string;
+  /** What the owners asked to change, if this build was a revision. */
+  instruction: string | null;
+  workerId: string | null;
+  runId: string;
+  at: ISODate;
 }
 
 /** Approval vote over the idea pool; round 2 is a pick-one runoff between tied ideas (D43). */
@@ -214,6 +244,8 @@ export interface Proposal {
   stopCriteria: string;
   /** Agent's internal self-review notes (agent drafts only). */
   selfReviewNotes?: string | null;
+  /** The hired worker who drafted it (D53). */
+  workerId?: string | null;
   status: ProposalStatus;
   executionStatus: ExecutionStatus;
   executionError: string | null;
@@ -323,6 +355,8 @@ export interface Finding {
   statement: string;
   sourceUrl: string | null;
   humanTaskId: string | null;
+  /** The hired worker who recorded it (D53). */
+  workerId?: string | null;
   createdAt: ISODate;
 }
 
@@ -356,6 +390,8 @@ export interface HumanTask {
   sourceProposalId: string | null;
   /** Built-in task with its own form. 'founder_profile' = the onboarding task created at setup. */
   special?: 'founder_profile' | null;
+  /** The hired worker who requested it (D53). */
+  workerId?: string | null;
   createdAt: ISODate;
   verifiedAt: ISODate | null;
 }
@@ -386,9 +422,65 @@ export interface ProposalInput {
   stopCriteria: string;
 }
 
+// ---------- hired workers (D53) ----------
+
+export type WorkerJob = 'generalist' | 'market_research_analyst' | 'product_manager' | 'seo_specialist' | 'software_engineer' | 'growth_marketer' | 'data_analyst';
+export type WorkerStyle = 'careful' | 'bold' | 'thorough' | 'fast';
+
+export interface WorkerInput {
+  name: string;
+  job: WorkerJob;
+  style: WorkerStyle;
+  /** The owner's standing direction, e.g. "look for calculator niches with real search traffic". */
+  direction: string;
+  /** Set when hired from a ready-made worker. */
+  templateKey?: string | null;
+}
+
+/** D60: which model a worker runs on. Local is free; Standard and Advanced are hosted (Claude) and cost money. */
+export type ModelTier = 'local' | 'standard' | 'advanced';
+
+export interface HiredWorker extends WorkerInput {
+  id: string;
+  /** The model this worker runs on (D60). */
+  tier: ModelTier;
+  hiredBy: string;
+  state: 'active' | 'let_go';
+  hiredAt: ISODate;
+  letGoAt: ISODate | null;
+}
+
+/** One hosted model call's usage and cost (D60). Company costs are the sum of these. */
+export interface ModelUsage {
+  id: string;
+  /** Null for a connection test. */
+  runId: string | null;
+  workerId: string | null;
+  /** The owner the spend counts against: whoever hired the worker (or ran the test). */
+  ownerId: string;
+  tier: ModelTier;
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costUsd: number;
+  at: ISODate;
+}
+
+export interface ModelSettings {
+  /** Hosted spend allowed per day (UTC), in US dollars. */
+  dailyCapUsd: number;
+  /** Use the local model when the hosted one is unavailable or capped. Off by default: never switch silently. */
+  fallbackToLocal: boolean;
+  /** Set by the server after a successful connection test. No secret is ever stored in state. */
+  connected: boolean;
+  connectionLabel: string | null;
+}
+
 // ---------- agent ----------
 
-export type AgentPurpose = 'founding_advice' | 'check_ideas' | 'discover' | 'validate_idea' | 'execute' | 'redraft' | 'incorporate_evidence' | 'incorporate_answer' | 'next_step';
+export type AgentPurpose = 'founding_advice' | 'check_ideas' | 'discover' | 'validate_idea' | 'execute' | 'redraft' | 'incorporate_evidence' | 'incorporate_answer' | 'next_step' | 'assignment' | 'build';
 export type AgentRunState = 'queued' | 'running' | 'completed' | 'blocked' | 'failed' | 'interrupted' | 'cancelled';
 export type AgentOutcome =
   | 'completed_scope' | 'needs_decision' | 'needs_input'
@@ -397,7 +489,8 @@ export type AgentOutcome =
 
 export interface AgentStep {
   seq: number;
-  kind: 'model' | 'search' | 'read_page' | 'review' | 'output' | 'note';
+  /** 'plan' = the worker's own words about what it is doing next and why. */
+  kind: 'model' | 'plan' | 'search' | 'read_page' | 'review' | 'output' | 'note';
   input: string;
   result: string;
   cost: number;
@@ -422,6 +515,16 @@ export interface AgentRun {
   startedAt: ISODate | null;
   endedAt: ISODate | null;
   retryOf: string | null;
+  /** The hired worker doing this run (D53); null = general staff, when nobody is hired. */
+  workerId?: string | null;
+  /** Why this worker got the run, in plain words (D54). */
+  assignedBecause?: string | null;
+  /** An owner's own words for an assignment (D55). */
+  instruction?: string | null;
+  /** Queued by the team on its own, not by an owner (D55). */
+  auto?: boolean;
+  /** Hosted model spend for this run, in US dollars (D60). */
+  costUsd?: number;
 }
 
 /** The only ways the agent can affect state. Every one passes the policy gate. */
@@ -435,6 +538,8 @@ export type AgentOutput =
   | { type: 'proof_suggestion'; goal: ProofGoal; rationale: string }
   | { type: 'suggest_idea'; idea: IdeaDraft; verdict: IdeaVerdict; notes: string; citations: string[] }
   | { type: 'check_idea'; ideaId: string; verdict: IdeaVerdict; notes: string; citations: string[] }
+  | { type: 'sharpen_idea'; ideaId: string; idea: IdeaDraft; cut: string; verdict: IdeaVerdict; notes: string; citations: string[] }
+  | { type: 'build_page'; html: string; summary: string }
   | { type: 'report_blocker'; message: string };
 
 export interface AuditEvent {
@@ -450,7 +555,9 @@ export interface AuditEvent {
 
 export type AchievementKey =
   | 'founder' | 'first_vote' | 'first_venture' | 'field_work' | 'evidence_based' | 'pivot'
-  | 'first_dollar' | 'break_even' | 'greater_good';
+  // D52: tangible milestones, tracked once workers can ship products
+  | 'first_build' | 'launched' | 'first_user' | 'users_100' | 'users_1000' | 'page_one'
+  | 'first_dollar' | 'month_100' | 'break_even' | 'month_1000';
 
 export interface AchievementUnlock {
   key: AchievementKey;
@@ -480,6 +587,12 @@ export interface OrgState {
   audit: AuditEvent[];
   achievements: AchievementUnlock[];
   agentRuns: AgentRun[];
+  workers: HiredWorker[];
+  /** Product versions built by workers (D59). */
+  builds: ProductBuild[];
+  /** Hosted model usage and cost (D60). */
+  modelUsage: ModelUsage[];
+  modelSettings: ModelSettings;
   founding: FoundingState;
   ideas: Idea[];
   ideaBallots: IdeaBallot[];

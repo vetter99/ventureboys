@@ -17,14 +17,16 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
  * Getting started: one guided page for everything before the first venture (profile, the fixed
  * founding track of D40, idea pool and idea vote). The rest of the app stays locked until then.
  * The fixed founding track (D40): three decisions, voted on, before ideas (D49). Each venture then has its own proof goal (D50). */
+import { Working } from '../agent/working';
 @Component({
   selector: 'app-founding',
-  imports: [FormsModule, RouterLink, IdeaPool, ...SHARED_PIPES],
+  imports: [Working, FormsModule, RouterLink, IdeaPool, ...SHARED_PIPES],
   template: `
     <div class="page" style="max-width:860px">
       <header class="stack tight">
-        <h1>Getting started</h1>
-        <p class="sub">A few steps to choose your first venture. The rest of the app opens once you do.</p>
+        <h1>{{ lastStopped() ? 'Pick your next venture' : 'Getting started' }}</h1>
+        <p class="sub">{{ lastStopped() ? 'Your last venture was stopped, so you are back to choosing one. Your profile and direction carry over; the rest of the app opens again once the next venture is chosen.' : 'A few steps to choose your first venture. The rest of the app opens once you do.' }}</p>
+        @if (lastStopped(); as v) { <p class="notice small"><span>{{ v.name }} was stopped. Its history stays in the records. Your team can help: ask them for ideas, or give a worker an assignment on <a routerLink="/team">Your team</a>.</span></p> }
       </header>
 
       <section class="card journey" aria-label="Progress">
@@ -34,10 +36,18 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
         </div>
         <ol class="timeline">
           @for (st of journey(); track st.title; let i = $index) {
-            <li [class.done]="st.state === 'done'" [class.current]="st.state === 'current'" [attr.aria-current]="st.state === 'current' ? 'step' : null">
-              <span class="dot" aria-hidden="true">{{ st.state === 'done' ? '✓' : i + 1 }}</span>
-              <span class="t">{{ st.title }}</span>
-              @if (st.progress) { <span class="p faint small">{{ st.progress }}</span> }
+            <li [class.done]="st.state === 'done'" [class.current]="st.state === 'current'" [class.viewing]="viewing() === i" [attr.aria-current]="viewing() === i ? 'step' : null">
+              @if (canGo(i)) {
+                <button type="button" class="go" (click)="goTo(i)" [title]="viewing() === i ? 'You are here' : 'Go back to ' + st.title.toLowerCase()">
+                  <span class="dot" aria-hidden="true">{{ st.state === 'done' ? '✓' : i + 1 }}</span>
+                  <span class="t">{{ st.title }}</span>
+                  @if (st.progress) { <span class="p faint small">{{ st.progress }}</span> }
+                </button>
+              } @else {
+                <span class="dot" aria-hidden="true">{{ st.state === 'done' ? '✓' : i + 1 }}</span>
+                <span class="t">{{ st.title }}</span>
+                @if (st.progress) { <span class="p faint small">{{ st.progress }}</span> }
+              }
             </li>
           }
           <li class="finale" [class.done]="stage() === 'open'">
@@ -50,14 +60,14 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
       @if (stage() === 'open') {
         <section class="card accent stack" aria-labelledby="opened">
           <h2 id="opened">Your venture is open: {{ store.activeVenture()?.name }}</h2>
-          <p class="muted">The rest of the app is unlocked. Next, prove people want it before you build anything: talk to potential customers and log each conversation on the venture page. Building can be voted on once the venture's proof goal is met (by default, talk to 10 people, 5 confirm the problem, 2 commit). The workers suggest a goal for this idea and ask you for customer calls.</p>
+          <p class="muted">The rest of the app is unlocked. Your team now works on the venture by itself, taking turns, and stops when something needs you: a vote, a question or a task. Big decisions, like building, come to you as proposals with the evidence for and against.</p>
           <div class="row"><a class="btn primary" routerLink="/">Go to the dashboard</a><a class="btn" routerLink="/venture">See the venture</a></div>
         </section>
       } @else if (stage() === 'profile') {
         <section class="card stack" aria-labelledby="profile-h">
-          <span class="eyebrow">Step 1 · Founder profile</span>
-          <h2 id="profile-h">Tell the workers about yourself</h2>
-          <p class="muted">Their advice and ideas build on this. The problems you have run into matter most. You can change it any time in Settings.</p>
+          <span class="eyebrow">{{ editingProfile() ? 'Your profile' : 'Step 1 · Founder profile' }}</span>
+          <h2 id="profile-h">{{ editingProfile() ? 'Update your profile' : 'Tell the workers about yourself' }}</h2>
+          <p class="muted">{{ editingProfile() ? 'Workers read this before every idea search. Be specific about what you use, play and know: that is where the best small tools come from.' : 'Their advice and ideas build on this. The problems you have run into matter most. You can change it any time in Settings.' }}</p>
           <div class="notice warn small"><span>⚠</span><span>The workers' <strong>web searches and page visits leave this computer</strong>. Don't include secrets, bank details or other people's personal information.</span></div>
           <div class="form-grid">
             @for (f of profileFields; track f.key) {
@@ -65,7 +75,10 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
                 <textarea [(ngModel)]="profileDraft[f.key]" [name]="'pf-' + f.key" rows="3" maxlength="2000"></textarea></label>
             }
           </div>
-          <div class="row end"><button class="primary" (click)="saveProfile()" [disabled]="store.busy()">Save and continue</button></div>
+          <div class="row end">
+            @if (editingProfile()) { <button class="ghost" (click)="editingProfile.set(false)">Cancel</button> }
+            <button class="primary" (click)="saveProfile()" [disabled]="store.busy()">{{ editingProfile() ? 'Save profile' : 'Save and continue' }}</button>
+          </div>
         </section>
       } @else if (stage() === 'founding') {
         <section class="card stack" aria-labelledby="q">
@@ -142,7 +155,7 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
 
             <div class="row small">
               @if (adviceBusy()) {
-                <span class="faint">Workers: {{ store.runningRun()?.purpose === 'founding_advice' ? (store.activity() || 'preparing recommendations…') : 'recommendations queued' }}</span>
+                <div style="flex:1"><app-working [purposes]="['founding_advice']" /></div>
               } @else if (!advice()[d.key]) {
                 <button class="small" (click)="askAdvice()" [disabled]="store.busy()">Ask workers for a recommendation</button>
               }
@@ -171,9 +184,12 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
       } @else {
         <section class="stack tight">
           <span class="eyebrow">{{ stage() === 'vote' ? 'Step 4 · Vote on an idea' : 'Step 3 · Gather ideas' }}</span>
-          <h2>{{ stage() === 'vote' ? 'Pick the idea to pursue' : 'Gather ideas for your first vote' }}</h2>
-          <p class="muted">{{ stage() === 'vote' ? 'Approve every idea you would be happy with. The winner becomes your venture.' : 'Ask the workers for ideas that fit your mission, where you look and your criteria, or add your own. Workers check every idea. When you like the list, open the idea vote.' }}</p>
+          <h2>{{ stage() === 'vote' ? 'Pick the idea to pursue' : (lastStopped() ? 'Bring ideas for your next vote' : 'Bring ideas for your first vote') }}</h2>
+          <p class="muted">{{ stage() === 'vote' ? 'Approve every idea you would be happy with. The winner becomes your venture.' : 'Bring your own ideas: a worker researches each one and sends back a sharpened one-page version. You can also ask workers to brainstorm. When you like the list, open the idea vote.' }}</p>
         </section>
+        @if (stage() === 'ideas') {
+          <p class="faint small">Ideas not right? Workers build on your profile and direction. Click a finished step above to change either.</p>
+        }
         <app-idea-pool />
       }
 
@@ -193,11 +209,16 @@ type Stage = 'profile' | 'founding' | 'ideas' | 'vote' | 'open';
     .timeline li:first-child::before { display: none; }
     .timeline li.done::before, .timeline li.current::before { background: var(--good); }
     .timeline .dot { position: relative; z-index: 1; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: .75rem; background: var(--surface-2); color: var(--text-3); border: 2px solid var(--border); }
-    .timeline li.done .dot { background: var(--good-soft); color: var(--good); border-color: var(--good); }
+    .timeline li.done .dot { background: linear-gradient(var(--good-soft), var(--good-soft)), var(--surface); color: var(--good); border-color: var(--good); }
     .timeline li.current .dot { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
     .timeline .t { font-size: .82rem; line-height: 1.25; color: var(--text-2); }
     .timeline li.current .t { color: var(--text); font-weight: 600; }
     .timeline li.finale .dot { color: var(--warn); }
+    .timeline .go { all: unset; position: relative; z-index: 1; cursor: pointer; display: flex; flex-direction: inherit; align-items: center; gap: .3rem; padding: .2rem .35rem; border-radius: var(--radius, 8px); }
+    .timeline .go:hover .t { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+    .timeline .go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .timeline li.viewing .t { color: var(--text); font-weight: 600; }
+    .timeline li.viewing.done .dot { box-shadow: 0 0 0 4px var(--good-soft); }
     .journey .now { padding: .6rem .8rem; border-radius: var(--radius-sm); background: var(--accent-soft); gap: .75rem; flex-wrap: wrap; }
     @media (max-width: 640px) {
       .timeline { grid-template-columns: 1fr; gap: .6rem; }
@@ -250,12 +271,15 @@ export class FoundingPage implements OnInit {
   protected criteriaOptions = computed(() => [...DEFAULT_CRITERIA, ...this.extraCriteria()]);
 
   // ---- Getting started flow
-  protected ventureChosen = computed(() => this.store.state().ventures.length > 0);
+  protected ventureChosen = computed(() => !!this.store.activeVenture());
+  protected lastStopped = computed(() => this.store.pastVentures().at(-1) ?? null);
   private profileTask = computed(() => this.store.state().humanTasks.find(t => t.special === 'founder_profile' && t.state === 'claimed') ?? null);
   // The profile counts once it has content, however its task ended up (it can also be edited in Settings).
   private profileDone = computed(() => !this.profileTask() && Object.values(this.store.state().profile ?? {}).some(v => !!v));
   private openBallot = computed(() => (this.store.state().ideaBallots ?? []).find(b => b.status === 'OPEN') ?? null);
   protected soloOwner = computed(() => this.store.state().members.length <= 1);
+  /** The owners chose to update their profile from the idea step. */
+  protected editingProfile = signal(false);
   /** A decided founding decision the owners chose to look at again. */
   protected reviewing = signal<FoundingKey | null>(null);
 
@@ -265,7 +289,7 @@ export class FoundingPage implements OnInit {
   protected phaseDefs = computed(() => FOUNDING_DECISIONS.filter(d => this.phaseKeys().includes(d.key)));
   protected phaseIndex = computed(() => Math.max(0, this.phaseKeys().indexOf(this.current())));
   protected stage = computed<Stage>(() => {
-    if (!this.profileDone()) return 'profile';
+    if (!this.profileDone() || this.editingProfile()) return 'profile';
     if (!this.directionDone() || this.reviewing()) return 'founding';
     if (!this.ventureChosen()) return this.openBallot() ? 'vote' : 'ideas';
     return 'open';
@@ -285,6 +309,21 @@ export class FoundingPage implements OnInit {
       { title: 'Vote on an idea', state: state(3) },
     ];
   });
+  /** Which timeline step the page is showing. */
+  protected viewing = computed(() => ({ profile: 0, founding: 1, ideas: 2, vote: 3, open: -1 } as Record<Stage, number>)[this.stage()]);
+  /** Finished steps and the current one can be opened again from the timeline. */
+  protected canGo(i: number) {
+    const st = this.journey()[i]?.state;
+    if (this.stage() === 'open' || !st || st === 'upcoming') return false;
+    if (i >= 2) return this.directionDone() && this.profileDone();
+    return true;
+  }
+  protected goTo(i: number) {
+    if (i === 0) { if (!this.editingProfile()) this.editProfile(); return; }
+    this.editingProfile.set(false);
+    if (i === 1) { if (!this.reviewing() && this.directionDone()) this.pick(DIRECTION_KEYS[0]); return; }
+    this.reviewing.set(null);
+  }
   protected stepsDone = computed(() => this.journey().filter(s => s.state === 'done').length);
 
 
@@ -312,9 +351,17 @@ export class FoundingPage implements OnInit {
     if (saved) for (const k of Object.keys(out) as (keyof FounderProfile)[]) if (saved[k]) out[k] = saved[k];
     return out;
   }
+  protected editProfile() {
+    this.profileDraft = this.initialProfile();
+    this.editingProfile.set(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
   protected async saveProfile() {
     const t = this.profileTask();
-    if (!t) { await this.store.dispatch({ type: 'UpdateProfile', profile: this.profileDraft }, 'Profile saved.'); return; }
+    if (!t) {
+      if (await this.store.dispatch({ type: 'UpdateProfile', profile: this.profileDraft }, 'Profile saved. New idea searches will use it.')) this.editingProfile.set(false);
+      return;
+    }
     const ok = await this.store.dispatch({ type: 'SubmitProfileTask', taskId: t.id, profile: this.profileDraft }, 'Profile saved. Workers are preparing recommendations for your founding decisions.');
     // Solo, there is no one else to review it; record it as self-verified and issue the reward.
     if (ok && this.soloOwner()) await this.store.dispatch({ type: 'VerifyHumanTask', taskId: t.id });

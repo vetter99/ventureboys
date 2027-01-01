@@ -55,10 +55,10 @@ interface NextAction { text: string; detail?: string; cta: string; link: string;
         </section>
       }
 
-      <a class="workers row" routerLink="/workers">
+      <a class="workers row" routerLink="/team">
         <span class="dot" [class.on]="store.agentStatus() === 'working'" [class.warn]="store.agentStatus() === 'paused' || store.agentStatus() === 'offline'" aria-hidden="true"></span>
         <span><strong>Workers:</strong> {{ workerLine() }}</span>
-        <span class="grow"></span><span class="faint small">{{ store.credits().available | cr }} available</span>
+        <span class="grow"></span>
       </a>
     </div>
   `,
@@ -107,7 +107,7 @@ export class DashboardPage {
     if (r) return `${purposeText(r.purpose)}. ${this.store.activity() || 'Working…'}`;
     const s = this.store.agentStatus();
     if (s === 'paused') return 'paused';
-    if (s === 'offline') return 'offline (see the Workers page)';
+    if (s === 'offline') return 'offline (see Your team)';
     if (s === 'queued') return 'starting soon';
     const last = [...this.store.runs()].reverse().find(x => x.endedAt);
     return last ? `idle · last: ${purposeText(last.purpose).toLowerCase()} (${last.state})` : 'idle';
@@ -131,14 +131,14 @@ export class DashboardPage {
     const v = this.store.activeVenture();
     const open = this.store.activeTasks().find(t => t.special !== 'founder_profile');
     if (open) return { text: `Do the human task: ${open.title}`, detail: 'Real conversations are the strongest evidence a venture can get.', cta: 'Open task', link: '/tasks' };
-    if (this.store.org()?.agentPaused && this.store.queuedRuns().length) return { text: `The workers are paused with ${this.store.queuedRuns().length} job${this.store.queuedRuns().length === 1 ? '' : 's'} waiting.`, cta: 'Resume workers', link: '/workers' };
-    if (this.store.runningRun() || this.store.queuedRuns().length) return { text: 'The workers are on it. Nothing needs you right now.', cta: 'Watch the workers', link: '/workers' };
+    if (this.store.org()?.agentPaused && this.store.queuedRuns().length) return { text: `The workers are paused with ${this.store.queuedRuns().length} job${this.store.queuedRuns().length === 1 ? '' : 's'} waiting.`, cta: 'Resume workers', link: '/team' };
+    if (this.store.runningRun() || this.store.queuedRuns().length) return { text: 'The workers are on it. Nothing needs you right now.', cta: 'Watch the workers', link: '/team' };
     const ballot = this.openBallot();
     if (!v && ballot) {
       const voted = ballot.ballots.some(x => x.memberId === this.store.founder()?.id);
       return { text: voted ? `Idea vote #${ballot.number} is open. Waiting on the other owners.` : `Vote on the ${ballot.round === 2 ? 'runoff' : 'idea vote'}: ${ballot.candidateIds.length} candidates.`, cta: voted ? 'View vote' : 'Vote', link: '/venture' };
     }
     if (!v) return { text: this.candidates() ? `Choose the venture: ${this.candidates()} idea${this.candidates() === 1 ? '' : 's'} in the pool.` : 'Choose the venture: start the idea pool.', detail: 'Add your own ideas or let workers generate them, then open the idea vote.', cta: 'Open idea pool', link: '/venture' };
-    return { text: `Keep ${v.name} moving.`, detail: 'Ask the workers for the next step, or propose one yourself.', cta: 'Open Venture', link: '/venture' };
+    return { text: `Keep ${v.name} moving.`, detail: 'Your team keeps working on it. Check in on Your team, or give a worker an assignment.', cta: 'Open Venture', link: '/venture' };
   });
 }

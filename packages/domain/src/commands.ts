@@ -7,14 +7,14 @@ import {
 } from './rules';
 import {
   AgentOutcome, AgentOutput, AgentPurpose, AgentRun, AgentStep, CharterChanges, Idea, IdeaBallot, IdeaDraft, IdeaVerdict, VentureDraft, CharterRules, CommandContext, FindingLabel, FounderProfile,
-  FoundingValue, OrgState, ProofGoal, Proposal, ProposalAction, ProposalInput, ProposalSource, RewardTier, StartPath, TaskDraft, VentureStage, VoteChoice,
+  FoundingValue, HiredWorker, ModelSettings, ModelTier, OrgState, ProofGoal, WorkerInput, Proposal, ProposalAction, ProposalInput, ProposalSource, RewardTier, StartPath, TaskDraft, VentureStage, VoteChoice,
 } from './types';
 
 // ---------------------------------------------------------------- inputs
 
 
 export type Command =
-  | { type: 'CompleteSetup'; orgName: string; founderName: string; profile?: FounderProfile | null; startPath: StartPath; idea: string | null }
+  | { type: 'CompleteSetup'; orgName: string; founderName: string; profile?: FounderProfile | null; startPath: StartPath; idea: string | null; seedIdea?: IdeaDraft | null }
   | { type: 'UpdateProfile'; profile: FounderProfile }
   | { type: 'CreateProposal'; input: ProposalInput; source: ProposalSource; openNow: boolean; deadlineHours?: number | null }
   | { type: 'SponsorAndOpen'; proposalId: string; deadlineHours?: number | null }
@@ -39,11 +39,21 @@ export type Command =
   | { type: 'AddArtifact'; title: string; artifactType: string; content: string }
   | { type: 'SetAgentPaused'; paused: boolean }
   // ----- agent runtime (issued by the server's agent worker, never by the browser) -----
-  | { type: 'RequestNextStep' }
+  | { type: 'RequestNextStep'; workerId?: string | null }
+  | { type: 'HireWorker'; input: WorkerInput }
+  | { type: 'UpdateWorker'; workerId: string; input: WorkerInput }
+  | { type: 'LetGoWorker'; workerId: string }
+  | { type: 'AssignWork'; workerId: string; instruction: string }
   | { type: 'RequestFoundingAdvice' }
   | { type: 'AddIdea'; idea: IdeaDraft }
   | { type: 'WithdrawIdea'; ideaId: string; reason?: string | null }
   | { type: 'RequestMoreIdeas' }
+  | { type: 'UseSharpenedIdea'; ideaId: string }
+  | { type: 'DismissSharpenedIdea'; ideaId: string }
+  | { type: 'RequestBuild'; instruction?: string | null }
+  | { type: 'UpdateModelSettings'; dailyCapUsd: number; fallbackToLocal: boolean }
+  | { type: 'SetModelConnection'; connected: boolean; label: string | null }
+  | { type: 'RecordModelUsage'; runId: string | null; workerId: string | null; tier: ModelTier; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }
   | { type: 'LogConversation'; who: string; notes: string; confirmed: boolean; committed: boolean; taskId?: string | null }
   | { type: 'RemoveConversation'; conversationId: string }
   | { type: 'OpenIdeaBallot'; budget: number; deadlineHours?: number | null }
@@ -58,9 +68,11 @@ export type Command =
   | { type: 'MarkInterruptedRuns' };
 
 /** Commands only the server-side agent worker may issue. The browser API rejects them. */
-export const AGENT_ONLY_COMMANDS: Command['type'][] = ['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'FinishAgentRun', 'MarkInterruptedRuns'];
+/** Commands only the server issues: the agent runtime, and (D60) model connection and usage, so the browser can't fake either. */
+export const AGENT_ONLY_COMMANDS: Command['type'][] = ['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'FinishAgentRun', 'MarkInterruptedRuns', 'SetModelConnection', 'RecordModelUsage'];
 
-import { FOUNDING_TITLES, describeFoundingValue, describeProofGoal } from './catalog';
+import { FOUNDING_TITLES, JOBS_FOR_PURPOSE, MAX_WORKERS_PER_OWNER, WORKER_JOBS, WORKER_STYLES, describeFoundingValue, describeProofGoal, jobTitle,
+  JOB_TIER, STARTER_WORKER_NAME, tierDef, DEFAULT_DAILY_CAP_USD, MAX_DAILY_CAP_USD, HOSTED_AUTO_RUNS_PER_DAY, SPEND_CAP_MESSAGE } from './catalog';
 import { SHORT, LONG, text, int, addHours, audit, unlock, getProposal, getTask, label, reserveCredits, releaseReservation } from './helpers';
 import { outstanding } from './rules';
 
@@ -88,6 +100,10 @@ export function emptyState(): OrgState {
     audit: [],
     achievements: [],
     agentRuns: [],
+    workers: [],
+    builds: [],
+    modelUsage: [],
+    modelSettings: defaultModelSettings(),
     founding: { decided: {}, advice: {} },
     ideas: [],
     ideaBallots: [],
@@ -103,6 +119,21 @@ export function emptyState(): OrgState {
 export function upgradeState(saved: Partial<OrgState>, now: string = new Date().toISOString()): OrgState {
   const s = { ...emptyState(), ...saved } as OrgState;
   s.conversations = s.conversations ?? [];
+  s.workers = s.workers ?? [];
+  s.builds = s.builds ?? [];
+  // D60: every worker has a model tier; saved workers run Local. An organization with no team gets the starter worker.
+  for (const w of s.workers) {
+    w.tier = w.tier ?? 'local';
+    // The starter was first called Rook; give it the current name unless there's a clash.
+    if (w.templateKey === 'starter' && w.name === 'Rook' && !s.workers.some(x => x.name === STARTER_WORKER_NAME)) w.name = STARTER_WORKER_NAME;
+  }
+  s.modelUsage = s.modelUsage ?? [];
+  s.modelSettings = { ...defaultModelSettings(), ...(s.modelSettings ?? {}) };
+  if (s.organization && !s.workers.length) {
+    const owner = s.members.find(m => m.founder)?.id ?? s.members[0]?.id;
+    if (owner) s.workers.push(starterWorker('starter-worker', owner, s.organization.createdAt));
+  }
+  if (s.profile) s.profile = { ...s.profile, inspiration: s.profile.inspiration ?? '' };
   const decided = (s.founding?.decided ?? {}) as Record<string, { value: { conversations?: number; confirmations?: number; commitments?: number } } | undefined>;
   const bar = decided['validation_bar']?.value;
   const legacyGoal: ProofGoal | null = bar && bar.conversations && bar.confirmations
@@ -117,6 +148,21 @@ export function upgradeState(saved: Partial<OrgState>, now: string = new Date().
   if (s.founding) {
     delete (s.founding.decided as Record<string, unknown>)['validation_bar'];
     delete (s.founding.advice as Record<string, unknown>)['validation_bar'];
+  }
+  // D52: non-profit missions removed. A decided or advised philanthropy/hybrid mission becomes for-profit.
+  const oldMission = (m: unknown) => m === 'philanthropy' || m === 'hybrid';
+  if (s.founding) {
+    const dm = (s.founding.decided as Record<string, { value: { mission?: string } } | undefined>)['mission'];
+    if (dm && oldMission(dm.value.mission)) dm.value.mission = 'for_profit';
+    const am = (s.founding.advice as Record<string, { value?: { mission?: string } } | undefined>)['mission'];
+    if (am?.value && oldMission(am.value.mission)) am.value.mission = 'for_profit';
+  }
+  s.achievements = s.achievements.filter(a => (a.key as string) !== 'greater_good');
+  for (const p of s.proposals) {
+    const m = p.action as { kind: string; value?: { key?: string; mission?: string } };
+    if (m.kind === 'FOUNDING_DECISION' && m.value?.key === 'mission' && oldMission(m.value.mission) && (p.status === 'DRAFT' || p.status === 'OPEN')) {
+      p.status = 'CANCELLED'; p.resolutionNote = 'Non-profit missions were removed; ventures are for-profit.'; p.resolvedAt = p.resolvedAt ?? now;
+    }
   }
   for (const p of s.proposals) {
     const st = p.action as { kind: string; toStage?: string; pivotHypothesis?: string | null };
@@ -168,11 +214,21 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'AddFinding': addFinding(s, cmd.label, cmd.statement, cmd.sourceUrl, ctx); break;
     case 'AddArtifact': addArtifact(s, cmd.title, cmd.artifactType, cmd.content, ctx); break;
     case 'SetAgentPaused': setAgentPaused(s, cmd.paused, ctx); break;
-    case 'RequestNextStep': requestNextStep(s, ctx); break;
+    case 'RequestNextStep': requestNextStep(s, ctx, cmd.workerId ?? null); break;
+    case 'HireWorker': hireWorker(s, cmd.input, ctx); break;
+    case 'UpdateWorker': updateWorker(s, cmd.workerId, cmd.input, ctx); break;
+    case 'LetGoWorker': letGoWorker(s, cmd.workerId, ctx); break;
+    case 'AssignWork': assignWork(s, cmd.workerId, cmd.instruction, ctx); break;
     case 'RequestFoundingAdvice': requestFoundingAdvice(s, ctx); break;
     case 'AddIdea': addIdea(s, cmd.idea, 'human', ctx); break;
     case 'WithdrawIdea': withdrawIdea(s, cmd.ideaId, cmd.reason ?? null, ctx); break;
     case 'RequestMoreIdeas': requestMoreIdeas(s, ctx); break;
+    case 'UseSharpenedIdea': useSharpened(s, cmd.ideaId, true, ctx); break;
+    case 'DismissSharpenedIdea': useSharpened(s, cmd.ideaId, false, ctx); break;
+    case 'RequestBuild': requestBuild(s, cmd.instruction ?? null, ctx); break;
+    case 'UpdateModelSettings': updateModelSettings(s, cmd.dailyCapUsd, cmd.fallbackToLocal, ctx); break;
+    case 'SetModelConnection': setModelConnection(s, cmd.connected, cmd.label, ctx); break;
+    case 'RecordModelUsage': recordModelUsage(s, cmd, ctx); break;
     case 'LogConversation': logConversation(s, cmd, ctx); break;
     case 'RemoveConversation': removeConversation(s, cmd.conversationId, ctx); break;
     case 'OpenIdeaBallot': openIdeaBallot(s, cmd.budget, cmd.deadlineHours, ctx); break;
@@ -187,6 +243,8 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'MarkInterruptedRuns': markInterrupted(s, ctx); break;
     default: fail('invalid_input', 'Unknown command.');
   }
+  // D55: after anything except the worker's own bookkeeping, the team moves on by itself when nothing waits on the owners.
+  if (!['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'CancelAgentRun', 'MarkInterruptedRuns', 'CompleteSetup', 'RecordModelUsage'].includes(cmd.type)) autoContinue(s, ctx);
   return s;
 }
 
@@ -207,6 +265,7 @@ function cleanProfile(p: FounderProfile): FounderProfile {
     customerAccess: text(p.customerAccess, 'Customer access', { max: 2000 }),
     assets: text(p.assets, 'Assets', { max: 2000 }),
     interests: text(p.interests, 'Interests', { max: 2000 }),
+    inspiration: text(p.inspiration ?? '', 'Ideas you wish you had thought of', { max: 2000 }),
     constraints: text(p.constraints, 'Constraints', { max: 2000 }),
   };
   if (!Object.values(out).some(v => v)) fail('invalid_input', 'Fill in at least one part of your founder profile.');
@@ -222,7 +281,15 @@ function completeSetup(s: OrgState, cmd: Extract<Command, { type: 'CompleteSetup
   const idea = cmd.startPath === 'own_idea' ? text(cmd.idea, 'Your idea', { required: true, max: 2000 }) : null;
 
   s.members.push({ id: ctx.actorId, displayName: founderName, founder: true });
+  // D60: everyone starts with one generalist on the free local model.
+  s.workers.push(starterWorker(ctx.newId(), ctx.actorId, ctx.now));
   s.organization = { id: ctx.newId(), name, mission: null, startPath: cmd.startPath, idea, agentPaused: false, createdAt: ctx.now };
+  // A starting idea for prototyping, already written as one page, so it goes straight into the pool (no sharpen run).
+  if (cmd.seedIdea) {
+    const seed: Idea = { id: ctx.newId(), ...cleanIdea(cmd.seedIdea, 'human'), source: 'human', authorId: ctx.actorId, state: 'candidate', check: null, ventureId: null, createdAt: ctx.now };
+    s.ideas.push(seed);
+    audit(s, ctx, 'idea_added', 'idea', seed.id, `Starting idea added at setup: ${seed.name}`);
+  }
   s.profile = profile;
   s.charters.push({ id: ctx.newId(), version: 1, rules: structuredClone(DEFAULT_RULES), effectiveAt: ctx.now, sourceProposalId: null });
   s.creditJournal.push({ id: ctx.newId(), type: 'issue', amount: INITIAL_CREDITS, reservationId: null, reason: 'Initial treasury', actorType: 'system', key: 'issue:initial', at: ctx.now });
@@ -247,10 +314,10 @@ function completeSetup(s: OrgState, cmd: Extract<Command, { type: 'CompleteSetup
   audit(s, ctx, 'human_task_published', 'human_task', taskId, `Human task published: Complete your founder profile (${formatShares(units)} shares)`, 'system');
 }
 
-const EMPTY_PROFILE: FounderProfile = { skills: '', experience: '', problems: '', customerAccess: '', assets: '', interests: '', constraints: '' };
+const EMPTY_PROFILE: FounderProfile = { skills: '', experience: '', problems: '', customerAccess: '', assets: '', interests: '', inspiration: '', constraints: '' };
 
 function profileText(p: FounderProfile): string {
-  const rows: [string, string][] = [['Skills', p.skills], ['Experience', p.experience], ['Problems', p.problems], ['Customer access', p.customerAccess], ['Assets', p.assets], ['Interests', p.interests], ['Constraints', p.constraints]];
+  const rows: [string, string][] = [['Skills', p.skills], ['Experience', p.experience], ['Problems', p.problems], ['Customer access', p.customerAccess], ['Assets', p.assets], ['Interests', p.interests], ['Ideas they wish they had thought of', p.inspiration], ['Constraints', p.constraints]];
   return rows.filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join('\n');
 }
 
@@ -364,7 +431,6 @@ function checkPreconditions(s: OrgState, a: ProposalAction) {
     case 'CHANGE_VENTURE_STAGE': {
       const v = s.ventures.find(x => x.id === a.ventureId) ?? fail('not_found', 'Venture not found.');
       checkTransition(v.stage, a.toStage, a.pivotHypothesis !== null, v.stageBeforePause);
-      checkProofForBuild(s, v.id, v.stage, a.toStage);
       break;
     }
     case 'SET_PROOF_GOAL': {
@@ -524,7 +590,7 @@ function executeApproved(s: OrgState, p: Proposal, ctx: CommandContext) {
   const a = p.action;
   if (a.kind === 'CREATE_VENTURE' || (a.kind === 'AUTHORIZE_BUDGET' && a.scope === 'venture')
     || (a.kind === 'CHANGE_VENTURE_STAGE' && ['TESTING', 'BUILD', 'PILOT'].includes(a.toStage))) {
-    enqueueRun(s, ctx, 'execute', `${label(p)} approved`, p.id);
+    startVentureWork(s, ctx, `${label(p)} approved`, p.id);
   } else if (a.kind === 'CHANGE_VENTURE_STAGE' && (a.toStage === 'STOPPED' || a.toStage === 'COMPLETED')) {
     enqueueRun(s, ctx, 'next_step', `${label(p)} approved: venture ${a.toStage.toLowerCase()}`, p.id);
   }
@@ -533,8 +599,6 @@ function executeApproved(s: OrgState, p: Proposal, ctx: CommandContext) {
 function createVenture(s: OrgState, ctx: CommandContext, v: VentureDraft, budget: number, src: { proposalId: string | null; ballotId: string | null }): string {
   const id = ctx.newId();
   const goal = { ...DEFAULT_PROOF_GOAL };
-  const c = proofCriteria(goal);
-  v = { ...v, successCriteria: v.successCriteria || c.success, stopCriteria: v.stopCriteria || c.stop };
   s.ventures.push({ id, ...v, proofGoal: goal, proofSuggestion: null, stage: 'TESTING', stageBeforePause: null, pivots: [], createdByProposalId: src.proposalId, createdByBallotId: src.ballotId, createdAt: ctx.now, archivedAt: null });
   if (budget > 0) reserveCredits(s, ctx, { scope: 'venture', ventureId: id, proposalId: src.proposalId, allowedUse: `Research and validation for ${v.name}`, amount: budget, expiresAt: null });
   const ev = audit(s, ctx, 'venture_created', 'venture', id, `Venture created: ${v.name}${budget > 0 ? ` (${budget.toLocaleString('en-US')} credits reserved)` : ''}`, 'system');
@@ -602,7 +666,7 @@ function applyAction(s: OrgState, p: Proposal, ctx: CommandContext) {
       audit(s, ctx, 'founding_decided', 'founding', a.value.key, `Founding decision: ${FOUNDING_TITLES[a.value.key]} = ${describeFoundingValue(a.value)}`, 'system');
       if (!wasComplete && foundingComplete(s)) {
         audit(s, ctx, 'founding_complete', 'founding', null, 'Founding track complete. Workers can start venture work.', 'system');
-        if (activeVenture(s)) enqueueRun(s, ctx, 'execute', 'Founding track complete', null);
+        if (activeVenture(s)) startVentureWork(s, ctx, 'Founding track complete', null);
       }
       break;
     }
@@ -669,7 +733,7 @@ export function cleanFoundingValue(v: FoundingValue): FoundingValue {
   const extra = additions.length ? { additions } : {};
   switch (v?.key) {
     case 'mission':
-      if (!['for_profit', 'philanthropy', 'hybrid', 'experimental'].includes(v.mission)) fail('invalid_input', 'Choose a mission.');
+      if (!['for_profit', 'experimental'].includes(v.mission)) fail('invalid_input', 'Choose a mission.');
       return { key: 'mission', mission: v.mission, ...extra };
     case 'focus_areas': {
       const areas = (v.areas ?? []).map(x => text(x, 'Focus area', { max: 120 })).filter(Boolean);
@@ -855,17 +919,20 @@ const PURPOSE_TEXT: Record<AgentPurpose, string> = {
   founding_advice: 'Recommend founding decisions',
   check_ideas: 'Check ideas in the pool',
   discover: 'Discover opportunities',
-  validate_idea: 'Research your idea',
+  validate_idea: 'Sharpen your idea',
   execute: 'Work on the approved scope',
   redraft: 'Redraft a rejected proposal',
   incorporate_evidence: 'Use new evidence',
   incorporate_answer: 'Use your answer',
   next_step: 'Propose the next step',
+  assignment: 'Do an assignment',
+  build: 'Build the product',
 };
 export function purposeText(p: AgentPurpose) { return PURPOSE_TEXT[p]; }
 
 const MAX_DRAFTS_PER_RUN = 3;
 const OPERATIONS_PURPOSES: AgentPurpose[] = ['founding_advice', 'check_ideas', 'discover', 'validate_idea'];
+const VENTURE_PURPOSES: AgentPurpose[] = ['execute', 'next_step', 'incorporate_evidence', 'build'];
 
 /** The reservation a run may draw credits from: the active venture's budget first, then operations. */
 function pickReservation(s: OrgState, purpose: AgentPurpose): string | null {
@@ -879,20 +946,31 @@ function pickReservation(s: OrgState, purpose: AgentPurpose): string | null {
   return ops[0]?.id ?? null;
 }
 
-function enqueueRun(s: OrgState, ctx: CommandContext, purpose: AgentPurpose, trigger: string, triggerRef: string | null, retryOf: string | null = null) {
+/** D59: a venture's first job is a first version the owners can see; after that, regular venture work. */
+function startVentureWork(s: OrgState, ctx: CommandContext, trigger: string, ref: string | null) {
+  const v = activeVenture(s);
+  const built = !!v && s.builds.some(b => b.ventureId === v.id);
+  enqueueRun(s, ctx, built ? 'execute' : 'build', trigger, ref);
+}
+
+function enqueueRun(s: OrgState, ctx: CommandContext, purpose: AgentPurpose, trigger: string, triggerRef: string | null, retryOf: string | null = null, workerId: string | null = null) {
   // Founding gate (D40, reordered D49): founding advice can always run; finding and checking ideas
   // waits for the three direction decisions; venture work waits for all four.
   if (purpose !== 'founding_advice' && !directionComplete(s)) return;
-  if (!OPERATIONS_PURPOSES.includes(purpose) && !foundingComplete(s)) return;
+  if (!OPERATIONS_PURPOSES.includes(purpose) && purpose !== 'assignment' && !foundingComplete(s)) return;
+  // Venture work needs a venture (a stop or completion leaves none).
+  if (VENTURE_PURPOSES.includes(purpose) && !activeVenture(s)) return;
   const ventureId = OPERATIONS_PURPOSES.includes(purpose) ? null : activeVenture(s)?.id ?? null;
-  if (s.agentRuns.some(r => r.state === 'queued' && r.purpose === purpose && r.ventureId === ventureId)) return;
+  // One waiting run per kind of work; sharpening is per idea (D59), so each idea gets its own.
+  if (purpose !== 'assignment' && s.agentRuns.some(r => r.state === 'queued' && r.purpose === purpose && r.ventureId === ventureId && (purpose !== 'validate_idea' || r.triggerRef === triggerRef))) return;
   const run: AgentRun = {
     id: ctx.newId(), purpose, trigger, triggerRef, ventureId, reservationId: pickReservation(s, purpose),
     state: 'queued', outcome: null, summary: null, blocker: null, creditsUsed: 0, steps: [],
     createdAt: ctx.now, startedAt: null, endedAt: null, retryOf,
   };
+  assign(s, run, ctx.actorId, workerId);
   s.agentRuns.push(run);
-  audit(s, ctx, 'agent_run_queued', 'agent_run', run.id, `Workers queued: ${PURPOSE_TEXT[purpose]} (${trigger})`, 'system');
+  audit(s, ctx, 'agent_run_queued', 'agent_run', run.id, `${workerLabel(s, run.workerId)} queued: ${PURPOSE_TEXT[purpose]} (${trigger})`, 'system');
 }
 
 function getRun(s: OrgState, id: string): AgentRun {
@@ -905,10 +983,274 @@ function runningRun(s: OrgState, id: string): AgentRun {
   return r;
 }
 
-function requestNextStep(s: OrgState, ctx: CommandContext) {
+function requestNextStep(s: OrgState, ctx: CommandContext, workerId: string | null) {
   if (!foundingComplete(s)) fail('invalid_state', 'Finish the founding decisions first. Workers start venture work once all four are decided.');
   if (s.agentRuns.some(r => r.state === 'queued' || r.state === 'running')) fail('invalid_state', 'The workers already have work queued or running.');
-  enqueueRun(s, ctx, 'next_step', 'You asked for the next step', null);
+  if (workerId) activeWorker(s, workerId);
+  enqueueRun(s, ctx, 'next_step', workerId ? `${ownerName(s, ctx.actorId)} asked ${workerLabel(s, workerId)} for the next step` : 'You asked for the next step', null, null, workerId);
+}
+
+// ---------------------------------------------------------------- hired workers (D53)
+
+const ownerName = (s: OrgState, id: string) => s.members.find(m => m.id === id)?.displayName ?? 'An owner';
+
+export function workerLabel(s: OrgState, id: string | null | undefined): string {
+  const w = id ? s.workers.find(x => x.id === id) : null;
+  return w ? `${w.name} (${jobTitle(w.job)})` : 'Workers';
+}
+
+function activeWorker(s: OrgState, id: string): HiredWorker {
+  const w = s.workers.find(x => x.id === id) ?? fail('not_found', 'Worker not found.');
+  if (w.state !== 'active') fail('invalid_state', `${w.name} no longer works here.`);
+  return w;
+}
+
+/** Best-suited active worker for a run: the right job first, the asking owner's own worker next, then whoever worked least recently. */
+function pickWorker(s: OrgState, purpose: AgentPurpose, actorId: string, now = new Date().toISOString()): string | null {
+  const all = s.workers.filter(w => w.state === 'active');
+  if (!all.length) return null;
+  // D60: prefer workers whose model can run now (hosted ones pause when Claude isn't connected or the cap is hit).
+  const ready = all.filter(w => tierReady(s, w.tier, now));
+  const active = ready.length ? ready : all;
+  const prefs = JOBS_FOR_PURPOSE[purpose] ?? [];
+  const jobRank = (w: HiredWorker) => { const i = prefs.indexOf(w.job); return i < 0 ? prefs.length : i; };
+  const lastRun = (w: HiredWorker) => s.agentRuns.filter(r => r.workerId === w.id).reduce((m, r) => (r.createdAt > m ? r.createdAt : m), '');
+  const ranked = [...active].sort((a, b) =>
+    jobRank(a) - jobRank(b)
+    || Number(b.hiredBy === actorId) - Number(a.hiredBy === actorId)
+    || lastRun(a).localeCompare(lastRun(b)));
+  return ranked[0].id;
+}
+
+/** Give a run to a worker and say why, so the owners can see the reasoning (D54). */
+function assign(s: OrgState, r: AgentRun, actorId: string, chosen: string | null = null) {
+  r.workerId = chosen ?? pickWorker(s, r.purpose, actorId, r.createdAt);
+  const w = r.workerId ? s.workers.find(x => x.id === r.workerId) : null;
+  if (!w) { r.assignedBecause = null; return; }
+  const task = `“${PURPOSE_TEXT[r.purpose]}”`;
+  const prefs = JOBS_FOR_PURPOSE[r.purpose] ?? [];
+  if (chosen) r.assignedBecause = `${ownerName(s, actorId)} gave this to ${w.name} directly.`;
+  else if (prefs[0] === w.job) r.assignedBecause = `${task} is ${article(jobTitle(w.job))} job, so it went to ${w.name}.`;
+  else if (prefs.includes(w.job)) r.assignedBecause = `Nobody on the team is ${article(jobTitle(prefs[0]))}, so ${task} went to ${w.name}, the next best fit.`;
+  else r.assignedBecause = `Nobody on the team specializes in ${task}, so it went to ${w.name}.`;
+}
+
+/** D55: an owner gives one worker a specific job in their own words. It goes to the front of the line. */
+function assignWork(s: OrgState, workerId: string, instruction: string, ctx: CommandContext) {
+  const w = activeWorker(s, workerId);
+  if (!directionComplete(s)) fail('invalid_state', 'Set your direction first. Workers start once the mission, where you look and the criteria are decided.');
+  const words = text(instruction, 'Assignment', { required: true, max: 600 });
+  if (s.agentRuns.some(r => r.state === 'queued' && r.workerId === w.id && r.purpose === 'assignment')) fail('invalid_state', `${w.name} already has an assignment waiting. Cancel it or wait until it starts.`);
+  const before = s.agentRuns.length;
+  enqueueRun(s, ctx, 'assignment', `${ownerName(s, ctx.actorId)}: \u201c${clip(words, 80)}\u201d`, null, null, w.id);
+  const run = s.agentRuns[before] ?? fail('invalid_state', 'Could not queue the assignment.');
+  run.instruction = words;
+  run.assignedBecause = `${ownerName(s, ctx.actorId)} assigned this to ${w.name}.`;
+  // Jump the line: move it ahead of other waiting work.
+  s.agentRuns.splice(before, 1);
+  const firstQueued = s.agentRuns.findIndex(r => r.state === 'queued');
+  s.agentRuns.splice(firstQueued < 0 ? s.agentRuns.length : firstQueued, 0, run);
+}
+
+export const AUTO_RUNS_PER_DAY = 12;
+
+// ---------- D60: model tiers, spend and the daily cap ----------
+
+export function defaultModelSettings(): ModelSettings {
+  return { dailyCapUsd: DEFAULT_DAILY_CAP_USD, fallbackToLocal: false, connected: false, connectionLabel: null };
+}
+
+function starterWorker(id: string, ownerId: string, at: string): HiredWorker {
+  return {
+    id, name: STARTER_WORKER_NAME, job: 'generalist', style: 'careful', templateKey: 'starter',
+    direction: 'Pitch in wherever the team needs it, and keep things simple.',
+    tier: 'local', hiredBy: ownerId, state: 'active', hiredAt: at, letGoAt: null,
+  };
+}
+
+/** Hosted spend is counted per UTC day. */
+const dayOf = (iso: string) => iso.slice(0, 10);
+const monthOf = (iso: string) => iso.slice(0, 7);
+
+/** Hosted spend: today, this month, all time, and per owner (the company's model costs). */
+export function modelSpend(s: OrgState, now: string) {
+  const day = dayOf(now), month = monthOf(now);
+  const byOwner = new Map<string, { today: number; month: number; total: number }>();
+  let today = 0, thisMonth = 0, total = 0, runsToday = 0;
+  for (const u of s.modelUsage) {
+    const o = byOwner.get(u.ownerId) ?? { today: 0, month: 0, total: 0 };
+    o.total += u.costUsd; total += u.costUsd;
+    if (monthOf(u.at) === month) { o.month += u.costUsd; thisMonth += u.costUsd; }
+    if (dayOf(u.at) === day) { o.today += u.costUsd; today += u.costUsd; }
+    byOwner.set(u.ownerId, o);
+  }
+  for (const r of s.agentRuns) if (r.auto && dayOf(r.createdAt) === day && tierOfRun(s, r) !== 'local') runsToday++;
+  return {
+    today, month: thisMonth, total, hostedAutoRunsToday: runsToday,
+    capUsd: s.modelSettings.dailyCapUsd, capReached: today >= s.modelSettings.dailyCapUsd,
+    owners: s.members.map(m => ({ ownerId: m.id, name: m.displayName, ...(byOwner.get(m.id) ?? { today: 0, month: 0, total: 0 }) })),
+  };
+}
+
+function tierOfRun(s: OrgState, r: AgentRun): ModelTier {
+  return s.workers.find(w => w.id === r.workerId)?.tier ?? 'local';
+}
+
+/** Can a worker on this tier run right now? Local always can. */
+export function tierReady(s: OrgState, tier: ModelTier, now: string): boolean {
+  if (tier === 'local') return true;
+  return s.modelSettings.connected && !modelSpend(s, now).capReached;
+}
+
+/** May this worker take an automatic turn? Hosted workers get at most HOSTED_AUTO_RUNS_PER_DAY a day. */
+function autoEligible(s: OrgState, w: HiredWorker, now: string): boolean {
+  if (w.tier === 'local') return true;
+  return tierReady(s, w.tier, now) && modelSpend(s, now).hostedAutoRunsToday < HOSTED_AUTO_RUNS_PER_DAY;
+}
+
+/**
+ * Which model a run uses, decided before it starts (D60). Never switches silently: a hosted worker that
+ * can't run either pauses, or runs on Local only when the owners ticked the fallback, and the reason says so.
+ */
+export function runModelPlan(s: OrgState, runId: string, now: string):
+  | { ok: true; tier: ModelTier; model: string; fellBack: string | null }
+  | { ok: false; reason: string } {
+  const run = s.agentRuns.find(r => r.id === runId);
+  const tier = run ? tierOfRun(s, run) : 'local';
+  if (tier === 'local') return { ok: true, tier, model: tierDef('local').model, fellBack: null };
+  const why = !s.modelSettings.connected ? 'Claude isn’t connected.' : modelSpend(s, now).capReached ? SPEND_CAP_MESSAGE : null;
+  if (!why) return { ok: true, tier, model: tierDef(tier).model, fellBack: null };
+  if (s.modelSettings.fallbackToLocal) return { ok: true, tier: 'local', model: tierDef('local').model, fellBack: `${why} Ran on the local model instead, as the owners chose.` };
+  return { ok: false, reason: why === SPEND_CAP_MESSAGE ? SPEND_CAP_MESSAGE : `${why} Connect it in Settings → Models.` };
+}
+
+/** Cost in US dollars of one call on a tier. */
+export function usageCost(tier: ModelTier, u: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }): number {
+  const p = tierDef(tier);
+  return (u.inputTokens * p.inputPerM + u.outputTokens * p.outputPerM + u.cacheReadTokens * p.cacheReadPerM + u.cacheWriteTokens * p.cacheWritePerM) / 1_000_000;
+}
+
+function updateModelSettings(s: OrgState, cap: number, fallbackToLocal: boolean, ctx: CommandContext) {
+  const n = Number(cap);
+  if (!Number.isFinite(n) || n < 0 || n > MAX_DAILY_CAP_USD) fail('invalid_input', `The daily cap must be between $0 and ${MAX_DAILY_CAP_USD}.`);
+  const before = s.modelSettings;
+  s.modelSettings = { ...before, dailyCapUsd: Math.round(n * 100) / 100, fallbackToLocal: !!fallbackToLocal };
+  audit(s, ctx, 'model_settings_updated', 'organization', s.organization?.id ?? 'org',
+    `${ownerName(s, ctx.actorId)} set the daily hosted spend cap to ${s.modelSettings.dailyCapUsd.toFixed(2)}${s.modelSettings.fallbackToLocal ? ', using the local model when hosted is unavailable' : ''}`);
+}
+
+function setModelConnection(s: OrgState, connected: boolean, label: string | null, ctx: CommandContext) {
+  s.modelSettings = { ...s.modelSettings, connected: !!connected, connectionLabel: connected ? (label ? clip(String(label), 60) : null) : null };
+  audit(s, ctx, connected ? 'model_connected' : 'model_disconnected', 'organization', s.organization?.id ?? 'org',
+    connected ? `Claude connected${s.modelSettings.connectionLabel ? ` (${s.modelSettings.connectionLabel})` : ''}` : 'Claude disconnected', 'system');
+}
+
+function recordModelUsage(s: OrgState, c: Extract<Command, { type: 'RecordModelUsage' }>, ctx: CommandContext) {
+  if (c.tier === 'local') return;
+  const n = (x: unknown) => Math.max(0, Math.floor(Number(x) || 0));
+  const u = { inputTokens: n(c.inputTokens), outputTokens: n(c.outputTokens), cacheReadTokens: n(c.cacheReadTokens), cacheWriteTokens: n(c.cacheWriteTokens) };
+  const w = c.workerId ? s.workers.find(x => x.id === c.workerId) : null;
+  const costUsd = usageCost(c.tier, u);
+  s.modelUsage.push({ id: ctx.newId(), runId: c.runId, workerId: w?.id ?? null, ownerId: w?.hiredBy ?? ctx.actorId, tier: c.tier, model: tierDef(c.tier).model, ...u, costUsd, at: ctx.now });
+  const run = c.runId ? s.agentRuns.find(r => r.id === c.runId) : null;
+  if (run) run.costUsd = (run.costUsd ?? 0) + costUsd;
+}
+
+/** What the team is waiting on the owners for; the team doesn't move on by itself while any of this is open (D55). */
+export function waitingOnOwners(s: OrgState) {
+  return {
+    votes: s.proposals.filter(p => p.status === 'DRAFT' || p.status === 'OPEN').length,
+    questions: s.questions.filter(q => q.state === 'open').length,
+    tasks: s.humanTasks.filter(t => (t.state === 'open' || t.state === 'claimed' || t.state === 'submitted') && t.special !== 'founder_profile').length,
+  };
+}
+
+/** Why the team isn't moving on by itself right now, or null when it will (D55). */
+export function autoHold(s: OrgState, now: string): string | null {
+  if (!s.organization || s.organization.agentPaused) return 'paused';
+  if (!foundingComplete(s) || !activeVenture(s)) return 'no_venture';
+  if (!s.workers.some(w => w.state === 'active')) return 'no_team';
+  if (s.agentRuns.some(r => r.state === 'queued' || r.state === 'running')) return 'busy';
+  const w = waitingOnOwners(s);
+  if (w.votes || w.questions || w.tasks) return 'waiting';
+  const last = [...s.agentRuns].reverse().find(r => r.state !== 'cancelled');
+  if (last && (last.state === 'failed' || last.state === 'blocked' || last.state === 'interrupted') && !last.summary?.startsWith(SPEND_CAP_MESSAGE)) return 'stuck';
+  const today = now.slice(0, 10);
+  if (s.agentRuns.filter(r => r.auto && r.createdAt.startsWith(today)).length >= AUTO_RUNS_PER_DAY) return 'daily_limit';
+  // D60: hosted workers pause at the spend cap or their automatic-run limit; Local workers keep going.
+  if (!s.workers.some(w => w.state === 'active' && autoEligible(s, w, now))) return !s.modelSettings.connected ? 'not_connected' : modelSpend(s, now).capReached ? 'spend_cap' : 'hosted_limit';
+  return null;
+}
+
+function autoContinue(s: OrgState, ctx: CommandContext) {
+  if (autoHold(s, ctx.now)) return;
+  // Workers take turns: whoever worked least recently goes next, so every role gets a say.
+  const lastRun = (id: string) => s.agentRuns.filter(r => r.workerId === id).reduce((m, r) => (r.createdAt > m ? r.createdAt : m), '');
+  // D59: a new venture's first job is a first version the owners can see.
+  const v = activeVenture(s);
+  if (v && !s.builds.some(b => b.ventureId === v.id) && !s.agentRuns.some(r => r.purpose === 'build' && r.ventureId === v.id && ['queued', 'running', 'failed', 'blocked'].includes(r.state))) {
+    // D60: only if someone can take it automatically (Local, or hosted under the cap and the hosted auto-run limit).
+    if (!s.workers.some(w => w.state === 'active' && autoEligible(s, w, ctx.now))) return;
+    const at = s.agentRuns.length;
+    enqueueRun(s, ctx, 'build', 'A new venture starts with a first version', v.id);
+    if (s.agentRuns[at]) s.agentRuns[at].auto = true;
+    return;
+  }
+  // D60: hosted workers take automatic turns only while Claude is connected, under the cap and the hosted auto-run limit.
+  const next = s.workers.filter(w => w.state === 'active' && autoEligible(s, w, ctx.now)).sort((a, b) => lastRun(a.id).localeCompare(lastRun(b.id)))[0];
+  if (!next) return;
+  const before = s.agentRuns.length;
+  enqueueRun(s, ctx, 'next_step', 'The team moved on by itself', null, null, next.id);
+  const run = s.agentRuns[before];
+  if (!run) return;
+  run.auto = true;
+  run.assignedBecause = `The team takes turns on next steps, and it was ${next.name}\u2019s turn.`;
+}
+
+const article = (title: string) => `${/^([AEIOU]|SEO)/i.test(title) ? 'an' : 'a'} ${title}`;
+
+function cleanWorker(i: WorkerInput): WorkerInput {
+  const name = text(i?.name, 'Name', { required: true, max: 40 });
+  if (!WORKER_JOBS.some(j => j.key === i?.job)) fail('invalid_input', 'Choose a job.');
+  if (!WORKER_STYLES.some(x => x.key === i?.style)) fail('invalid_input', 'Choose a working style.');
+  const direction = text(i?.direction, 'Direction', { max: 300 });
+  return { name, job: i.job, style: i.style, direction, templateKey: i.templateKey ? text(i.templateKey, 'Template', { max: 40 }) : null };
+}
+
+function hireWorker(s: OrgState, input: WorkerInput, ctx: CommandContext) {
+  const w = cleanWorker(input);
+  const mine = s.workers.filter(x => x.state === 'active' && x.hiredBy === ctx.actorId && x.templateKey !== 'starter');
+  if (mine.length >= MAX_WORKERS_PER_OWNER) fail('invalid_state', `Each owner can have up to ${MAX_WORKERS_PER_OWNER} workers during the beta. Let one go to hire another.`);
+  if (s.workers.some(x => x.state === 'active' && x.name.toLowerCase() === w.name.toLowerCase())) fail('invalid_input', `Someone named ${w.name} already works here. Pick another name.`);
+  const tier = JOB_TIER[w.job];
+  if (tier !== 'local' && !s.modelSettings.connected) fail('invalid_state', `Connect Claude to hire ${article(jobTitle(w.job))}. Settings → Models.`);
+  const hired: HiredWorker = { ...w, id: ctx.newId(), tier, hiredBy: ctx.actorId, state: 'active', hiredAt: ctx.now, letGoAt: null };
+  s.workers.push(hired);
+  // Queued work goes to the best-suited worker, now that the team changed.
+  for (const r of s.agentRuns) if (r.state === 'queued' && !r.assignedBecause?.includes('directly')) assign(s, r, ctx.actorId);
+  audit(s, ctx, 'worker_hired', 'worker', hired.id, `${ownerName(s, ctx.actorId)} hired ${hired.name} as ${jobTitle(hired.job)}`);
+}
+
+function updateWorker(s: OrgState, id: string, input: WorkerInput, ctx: CommandContext) {
+  const w = activeWorker(s, id);
+  if (w.hiredBy !== ctx.actorId) fail('forbidden', 'Only the owner who hired this worker can change them.');
+  const c = cleanWorker({ ...input, templateKey: w.templateKey });
+  if (s.workers.some(x => x.id !== id && x.state === 'active' && x.name.toLowerCase() === c.name.toLowerCase())) fail('invalid_input', `Someone named ${c.name} already works here. Pick another name.`);
+  // D60: a new job brings its tier; moving onto a hosted tier needs the connection.
+  const tier = c.job === w.job ? w.tier : JOB_TIER[c.job];
+  if (tier !== 'local' && tier !== w.tier && !s.modelSettings.connected) fail('invalid_state', `Connect Claude to make ${w.name} ${article(jobTitle(c.job))}. Settings → Models.`);
+  Object.assign(w, { name: c.name, job: c.job, style: c.style, direction: c.direction, tier });
+  audit(s, ctx, 'worker_updated', 'worker', w.id, `${ownerName(s, ctx.actorId)} updated ${w.name} (${jobTitle(w.job)})`);
+}
+
+function letGoWorker(s: OrgState, id: string, ctx: CommandContext) {
+  const w = activeWorker(s, id);
+  if (s.workers.filter(x => x.state === 'active').length <= 1) fail('invalid_state', `${w.name} is your only worker. Hire someone else before letting ${w.name} go.`);
+  if (w.hiredBy !== ctx.actorId) fail('forbidden', 'Only the owner who hired this worker can let them go.');
+  if (s.agentRuns.some(r => r.state === 'running' && r.workerId === id)) fail('invalid_state', `${w.name} is working right now. Wait for the run to finish or cancel it first.`);
+  w.state = 'let_go'; w.letGoAt = ctx.now;
+  for (const r of s.agentRuns) if (r.state === 'queued' && r.workerId === id) assign(s, r, ctx.actorId);
+  audit(s, ctx, 'worker_let_go', 'worker', w.id, `${ownerName(s, ctx.actorId)} let ${w.name} go`);
 }
 
 function requestFoundingAdvice(s: OrgState, ctx: CommandContext) {
@@ -930,9 +1272,11 @@ function startRun(s: OrgState, id: string, ctx: CommandContext) {
   // Re-pick in case the budget changed while queued.
   const res = s.reservations.find(x => x.id === r.reservationId);
   if (!res || res.state !== 'active' || outstanding(res) <= 0) r.reservationId = pickReservation(s, r.purpose);
+  // The assigned worker may have been let go while the run waited.
+  if ((r.workerId && s.workers.find(w => w.id === r.workerId)?.state !== 'active') || r.workerId === undefined) assign(s, r, ctx.actorId);
   r.state = 'running';
   r.startedAt = ctx.now;
-  audit(s, ctx, 'agent_run_started', 'agent_run', r.id, `Workers started: ${PURPOSE_TEXT[r.purpose]}`, 'agent');
+  audit(s, ctx, 'agent_run_started', 'agent_run', r.id, `${workerLabel(s, r.workerId)} started: ${PURPOSE_TEXT[r.purpose]}`, 'agent');
 }
 
 const clip = (v: string, n: number) => (v.length > n ? v.slice(0, n) + '…' : v);
@@ -960,19 +1304,21 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       if (o.input?.action?.kind === 'FOUNDING_DECISION') fail('forbidden', 'Founding decisions are made by the founders on the Founding page.');
       const act = o.input?.action;
       // D51: votes are for decisions (money, stage, rules). Work goes in as a human task, judgment calls as a question.
+      if (act?.kind === 'AUTHORIZE_BUDGET') fail('forbidden', 'Credits are switched off for now, so there is no budget to ask for. Propose a stage change, or record what you found.');
       if (act?.kind === 'RECORD_DECISION') fail('forbidden', 'Proposals are for decisions that spend credits or change the venture\u2019s stage. For work a person should do, use request_human_task; for a judgment call, use ask_question.');
       if (act?.kind === 'CHANGE_VENTURE_STAGE') {
         const v = s.ventures.find(x => x.id === act.ventureId);
-        if (v) { checkTransition(v.stage, act.toStage, !!act.pivotHypothesis, v.stageBeforePause); checkProofForBuild(s, v.id, v.stage, act.toStage); }
+        if (v) checkTransition(v.stage, act.toStage, !!act.pivotHypothesis, v.stageBeforePause);
       }
       const drafted = s.proposals.filter(p => p.source === 'agent' && p.createdAt >= (r.startedAt ?? '')).length;
       if (drafted >= MAX_DRAFTS_PER_RUN) fail('forbidden', `A run may draft at most ${MAX_DRAFTS_PER_RUN} proposals.`);
-      buildDraft(s, o.input, 'agent', ctx, o.selfReviewNotes || null);
+      buildDraft(s, o.input, 'agent', ctx, o.selfReviewNotes || null).workerId = r.workerId ?? null;
       break;
     }
     case 'request_human_task':
       if (!['small', 'medium', 'large'].includes(o.tier)) fail('forbidden', 'Workers can only request small, medium or large human tasks.');
       publishHumanTask(s, o.task, o.tier, null, ctx);
+      s.humanTasks[s.humanTasks.length - 1].workerId = r.workerId ?? null;
       break;
     case 'ask_question': {
       const before = s.questions.length;
@@ -983,6 +1329,7 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
     case 'record_finding':
       if (o.label !== 'web_sourced' && o.label !== 'hypothesis') fail('forbidden', 'Only verified human tasks create founder evidence.');
       addFinding(s, o.label, o.statement, o.sourceUrl, ctx);
+      s.findings[s.findings.length - 1].workerId = r.workerId ?? null;
       break;
     case 'create_artifact':
       addArtifact(s, o.title, o.artifactType, o.content, ctx);
@@ -991,7 +1338,7 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       if (r.purpose !== 'founding_advice') fail('forbidden', 'Founding recommendations are only made during the founding-advice run.');
       const value = cleanFoundingValue(o.value);
       s.founding.advice[value.key] = { value, rationale: text(o.rationale, 'Rationale', { max: 1500 }), runId: r.id, at: ctx.now };
-      audit(s, ctx, 'founding_advice', 'founding', value.key, `Workers recommended: ${FOUNDING_TITLES[value.key]} = ${describeFoundingValue(value)}`, 'agent');
+      audit(s, ctx, 'founding_advice', 'founding', value.key, `${workerLabel(s, r.workerId)} recommended: ${FOUNDING_TITLES[value.key]} = ${describeFoundingValue(value)}`, 'agent');
       break;
     }
     case 'proof_suggestion': {
@@ -999,7 +1346,7 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       if (!TESTING_STAGES.includes(v.stage)) fail('invalid_state', 'The proof goal applies while a venture is in Testing.');
       const goal = cleanProofGoal(o.goal);
       v.proofSuggestion = { goal, rationale: text(o.rationale, 'Rationale', { max: 1500 }), runId: r.id, at: ctx.now };
-      audit(s, ctx, 'proof_suggested', 'venture', v.id, `Workers suggested a proof goal for ${v.name}: ${describeProofGoal(goal)}`, 'agent');
+      audit(s, ctx, 'proof_suggested', 'venture', v.id, `${workerLabel(s, r.workerId)} suggested a proof goal for ${v.name}: ${describeProofGoal(goal)}`, 'agent');
       break;
     }
     case 'suggest_idea': {
@@ -1007,6 +1354,7 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       const mine = s.ideas.filter(i => i.source === 'agent' && i.createdAt >= (r.startedAt ?? '')).length;
       if (mine >= MAX_DRAFTS_PER_RUN) fail('forbidden', `A run may suggest at most ${MAX_DRAFTS_PER_RUN} ideas.`);
       const idea = addIdea(s, o.idea, 'agent', ctx);
+      idea.workerId = r.workerId ?? null;
       idea.check = cleanCheck(o.verdict, o.notes, o.citations, r.id, ctx);
       break;
     }
@@ -1014,7 +1362,31 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       const idea = s.ideas.find(i => i.id === o.ideaId) ?? fail('not_found', 'No idea with that id is in the pool.');
       if (idea.state !== 'candidate') fail('invalid_state', 'That idea is no longer a candidate.');
       idea.check = cleanCheck(o.verdict, o.notes, o.citations, r.id, ctx);
-      audit(s, ctx, 'idea_checked', 'idea', idea.id, `Workers checked “${idea.name}”: ${idea.check.verdict}`, 'agent');
+      audit(s, ctx, 'idea_checked', 'idea', idea.id, `${workerLabel(s, r.workerId)} checked “${idea.name}”: ${idea.check.verdict}`, 'agent');
+      break;
+    }
+    case 'sharpen_idea': {
+      if (r.purpose !== 'validate_idea') fail('forbidden', 'Ideas are only sharpened in a sharpen-your-idea run.');
+      const idea = s.ideas.find(i => i.id === (o.ideaId || r.triggerRef)) ?? s.ideas.find(i => i.id === r.triggerRef) ?? fail('not_found', 'No idea with that id is in the pool.');
+      if (idea.state !== 'candidate') fail('invalid_state', 'That idea is no longer a candidate.');
+      if (idea.source !== 'human') fail('forbidden', 'Only the founders\u2019 own ideas are sharpened.');
+      const draft = cleanIdea(o.idea, 'agent');
+      idea.sharpened = { draft, cut: text(o.cut, 'What was cut', { max: 1500 }), workerId: r.workerId ?? null, runId: r.id, at: ctx.now };
+      idea.check = cleanCheck(o.verdict, o.notes, o.citations, r.id, ctx);
+      audit(s, ctx, 'idea_sharpened', 'idea', idea.id, `${workerLabel(s, r.workerId)} sharpened “${idea.name}” (${idea.check.verdict})`, 'agent');
+      break;
+    }
+    case 'build_page': {
+      if (r.purpose !== 'build') fail('forbidden', 'Pages are only built in a build run.');
+      const v = activeVenture(s) ?? fail('no_active_venture', 'There is no active venture.');
+      const html = String(o.html ?? '').replace(/^\s*```(?:html)?\s*/i, '').replace(/```\s*$/, '').trim();
+      if (html.length < 200 || !/<(html|body|main|div|form|section)\b/i.test(html)) fail('invalid_input', 'That is not a complete web page. Write the whole page as HTML.');
+      if (html.length > 200_000) fail('invalid_input', 'The page is too big (over 200,000 characters). Keep it to one small page.');
+      const version = s.builds.filter(b => b.ventureId === v.id).length + 1;
+      const id = ctx.newId();
+      s.builds.push({ id, ventureId: v.id, version, html, summary: text(o.summary, 'Summary', { max: 1000 }) || 'New version.', instruction: r.instruction ?? null, workerId: r.workerId ?? null, runId: r.id, at: ctx.now });
+      const ev = audit(s, ctx, 'product_built', 'venture', v.id, `${workerLabel(s, r.workerId)} built version ${version} of ${v.name}`, 'agent');
+      unlock(s, ctx, 'first_build', ev);
       break;
     }
     case 'report_blocker':
@@ -1040,7 +1412,7 @@ function finishRun(s: OrgState, id: string, outcome: AgentOutcome, summary: stri
   r.outcome = outcome;
   r.summary = clip(String(summary ?? ''), 2000);
   r.endedAt = ctx.now;
-  audit(s, ctx, 'agent_run_finished', 'agent_run', r.id, `Workers ${r.state}: ${PURPOSE_TEXT[r.purpose]}${r.creditsUsed ? ` (${r.creditsUsed} credits)` : ''}`, 'agent');
+  audit(s, ctx, 'agent_run_finished', 'agent_run', r.id, `${workerLabel(s, r.workerId)} ${r.state}: ${PURPOSE_TEXT[r.purpose]}${r.creditsUsed ? ` (${r.creditsUsed} credits)` : ''}`, 'agent');
 }
 
 function cancelRun(s: OrgState, id: string, ctx: CommandContext) {
@@ -1062,7 +1434,7 @@ function markInterrupted(s: OrgState, ctx: CommandContext) {
   for (const r of s.agentRuns) {
     if (r.state === 'running') {
       r.state = 'interrupted'; r.outcome = 'interrupted'; r.endedAt = ctx.now;
-      r.summary = 'Interrupted (the app stopped while this run was in progress). Credits already used stay used. You can retry.';
+      r.summary = 'Interrupted (the app stopped while this work was in progress). You can retry it.';
       audit(s, ctx, 'agent_run_interrupted', 'agent_run', r.id, `Worker run interrupted: ${PURPOSE_TEXT[r.purpose]}`, 'system');
     }
   }
@@ -1070,11 +1442,12 @@ function markInterrupted(s: OrgState, ctx: CommandContext) {
 
 // ---------------------------------------------------------------- idea pool & idea ballot (D43)
 
-function cleanIdea(d: IdeaDraft): IdeaDraft {
+function cleanIdea(d: IdeaDraft, source: 'human' | 'agent' = 'agent'): IdeaDraft {
+  const full = source === 'agent';
   return {
     name: text(d?.name, 'Idea name', { required: true, max: 80 }),
-    customer: text(d?.customer, 'Customer', { required: true, max: 1000 }),
-    problem: text(d?.problem, 'Problem', { required: true, max: 2000 }),
+    customer: text(d?.customer, 'Who it is for', { required: full, max: 1000 }),
+    problem: text(d?.problem, 'Problem', { required: full, max: 2000 }),
     hypothesis: text(d?.hypothesis, 'The idea', { required: true, max: 2000 }),
     founderFit: text(d?.founderFit, 'Why us', { max: 1500 }),
     howToTest: text(d?.howToTest, 'How to test it', { max: 2000 }),
@@ -1089,21 +1462,49 @@ function cleanCheck(verdict: IdeaVerdict, notes: string, citations: string[], ru
 
 function addIdea(s: OrgState, d: IdeaDraft, source: 'human' | 'agent', ctx: CommandContext): Idea {
   if (!directionComplete(s)) fail('invalid_state', 'Decide the mission, where we look and the idea criteria first. Ideas are judged against them.');
-  const draft = cleanIdea(d);
+  const draft = cleanIdea(d, source);
   if (s.ideas.filter(i => i.state === 'candidate').length >= 20) fail('invalid_state', 'The idea pool is full (20). Withdraw some ideas first.');
   const idea: Idea = { id: ctx.newId(), ...draft, source, authorId: source === 'agent' ? 'agent' : ctx.actorId, state: 'candidate', check: null, ventureId: null, createdAt: ctx.now };
   s.ideas.push(idea);
   audit(s, ctx, 'idea_added', 'idea', idea.id, `Idea added${source === 'agent' ? ' by the workers' : ''}: ${idea.name}`, source === 'agent' ? 'agent' : 'human');
-  if (source === 'human') enqueueRun(s, ctx, 'check_ideas', `Idea added: ${idea.name}`, idea.id);
+  // D59: owners bring the idea; a worker researches it and sends back a sharpened one-page version.
+  if (source === 'human') enqueueRun(s, ctx, 'validate_idea', `Idea added: ${idea.name}`, idea.id);
   return idea;
+}
+
+function useSharpened(s: OrgState, id: string, use: boolean, ctx: CommandContext) {
+  const idea = s.ideas.find(i => i.id === id) ?? fail('not_found', 'Idea not found.');
+  const sh = idea.sharpened ?? fail('invalid_state', 'There is no sharpened version of this idea.');
+  if (idea.state !== 'candidate') fail('invalid_state', 'Only ideas in the pool can change.');
+  if (use && s.ideaBallots.some(b => b.status === 'OPEN' && b.candidateIds.includes(id))) fail('invalid_state', 'This idea is on an open vote. Cancel the vote first.');
+  if (use) Object.assign(idea, cleanIdea(sh.draft, 'agent'));
+  idea.sharpened = null;
+  audit(s, ctx, use ? 'idea_sharpened_used' : 'idea_sharpened_dismissed', 'idea', idea.id, use ? `${ownerName(s, ctx.actorId)} used the sharpened version of “${idea.name}”` : `${ownerName(s, ctx.actorId)} kept their own version of “${idea.name}”`);
+}
+
+/** D59: owners ask the team to build (or change) the product. Changes pile onto a build that hasn't started yet. */
+function requestBuild(s: OrgState, instruction: string | null, ctx: CommandContext) {
+  const v = activeVenture(s) ?? fail('no_active_venture', 'Choose a venture first.');
+  const words = instruction ? text(instruction, 'Changes', { max: 1000 }) : '';
+  const waiting = s.agentRuns.find(r => r.state === 'queued' && r.purpose === 'build' && r.ventureId === v.id);
+  if (waiting) {
+    if (!words) fail('invalid_state', 'A build is already waiting to start.');
+    waiting.instruction = clip([waiting.instruction, words].filter(Boolean).join('\n'), 1500);
+    audit(s, ctx, 'build_requested', 'venture', v.id, `${ownerName(s, ctx.actorId)} added changes to the next build: ${clip(words, 120)}`);
+    return;
+  }
+  const before = s.agentRuns.length;
+  enqueueRun(s, ctx, 'build', words ? `${ownerName(s, ctx.actorId)} asked for changes` : `${ownerName(s, ctx.actorId)} asked for a build`, v.id);
+  const run = s.agentRuns[before] ?? fail('invalid_state', 'Could not queue the build.');
+  run.instruction = words || null;
 }
 
 function withdrawIdea(s: OrgState, id: string, reason: string | null, ctx: CommandContext) {
   const idea = s.ideas.find(i => i.id === id) ?? fail('not_found', 'Idea not found.');
   if (idea.state !== 'candidate') fail('invalid_state', 'Only candidate ideas can be withdrawn.');
   if (s.ideaBallots.some(b => b.status === 'OPEN' && b.candidateIds.includes(id))) fail('invalid_state', 'This idea is on an open ballot. Cancel the vote first.');
-  // D48: a reason is required for worker ideas so the next search can learn from it.
-  const why = text(reason ?? '', 'Reason', { required: idea.source === 'agent', max: 500 });
+  // D48/D58: a reason is optional. When given, the next idea search learns from it.
+  const why = text(reason ?? '', 'Reason', { max: 500 });
   idea.state = 'withdrawn'; idea.withdrawnReason = why || null; idea.withdrawnAt = ctx.now;
   audit(s, ctx, 'idea_withdrawn', 'idea', idea.id, `Idea withdrawn: ${idea.name}${why ? ` (${why})` : ''}`);
 }
@@ -1211,6 +1612,5 @@ function resolveIdeaBallot(s: OrgState, b: IdeaBallot, ctx: CommandContext, atDe
   idea.state = 'chosen'; idea.ventureId = ventureId;
   b.status = 'DECIDED'; b.winnerId = idea.id;
   audit(s, ctx, 'idea_vote_resolved', 'idea_ballot', b.id, `Idea vote #${b.number}: “${idea.name}” chosen as the venture`, 'system');
-  // D50: the venture opens right away with the default proof goal; workers suggest one for this idea.
-  enqueueRun(s, ctx, 'execute', `“${idea.name}” chosen by vote`, b.id);
+  startVentureWork(s, ctx, `“${idea.name}” chosen by vote`, b.id);
 }
