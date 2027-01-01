@@ -10,7 +10,7 @@ import { founderFitFrom } from '../../core/founder-defaults';
 import { SHARED_PIPES } from '../../core/format';
 
 // D55: credits are off, so no budget proposals for now.
-const KINDS: ActionKind[] = ['CHANGE_VENTURE_STAGE', 'REWARD_EXCEPTION', 'AMEND_CHARTER', 'RECORD_DECISION'];
+const KINDS: ActionKind[] = ['CHANGE_VENTURE_STAGE', 'AMEND_CHARTER', 'RECORD_DECISION'];
 const THRESHOLDS: Fraction[] = [
   { num: 1, den: 2, strict: true }, { num: 3, den: 5, strict: false }, { num: 2, den: 3, strict: false },
   { num: 3, den: 4, strict: false }, { num: 1, den: 1, strict: false },
@@ -120,11 +120,6 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
                   <select [(ngModel)]="ch.constitutional" name="ccon">@for (t of thresholds; track key(t)) { <option [value]="key(t)">{{ describe(t) }}</option> }</select></label>
                 <label class="field"><span>Quorum</span>
                   <select [(ngModel)]="ch.quorum" name="cq">@for (q of quorums; track key(q)) { <option [value]="key(q)">{{ q.num }}/{{ q.den }} of eligible weight</option> }</select></label>
-                <label class="field"><span>Small reward (shares)</span><input type="number" [(ngModel)]="ch.small" name="csmall" step="0.1" min="0.1" /></label>
-                <label class="field"><span>Medium reward (shares)</span><input type="number" [(ngModel)]="ch.medium" name="cmed" step="0.1" min="0.1" /></label>
-                <label class="field"><span>Large reward (shares)</span><input type="number" [(ngModel)]="ch.large" name="clarge" step="0.1" min="0.1" /></label>
-                <label class="field"><span>Exceptional reward (shares)</span><input type="number" [(ngModel)]="ch.exceptional" name="cexc" step="0.1" min="0.1" /></label>
-                <label class="field"><span>Reward reserve cap (shares)</span><input type="number" [(ngModel)]="ch.reserve" name="cres" step="0.1" min="0" /></label>
                 <label class="field"><span>Credits per model call</span><input type="number" [(ngModel)]="ch.priceModel" name="cpm" min="0" step="1" /></label>
                 <label class="field"><span>Credits per page read</span><input type="number" [(ngModel)]="ch.pricePage" name="cpp" min="0" step="1" /></label>
                 <label class="field"><span>Credits per web search</span><input type="number" [(ngModel)]="ch.priceSearch" name="cps" min="0" step="1" /></label>

@@ -47,12 +47,11 @@ const STEPS = ['Organization', 'Rules', 'Your profile'];
               <h2>Rules and economy</h2>
               <dl class="facts">
                 
-                <dt>Shares</dt><dd>1,000 shares, all yours. Shares set voting weight. Up to {{ rules.rewardReserveCapTenths / 10 }} more shares are reserved for verified human tasks.</dd>
+                <dt>Shares</dt><dd>1,000 shares, all yours. Shares set voting weight.</dd>
                 <dt>Ordinary decisions <app-tip label="ordinary decisions" [text]="terms.ordinary" /></dt><dd>Pass with {{ ordinary }}.</dd>
                 <dt>Charter changes <app-tip label="charter changes" [text]="terms.constitutional" /></dt><dd>Pass with {{ constitutional }}.</dd>
                 <dt>Quorum <app-tip label="quorum" [text]="terms.quorum" /></dt><dd>{{ rules.quorum.num }}/{{ rules.quorum.den }} of all share weight must vote (approve, reject or abstain).</dd>
                 <dt>Votes</dt><dd>A vote stays open until it's decided. As the only shareholder, your vote resolves a decision immediately.</dd>
-                <dt>Human task rewards</dt><dd>Tasks the workers request pay Small {{ rules.rewardTiersTenths.small / 10 }} · Medium {{ rules.rewardTiersTenths.medium / 10 }} · Large {{ rules.rewardTiersTenths.large / 10 }} shares. Tasks you create pay nothing unless the owners approve a reward.</dd>
               </dl>
               <p class="faint small">These defaults start your charter. After setup, changing them takes a charter change decision.</p>
             </div>

@@ -1,6 +1,5 @@
 import { Component, OnInit, computed, inject, input, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
 import { FounderProfile, HumanTask } from '@cw/domain';
 import { FOUNDER_DEFAULTS } from '../../core/founder-defaults';
 import { Store } from '../../core/store';
@@ -10,7 +9,7 @@ type TaskTab = 'open' | 'progress' | 'done';
 
 @Component({
   selector: 'app-tasks',
-  imports: [FormsModule, RouterLink, ...SHARED_PIPES],
+  imports: [FormsModule, ...SHARED_PIPES],
   template: `
     <div class="page" style="max-width:900px">
       <div class="page-head">
@@ -28,7 +27,7 @@ type TaskTab = 'open' | 'progress' | 'done';
       @if (view() === 'tasks') {
         <section class="stack" style="gap:1rem" aria-label="Human tasks">
           <div class="row between">
-            <span class="muted small">Reward reserve: <strong>{{ store.reserveLeft() | sh }}</strong> left</span> <app-tip label="reward reserve" [text]="terms.rewardReserve" />
+            <span></span>
             <button class="primary small" (click)="creating.set(!creating())">{{ creating() ? 'Close' : 'New human task' }}</button>
           </div>
 
@@ -38,7 +37,6 @@ type TaskTab = 'open' | 'progress' | 'done';
               <label class="field"><span>Title</span><input type="text" [(ngModel)]="nt.title" name="nttitle" maxlength="140" placeholder="e.g. Interview 3 freelance designers about invoicing" /></label>
               <label class="field"><span>Instructions</span><textarea [(ngModel)]="nt.instructions" name="ntinst" rows="3"></textarea></label>
               <label class="field"><span>Evidence required</span><textarea [(ngModel)]="nt.evidence" name="ntev" rows="2" placeholder="e.g. A summary of each conversation: their current process, the pain, what they'd pay"></textarea></label>
-              <p class="notice info small"><span>ℹ</span><span>Tasks you create for yourself <strong>&nbsp;don't pay shares</strong>. Rewards come from tasks the workers request, or from a <a routerLink="/records/decisions/new" [queryParams]="{ kind: 'REWARD_EXCEPTION' }">Rewarded task decision</a> the owners approve.</span></p>
               <div class="row end"><button class="primary" (click)="publish()" [disabled]="store.busy()">Publish human task</button></div>
             </div>
           }
@@ -53,7 +51,7 @@ type TaskTab = 'open' | 'progress' | 'done';
             <article class="card stack" [attr.aria-labelledby]="'t-' + t.id">
               <div class="row between">
                 <h3 [id]="'t-' + t.id">{{ t.title }}</h3>
-                <div class="row small"><span class="chip" [class.accent]="t.rewardUnits > 0">{{ t.rewardUnits ? (t.rewardUnits | sh) : 'No reward' }}</span><span class="chip" [class.good]="t.state === 'verified'" [class.bad]="t.state === 'rejected'" [class.info]="t.state === 'submitted'">{{ stateText(t) }}</span>@if (t.workerId) { <span class="faint">Requested by {{ store.workerName(t.workerId) }}</span> }</div>
+                <div class="row small">@if (t.rewardUnits) { <span class="chip accent">{{ t.rewardUnits | sh }}</span> }<span class="chip" [class.good]="t.state === 'verified'" [class.bad]="t.state === 'rejected'" [class.info]="t.state === 'submitted'">{{ stateText(t) }}</span>@if (t.workerId) { <span class="faint">Requested by {{ store.workerName(t.workerId) }}</span> }</div>
               </div>
               <dl class="facts small">
                 <dt>Instructions</dt><dd>{{ t.instructions }}</dd>
@@ -190,7 +188,7 @@ export class TasksPage implements OnInit {
   }
 
   protected async submitProfile(t: HumanTask) {
-    await this.store.dispatch({ type: 'SubmitProfileTask', taskId: t.id, profile: this.profileDraft }, 'Profile submitted. Verify it to earn the reward.');
+    await this.store.dispatch({ type: 'SubmitProfileTask', taskId: t.id, profile: this.profileDraft }, 'Profile submitted. Verify it to finish.');
   }
 
   protected grouped = computed(() => {
@@ -209,13 +207,13 @@ export class TasksPage implements OnInit {
   }
 
   protected claim(t: HumanTask) { void this.store.dispatch({ type: 'ClaimHumanTask', taskId: t.id }, 'Task claimed.'); }
-  protected cancelTask(t: HumanTask) { void this.store.dispatch({ type: 'CancelHumanTask', taskId: t.id }, 'Task cancelled; reward returned to the reserve.'); }
+  protected cancelTask(t: HumanTask) { void this.store.dispatch({ type: 'CancelHumanTask', taskId: t.id }, 'Task cancelled.'); }
   protected verify(t: HumanTask) { void this.store.dispatch({ type: 'VerifyHumanTask', taskId: t.id }, t.rewardUnits ? `Verified. ${t.rewardUnits / 10} ${t.rewardUnits === 10 ? 'share' : 'shares'} issued.` : 'Verified.'); }
   protected async revise(t: HumanTask) {
     if (await this.store.dispatch({ type: 'RequestRevision', taskId: t.id, note: this.notes[t.id] ?? '' }, 'Sent back for revision.')) delete this.notes[t.id];
   }
   protected async reject(t: HumanTask) {
-    if (await this.store.dispatch({ type: 'RejectHumanTask', taskId: t.id, note: this.notes[t.id] ?? '' }, 'Rejected; reward returned to the reserve.')) delete this.notes[t.id];
+    if (await this.store.dispatch({ type: 'RejectHumanTask', taskId: t.id, note: this.notes[t.id] ?? '' }, 'Rejected.')) delete this.notes[t.id];
   }
   protected dismissQuestion(id: string) { void this.store.dispatch({ type: 'DismissQuestion', questionId: id }, 'Question dismissed.'); }
 

@@ -55,8 +55,6 @@ import { ModelsSettings } from './models';
           <dt>Ordinary decisions <app-tip label="ordinary decisions" [text]="terms.ordinary" /></dt><dd>{{ describe(r().ordinaryThreshold) }}</dd>
           <dt>Charter changes <app-tip label="charter changes" [text]="terms.constitutional" /></dt><dd>{{ describe(r().constitutionalThreshold) }}</dd>
           <dt>Quorum <app-tip label="quorum" [text]="terms.quorum" /></dt><dd>{{ r().quorum.num }}/{{ r().quorum.den }} of all share weight must vote</dd>
-          <dt>Human task rewards</dt><dd>Tasks the workers request: Small {{ sh(r().rewardTiersTenths.small) }} · Medium {{ sh(r().rewardTiersTenths.medium) }} · Large {{ sh(r().rewardTiersTenths.large) }} shares. Tasks owners create pay nothing unless the owners approve a Rewarded task decision. With more than one owner, someone else verifies your work.</dd>
-          <dt>Reward reserve <app-tip label="reward reserve" [text]="terms.rewardReserve" /></dt><dd>{{ sh(r().rewardReserveCapTenths) }} shares</dd>
           
           <dt>Worker run caps</dt><dd>{{ r().runCaps.toolCalls }} tool calls · {{ r().runCaps.modelCalls }} model calls · {{ r().runCaps.minutes }} min · {{ r().dailySearchCap }} searches/day</dd>
         </dl>

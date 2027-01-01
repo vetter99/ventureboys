@@ -74,7 +74,7 @@ export type Command =
 export const AGENT_ONLY_COMMANDS: Command['type'][] = ['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'FinishAgentRun', 'MarkInterruptedRuns', 'SetModelConnection', 'RecordModelUsage'];
 
 import { FOUNDING_TITLES, JOBS_FOR_PURPOSE, MAX_WORKERS_PER_OWNER, WORKER_JOBS, WORKER_STYLES, describeFoundingValue, describeProofGoal, jobTitle,
-  JOB_TIER, STARTER_WORKER_NAME, tierDef, DEFAULT_DAILY_CAP_USD, MAX_DAILY_CAP_USD, HOSTED_AUTO_RUNS_PER_DAY, SPEND_CAP_MESSAGE } from './catalog';
+  JOB_TIER, STARTER_WORKER_NAME, tierDef, DEFAULT_DAILY_CAP_USD, MAX_DAILY_CAP_USD, HOSTED_AUTO_RUNS_PER_DAY, SPEND_CAP_MESSAGE, TASK_REWARDS_ON } from './catalog';
 import { SHORT, LONG, text, int, addHours, audit, unlock, getProposal, getTask, label, reserveCredits, releaseReservation } from './helpers';
 import { outstanding } from './rules';
 
@@ -313,17 +313,17 @@ function completeSetup(s: OrgState, cmd: Extract<Command, { type: 'CompleteSetup
   // D47: the profile is filled in during setup. The profile task (D32) remains only for setups without one.
   // D49: with a profile, workers start recommending the founding decisions right away.
   if (Object.values(profile).some(v => v)) { enqueueRun(s, ctx, 'founding_advice', 'Setup complete', null); return; }
-  const units = tierUnits(DEFAULT_RULES, 'small');
+  const units = TASK_REWARDS_ON ? tierUnits(DEFAULT_RULES, 'small') : 0;
   const taskId = ctx.newId();
   s.rewardReserve.reservedUnits += units;
   s.humanTasks.push({
     id: taskId, ventureId: null, title: 'Complete your founder profile',
     instructions: 'Describe your skills, experience, problems you have run into, people you can reach, resources and constraints. The workers use this to find opportunities where you have a real advantage.',
     evidenceRequirements: 'A completed founder profile. The problems you have run into matter most.',
-    tier: 'small', rewardUnits: units, state: 'claimed', assigneeId: ctx.actorId, evidence: null, revisionNote: null,
+    tier: units ? 'small' : 'none', rewardUnits: units, state: 'claimed', assigneeId: ctx.actorId, evidence: null, revisionNote: null,
     reviewerId: null, selfVerified: false, sourceProposalId: null, special: 'founder_profile', createdAt: ctx.now, verifiedAt: null,
   });
-  audit(s, ctx, 'human_task_published', 'human_task', taskId, `Human task published: Complete your founder profile (${formatShares(units)} shares)`, 'system');
+  audit(s, ctx, 'human_task_published', 'human_task', taskId, `Human task published: Complete your founder profile${units ? ` (${formatShares(units)} shares)` : ''}`, 'system');
 }
 
 const EMPTY_PROFILE: FounderProfile = { skills: '', experience: '', problems: '', customerAccess: '', assets: '', interests: '', inspiration: '', constraints: '' };
@@ -400,6 +400,7 @@ function cleanAction(s: OrgState, a: ProposalAction): ProposalAction {
       return { kind: a.kind, ventureId: a.ventureId, toStage: a.toStage, pivotHypothesis: pivot };
     }
     case 'REWARD_EXCEPTION':
+      if (!TASK_REWARDS_ON) fail('forbidden', 'Task rewards are off for now.');
       return { kind: a.kind, task: cleanTask(a.task), rewardTenths: int(a.rewardTenths, 'Reward', 1, 10_000) };
     case 'AMEND_CHARTER': {
       if (!a.changes || Object.keys(a.changes).length === 0) fail('invalid_input', 'List at least one charter change.');
@@ -1450,7 +1451,7 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
     }
     case 'request_human_task':
       if (!['small', 'medium', 'large'].includes(o.tier)) fail('forbidden', 'Workers can only request small, medium or large human tasks.');
-      publishHumanTask(s, o.task, o.tier, null, ctx);
+      publishHumanTask(s, o.task, TASK_REWARDS_ON ? o.tier : 'none', null, ctx);
       s.humanTasks[s.humanTasks.length - 1].workerId = r.workerId ?? null;
       break;
     case 'ask_question': {

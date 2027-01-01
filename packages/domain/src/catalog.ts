@@ -369,6 +369,9 @@ export const MAX_DAILY_CAP_USD = 100;
 /** Automatic (not owner-asked) runs on hosted tiers per day. The overall limit is AUTO_RUNS_PER_DAY. */
 export const HOSTED_AUTO_RUNS_PER_DAY = 4;
 /** Shown when hosted workers pause for the day. */
+/** D68: human tasks pay no share reward for now, while a fairer way to pay the owners who do the most work is designed. */
+export const TASK_REWARDS_ON = false;
+
 export const SPEND_CAP_MESSAGE = 'Daily spend cap reached, resumes tomorrow.';
 
 /**

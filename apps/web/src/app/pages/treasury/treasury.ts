@@ -13,7 +13,7 @@ import { CompanyCosts } from '../settings/costs';
       <div class="page-head">
         <div>
           <h1>Shares</h1>
-          <p class="sub">Shares set each owner’s voting weight. Rewards for human tasks add new shares.</p>
+          <p class="sub">Shares set each owner’s voting weight.</p>
         </div>
       </div>
 
@@ -59,11 +59,9 @@ import { CompanyCosts } from '../settings/costs';
       </section>
 
       } @else {
-      <section class="grid cols-4">
+      <section class="grid cols-2">
         <div class="card stat"><span class="label">Outstanding <app-tip label="outstanding" [text]="terms.outstanding" /></span><span class="value">{{ store.totalUnits() | sh }}</span><span class="hint">issued to members</span></div>
         <div class="card stat"><span class="label">Your shares <app-tip label="your shares" [text]="terms.shares" /></span><span class="value">{{ store.myUnits() | sh }} <span class="faint" style="font-size:1rem">{{ store.myPct() }}</span></span><span class="hint">of the voting weight</span></div>
-        <div class="card stat"><span class="label">Reward reserve left <app-tip label="reward reserve left" [text]="terms.rewardReserve" /></span><span class="value">{{ store.reserveLeft() | sh }}</span><span class="hint">of {{ reserve().capUnits | sh }} cap</span></div>
-        <div class="card stat"><span class="label">Rewards issued</span><span class="value">{{ reserve().issuedUnits | sh }}</span><span class="hint">{{ reserve().reservedUnits | sh }} set aside for open tasks</span></div>
       </section>
 
       <div class="grid cols-2">
@@ -75,17 +73,9 @@ import { CompanyCosts } from '../settings/costs';
                 <div class="bar" style="margin-top:.4rem"><span class="fill" [style.width.%]="m.raw"></span></div></li>
             }
           </ul>
-          <p class="faint small" style="margin-top:.75rem">Rewards add new shares, so with more members each reward slightly dilutes everyone else's voting percentage. Solo, your share count grows but your weight stays 100%. Open votes keep the weights they started with.</p>
+          <p class="faint small" style="margin-top:.75rem">Open votes keep the weights they started with.</p>
         </section>
 
-        <section class="card" aria-labelledby="reserve">
-          <div class="card-head"><h2 id="reserve">Reward reserve</h2></div>
-          <div class="bar" role="img" [attr.aria-label]="'Reserve: ' + reservePct().issued.toFixed(0) + '% issued, ' + reservePct().reserved.toFixed(0) + '% set aside'">
-            <span class="approve" [style.width.%]="reservePct().issued"></span><span class="fill" [style.width.%]="reservePct().reserved"></span>
-          </div>
-          <div class="row small muted" style="margin-top:.5rem"><span><span class="label-founder">●</span> issued {{ reserve().issuedUnits | sh }}</span><span><span style="color:var(--accent)">●</span> set aside {{ reserve().reservedUnits | sh }}</span><span>remaining {{ store.reserveLeft() | sh }}</span></div>
-          <p class="faint small" style="margin-top:.75rem">Changing the cap needs a charter change decision (two thirds of share weight). There is no unlimited issuance.</p>
-        </section>
       </div>
 
       <section class="card" aria-labelledby="ach">

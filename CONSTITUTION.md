@@ -84,6 +84,8 @@ The UI states plainly what an approval authorizes, what happens next and what do
 **[CONFIRMED D14] Removed:** the participation reward for voting (it encourages rubber-stamping and abstention farming).
 
 ### Human task rewards
+
+> **[CONFIRMED D68] Paused.** Human tasks pay no share reward for now, and the Rewarded task decision is unavailable (`TASK_REWARDS_ON` in the domain catalog). The rules below describe the design to revisit; the share ledger and reward reserve stay in place.
 - **[ASSUMPTION] Tiers** for **human tasks**: small 2 SH · medium 5 SH · large 10 SH · exceptional 20 SH (exceptional needs a `REWARD_EXCEPTION` proposal). **Questions** carry no reward.
 - The tier and reward are fixed before the human task can be claimed. The reward is reserved from the reserve when the human task is published. If the reserve can't cover it, the human task can't be published and the error explains why.
 - Evidence is required. The reward is issued **once, on human verification**, never on claim or submission. It's released if the human task is cancelled or rejected without resubmission.

@@ -76,7 +76,7 @@ export const TERMS = {
   constitutional: 'A change to the charter or another big decision. Needs a larger majority (two thirds by default).',
   threshold: 'How much of all share weight must approve for the decision to pass.',
   eligible: 'All shares that were allowed to vote when the vote opened.',
-  charter: 'The rule book for your organization: voting thresholds, rewards and worker limits.',
+  charter: 'The rule book for your organization: voting thresholds and worker limits.',
   proposalNumber: 'Decision number. Every decision gets the next number in order.',
 } as const;
 
