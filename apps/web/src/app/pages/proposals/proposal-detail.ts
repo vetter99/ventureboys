@@ -133,8 +133,6 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
               <section class="card accent" aria-labelledby="draft">
                 <div class="card-head"><h2 id="draft">Draft</h2></div>
                 <p class="muted small">{{ p.source !== 'human' ? 'A drafted decision needs a human sponsor before anyone can vote on it. Sponsoring is not a vote.' : 'Open this decision when it is ready for a vote.' }}</p>
-                <label class="field" style="margin-top:.8rem"><span class="small">Voting deadline (hours) <span class="field-hint">blank = no deadline</span></span>
-                  <input type="number" [(ngModel)]="openDeadline" name="odl" min="1" max="720" /></label>
                 <div class="stack tight" style="margin-top:.8rem">
                   <button class="primary" (click)="sponsor()" [disabled]="store.busy()">{{ p.source !== 'human' ? 'Sponsor & open vote' : 'Open vote' }}</button>
                   @if (p.source !== 'human') {
@@ -149,7 +147,6 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
             @if (p.snapshot; as snap) {
               <section class="card" aria-labelledby="vote">
                 <div class="card-head"><h2 id="vote">Weighted vote</h2>
-                  @if (p.status === 'OPEN') { <span class="small faint">{{ p.deadline ? 'ends ' + (p.deadline | ago: store.now()) : 'no deadline' }}</span> }
                 </div>
 
                 <div class="row between small"><span><strong class="approve-t">{{ t().approve | sh: false }}</strong> approve</span><span><strong class="reject-t">{{ t().reject | sh: false }}</strong> reject</span></div>
@@ -255,7 +252,6 @@ export class ProposalDetailPage {
   protected feedback = '';
   protected commentText = '';
   protected cancelReason = '';
-  protected openDeadline: number | null = this.store.charter()?.rules.defaultDeadlineHours ?? null;
   protected pending = signal<VoteChoice | null>(null);
   protected cancelling = signal(false);
 
@@ -287,7 +283,6 @@ export class ProposalDetailPage {
     add('ordinaryThreshold', 'Ordinary threshold', describeFraction);
     add('constitutionalThreshold', 'Constitutional threshold', describeFraction);
     add('quorum', 'Quorum', q => `${q.num}/${q.den}`);
-    add('defaultDeadlineHours', 'Default deadline', h => (h === null ? 'none' : `${h} h`));
     add('rewardTiersTenths', 'Reward tiers (shares)', r => `${formatShares(r.small)} / ${formatShares(r.medium)} / ${formatShares(r.large)} / ${formatShares(r.exceptional)}`);
     add('rewardReserveCapTenths', 'Reward reserve', u => `${formatShares(u)} shares`);
     add('creditPrices', 'Credit prices (model / page / search)', c => `${c.modelCall} / ${c.pageRead} / ${c.webSearch}`);
@@ -301,8 +296,7 @@ export class ProposalDetailPage {
   }
 
   protected async sponsor() {
-    const dl = this.openDeadline === null || (this.openDeadline as unknown) === '' ? null : Number(this.openDeadline);
-    await this.store.dispatch({ type: 'SponsorAndOpen', proposalId: this.id(), deadlineHours: dl }, 'Vote opened.');
+    await this.store.dispatch({ type: 'SponsorAndOpen', proposalId: this.id() }, 'Vote opened.');
   }
 
   protected async dismiss() {

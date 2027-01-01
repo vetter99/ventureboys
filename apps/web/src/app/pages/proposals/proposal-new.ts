@@ -120,8 +120,6 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
                   <select [(ngModel)]="ch.constitutional" name="ccon">@for (t of thresholds; track key(t)) { <option [value]="key(t)">{{ describe(t) }}</option> }</select></label>
                 <label class="field"><span>Quorum</span>
                   <select [(ngModel)]="ch.quorum" name="cq">@for (q of quorums; track key(q)) { <option [value]="key(q)">{{ q.num }}/{{ q.den }} of eligible weight</option> }</select></label>
-                <label class="field"><span>Default vote deadline (hours)</span><input type="number" [(ngModel)]="ch.deadline" name="cdl" min="1" max="720" [disabled]="ch.noDeadline" /></label>
-                <label class="checkbox" style="align-self:end"><input type="checkbox" [(ngModel)]="ch.noDeadline" name="cnodl" /><span>No default deadline</span></label>
                 <label class="field"><span>Small reward (shares)</span><input type="number" [(ngModel)]="ch.small" name="csmall" step="0.1" min="0.1" /></label>
                 <label class="field"><span>Medium reward (shares)</span><input type="number" [(ngModel)]="ch.medium" name="cmed" step="0.1" min="0.1" /></label>
                 <label class="field"><span>Large reward (shares)</span><input type="number" [(ngModel)]="ch.large" name="clarge" step="0.1" min="0.1" /></label>
@@ -156,17 +154,6 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
         </div>
       </fieldset>
 
-      @if (source === 'human') {
-        <fieldset>
-          <legend>Voting deadline</legend>
-          <div class="row">
-            <label class="checkbox"><input type="radio" name="dl" value="default" [(ngModel)]="deadlineMode" /><span>Charter default ({{ defaultDeadline() }})</span></label>
-            <label class="checkbox"><input type="radio" name="dl" value="custom" [(ngModel)]="deadlineMode" /><span>Custom</span></label>
-            @if (deadlineMode === 'custom') { <input type="number" [(ngModel)]="deadlineHours" name="dlh" min="1" max="720" style="width:7rem" aria-label="Deadline in hours" /> <span class="muted">hours</span> }
-            <label class="checkbox"><input type="radio" name="dl" value="none" [(ngModel)]="deadlineMode" /><span>No deadline</span></label>
-          </div>
-        </fieldset>
-      }
 
       <div class="row end">
         <a class="btn ghost" routerLink="/records/decisions">Cancel</a>
@@ -206,8 +193,6 @@ export class ProposalNewPage implements OnInit {
   protected risks = '';
   protected successCriteria = '';
   protected stopCriteria = '';
-  protected deadlineMode: 'default' | 'custom' | 'none' = 'default';
-  protected deadlineHours = 48;
 
   protected v = { name: '', budget: 300, customer: '', problem: '', hypothesis: '', founderFit: founderFitFrom(this.store.state().profile), validationPlan: '', successCriteria: '', stopCriteria: '' };
   protected b = { scope: 'venture' as 'venture' | 'operations', amount: 200, allowedUse: '', expiresInDays: 30, noExpiry: false };
@@ -217,10 +202,6 @@ export class ProposalNewPage implements OnInit {
 
   protected ventures = computed(() => this.store.state().ventures.filter(x => !x.archivedAt));
   protected constitutionalText = computed(() => describeFraction(this.store.charter()!.rules.constitutionalThreshold));
-  protected defaultDeadline = computed(() => {
-    const h = this.store.charter()!.rules.defaultDeadlineHours;
-    return h === null ? 'no deadline' : `${h} hours`;
-  });
 
   ngOnInit() {
     const k = this.kindParam();
@@ -243,7 +224,6 @@ export class ProposalNewPage implements OnInit {
   private charterForm(r: CharterRules) {
     return {
       ordinary: fkey(r.ordinaryThreshold), constitutional: fkey(r.constitutionalThreshold), quorum: fkey(r.quorum),
-      deadline: r.defaultDeadlineHours ?? 48, noDeadline: r.defaultDeadlineHours === null,
       small: r.rewardTiersTenths.small / 10, medium: r.rewardTiersTenths.medium / 10, large: r.rewardTiersTenths.large / 10, exceptional: r.rewardTiersTenths.exceptional / 10,
       reserve: r.rewardReserveCapTenths / 10,
       priceModel: r.creditPrices.modelCall, pricePage: r.creditPrices.pageRead, priceSearch: r.creditPrices.webSearch,
@@ -259,7 +239,6 @@ export class ProposalNewPage implements OnInit {
       ordinaryThreshold: THRESHOLDS.find(t => fkey(t) === c.ordinary) ?? cur.ordinaryThreshold,
       constitutionalThreshold: THRESHOLDS.find(t => fkey(t) === c.constitutional) ?? cur.constitutionalThreshold,
       quorum: QUORUMS.find(q => fkey(q) === c.quorum) ?? cur.quorum,
-      defaultDeadlineHours: c.noDeadline ? null : Number(c.deadline),
       rewardTiersTenths: { small: tenths(c.small), medium: tenths(c.medium), large: tenths(c.large), exceptional: tenths(c.exceptional) },
       rewardReserveCapTenths: tenths(c.reserve),
       creditPrices: { modelCall: Number(c.priceModel), pageRead: Number(c.pricePage), webSearch: Number(c.priceSearch) },
@@ -296,7 +275,6 @@ export class ProposalNewPage implements OnInit {
       type: 'CreateProposal',
       source: this.source,
       openNow,
-      deadlineHours: this.deadlineMode === 'default' ? undefined : this.deadlineMode === 'none' ? null : Number(this.deadlineHours),
       input: {
         title: this.title, summary: this.summary, rationale: this.rationale,
         citations: this.citations.split('\n'), risks: this.risks,

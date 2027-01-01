@@ -14,7 +14,7 @@ import { Working } from '../agent/working';
       <section class="card accent stack" aria-labelledby="ballot">
         <div class="row between">
           <h2 id="ballot">{{ b.round === 2 ? 'Runoff: pick one' : 'Idea vote' }} #{{ b.number }}</h2>
-          <span class="faint small">{{ b.deadline ? 'ends ' + (b.deadline | ago: store.now()) : 'no deadline' }} · {{ b.ballots.length }} of {{ b.snapshot.weights.length }} voted</span>
+          <span class="faint small">{{ b.ballots.length }} of {{ b.snapshot.weights.length }} voted</span>
         </div>
         <p class="muted small">{{ b.round === 2 ? 'These ideas tied. Pick exactly one.' : 'Select every idea you would be happy to pursue. The idea approved by a majority of share weight with the most support wins; ties go to a runoff.' }}</p>
         @for (id of b.candidateIds; track id) {

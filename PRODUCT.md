@@ -53,7 +53,7 @@ One consistent sidebar and top bar. **[ASSUMPTION]** Eight areas:
    - author/source, summary, rationale, typed action and its exact effect, CR requested, citations, risks, success and stop criteria
    - agent self-review notes
    - founder comments
-   - **full governance panel** (D15): eligible weight, your weight and percentage, approve percentage *of eligible weight*, quorum progress, threshold, deadline
+   - **full governance panel** (D15): eligible weight, your weight and percentage, approve percentage *of eligible weight*, quorum progress, threshold
    - Approve / Reject (with feedback) / Abstain, with confirmation when CR is committed
    - status and execution status, linked execution history
    - "What this authorizes / what does not change"
@@ -110,9 +110,9 @@ Alternative flows to support:
 - reject with feedback → redraft
 - insufficient CR (blocked open; failed execution)
 - reservation exhausted mid-run
-- explicit abstain or deadline expiry
+- explicit abstain
 - pause during a run
-- run interrupted by app close → Retry
+- run interrupted by app close → the team asks to pick it back up (D66)
 - Ollama down, model missing or Brave key missing → blocked with a fix
 - duplicate clicks (idempotent)
 - charter change by constitutional vote

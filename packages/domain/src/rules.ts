@@ -12,7 +12,6 @@ export const DEFAULT_RULES: CharterRules = {
   ordinaryThreshold: { num: 1, den: 2, strict: true },
   constitutionalThreshold: { num: 2, den: 3, strict: false },
   quorum: { num: 1, den: 2 },
-  defaultDeadlineHours: 48,
   rewardTiersTenths: { small: 20, medium: 50, large: 100, exceptional: 200 },
   rewardReserveCapTenths: 900,
   creditPrices: { modelCall: 1, pageRead: 2, webSearch: 5 },
@@ -119,13 +118,6 @@ export function evaluateOpen(t: Tally): Outcome {
   if (t.thresholdMet && t.quorumMet) return 'APPROVED';
   if (t.eligibleCount > 0 && t.votersCount === t.eligibleCount) return 'REJECTED';
   return null;
-}
-
-/** Outcome at the deadline. */
-export function evaluateAtDeadline(t: Tally): Exclude<Outcome, null> {
-  if (t.thresholdMet && t.quorumMet) return 'APPROVED';
-  if (!t.quorumMet) return 'EXPIRED';
-  return 'REJECTED';
 }
 
 export function describeFraction(f: Fraction): string {

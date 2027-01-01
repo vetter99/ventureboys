@@ -14,8 +14,6 @@ export interface CharterRules {
   ordinaryThreshold: Fraction;
   constitutionalThreshold: Fraction;
   quorum: { num: number; den: number };
-  /** Wall-clock hours. null = no deadline. */
-  defaultDeadlineHours: number | null;
   rewardTiersTenths: { small: number; medium: number; large: number; exceptional: number };
   rewardReserveCapTenths: number;
   creditPrices: { modelCall: number; pageRead: number; webSearch: number };
@@ -194,7 +192,6 @@ export interface IdeaBallot {
   winnerId: string | null;
   note: string | null;
   openedAt: ISODate;
-  deadline: ISODate | null;
   resolvedAt: ISODate | null;
 }
 
@@ -252,7 +249,6 @@ export interface Proposal {
   snapshot: VoteSnapshot | null;
   createdAt: ISODate;
   openedAt: ISODate | null;
-  deadline: ISODate | null;
   resolvedAt: ISODate | null;
   resolutionNote: string | null;
 }

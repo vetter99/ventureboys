@@ -51,7 +51,7 @@ Angular UI ──REST commands/queries──▶ Server routes ──▶ Domain s
 - UI commands and agent outputs both enter the **domain layer**, which owns every invariant and transaction.
 - The agent runtime receives a **read-only context** and returns **typed outputs**. It holds no database handle and can't call domain commands directly.
 - **Event-driven (D5):** domain events (proposal approved, human task verified, setup completed, "Next step" clicked, reject with feedback) enqueue an `AgentRun`. A single in-process worker processes the queue in FIFO order (one run at a time). Nothing runs when the queue is empty.
-- **Deadlines:** a lightweight interval (and a check on startup) resolves expired proposals. Wall-clock time only (D3).
+- **No vote deadlines (D67):** votes close only when decided or cancelled. The interval (and a check on startup) still expires credit reservations. Wall-clock time only (D3).
 
 ## AgentRuntime interface
 

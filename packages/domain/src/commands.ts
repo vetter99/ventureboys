@@ -1,7 +1,7 @@
 import { fail, DomainError } from './errors';
 import {
   ACTIVE_STAGES, DEFAULT_RULES, FOUNDING_ALLOWANCE, INITIAL_CREDITS, INITIAL_SHARE_UNITS, STAGE_ORDER,
-  activeVenture, categoryFor, creditSummary, currentCharter, evaluateAtDeadline, evaluateOpen,
+  activeVenture, categoryFor, creditSummary, currentCharter, evaluateOpen,
   DEFAULT_PROOF_GOAL, TESTING_STAGES, proofCriteria, proofStatus,
   formatShares, foundingComplete, directionComplete, memberUnits, thresholdMet, requestedCreditsFor, reserveRemaining, tally, tierUnits,
 } from './rules';
@@ -16,8 +16,8 @@ import {
 export type Command =
   | { type: 'CompleteSetup'; orgName: string; founderName: string; profile?: FounderProfile | null; startPath: StartPath; idea: string | null; seedIdea?: IdeaDraft | null }
   | { type: 'UpdateProfile'; profile: FounderProfile }
-  | { type: 'CreateProposal'; input: ProposalInput; source: ProposalSource; openNow: boolean; deadlineHours?: number | null }
-  | { type: 'SponsorAndOpen'; proposalId: string; deadlineHours?: number | null }
+  | { type: 'CreateProposal'; input: ProposalInput; source: ProposalSource; openNow: boolean }
+  | { type: 'SponsorAndOpen'; proposalId: string }
   | { type: 'DismissDraft'; proposalId: string }
   | { type: 'CastVote'; proposalId: string; choice: VoteChoice; feedback: string | null }
   | { type: 'CancelProposal'; proposalId: string; reason: string }
@@ -58,7 +58,7 @@ export type Command =
   | { type: 'RecordModelUsage'; runId: string | null; workerId: string | null; tier: ModelTier; inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }
   | { type: 'LogConversation'; who: string; notes: string; confirmed: boolean; committed: boolean; taskId?: string | null }
   | { type: 'RemoveConversation'; conversationId: string }
-  | { type: 'OpenIdeaBallot'; budget: number; deadlineHours?: number | null }
+  | { type: 'OpenIdeaBallot'; budget: number }
   | { type: 'CastIdeaBallot'; ballotId: string; ideaIds: string[] }
   | { type: 'CancelIdeaBallot'; ballotId: string; reason: string }
   | { type: 'StartAgentRun'; runId: string }
@@ -203,7 +203,7 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'CompleteSetup': completeSetup(s, cmd, ctx); break;
     case 'UpdateProfile': updateProfile(s, cmd.profile, ctx); break;
     case 'CreateProposal': createProposal(s, cmd, ctx); break;
-    case 'SponsorAndOpen': openProposal(s, getProposal(s, cmd.proposalId), ctx, cmd.deadlineHours); break;
+    case 'SponsorAndOpen': openProposal(s, getProposal(s, cmd.proposalId), ctx); break;
     case 'DismissDraft': dismissDraft(s, cmd.proposalId, ctx); break;
     case 'CastVote': castVote(s, cmd, ctx); break;
     case 'CancelProposal': cancelProposal(s, cmd.proposalId, cmd.reason, ctx); break;
@@ -245,7 +245,7 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'RecordModelUsage': recordModelUsage(s, cmd, ctx); break;
     case 'LogConversation': logConversation(s, cmd, ctx); break;
     case 'RemoveConversation': removeConversation(s, cmd.conversationId, ctx); break;
-    case 'OpenIdeaBallot': openIdeaBallot(s, cmd.budget, cmd.deadlineHours, ctx); break;
+    case 'OpenIdeaBallot': openIdeaBallot(s, cmd.budget, ctx); break;
     case 'CastIdeaBallot': castIdeaBallot(s, cmd.ballotId, cmd.ideaIds, ctx); break;
     case 'CancelIdeaBallot': cancelIdeaBallot(s, cmd.ballotId, cmd.reason, ctx); break;
     case 'StartAgentRun': startRun(s, cmd.runId, ctx); break;
@@ -264,9 +264,7 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
 
 /** True when Tick would change anything (avoids needless writes). */
 export function tickDue(state: OrgState, now: string): boolean {
-  return (state.ideaBallots ?? []).some(b => b.status === 'OPEN' && b.deadline !== null && b.deadline <= now)
-    || state.proposals.some(p => p.status === 'OPEN' && p.deadline !== null && p.deadline <= now)
-    || state.reservations.some(r => r.state === 'active' && r.expiresAt !== null && r.expiresAt <= now);
+  return state.reservations.some(r => r.state === 'active' && r.expiresAt !== null && r.expiresAt <= now);
 }
 
 // ---------------------------------------------------------------- setup & profile
@@ -358,7 +356,6 @@ function validateRules(changes: CharterChanges, base: CharterRules): CharterRule
     if (f.num > f.den) fail('invalid_input', `${name} can't exceed 100%.`);
   }
   int(merged.quorum.num, 'Quorum numerator', 0, 100); int(merged.quorum.den, 'Quorum denominator', 1, 100);
-  if (merged.defaultDeadlineHours !== null) int(merged.defaultDeadlineHours, 'Default deadline (hours)', 1, 720);
   for (const k of ['small', 'medium', 'large', 'exceptional'] as const) int(merged.rewardTiersTenths[k], `Reward tier ${k}`, 1, 10_000);
   int(merged.rewardReserveCapTenths, 'Reward reserve', 0, 1_000_000);
   for (const k of ['modelCall', 'pageRead', 'webSearch'] as const) int(merged.creditPrices[k], `Price ${k}`, 0, 1000);
@@ -472,7 +469,7 @@ function checkCredits(s: OrgState, amount: number) {
 function createProposal(s: OrgState, cmd: Extract<Command, { type: 'CreateProposal' }>, ctx: CommandContext) {
   if (cmd.source !== 'human' && cmd.source !== 'agent_manual') fail('forbidden', 'Agent decisions come only through the agent runtime.');
   const p = buildDraft(s, cmd.input, cmd.source, ctx);
-  if (cmd.openNow && cmd.source === 'human') openProposal(s, p, ctx, cmd.deadlineHours);
+  if (cmd.openNow && cmd.source === 'human') openProposal(s, p, ctx);
 }
 
 function buildDraft(s: OrgState, i: ProposalInput, source: ProposalSource, ctx: CommandContext, selfReviewNotes: string | null = null): Proposal {
@@ -502,7 +499,6 @@ function buildDraft(s: OrgState, i: ProposalInput, source: ProposalSource, ctx: 
     snapshot: null,
     createdAt: ctx.now,
     openedAt: null,
-    deadline: null,
     resolvedAt: null,
     resolutionNote: null,
   };
@@ -513,14 +509,13 @@ function buildDraft(s: OrgState, i: ProposalInput, source: ProposalSource, ctx: 
   return p;
 }
 
-function openProposal(s: OrgState, p: Proposal, ctx: CommandContext, deadlineHours?: number | null) {
+/** Votes stay open until they're decided: enough weight approves, or everyone has voted, or an owner cancels. */
+function openProposal(s: OrgState, p: Proposal, ctx: CommandContext) {
   if (p.status !== 'DRAFT') fail('invalid_state', `${label(p)} is ${p.status.toLowerCase()}, not a draft.`);
   checkPreconditions(s, p.action);
   checkCredits(s, p.requestedCredits);
   const charter = currentCharter(s);
   const weights = s.members.map(m => ({ memberId: m.id, units: memberUnits(s, m.id) })).filter(w => w.units > 0);
-  const hours = deadlineHours === undefined ? charter.rules.defaultDeadlineHours : deadlineHours;
-  if (hours !== null) int(hours, 'Deadline (hours)', 1, 720);
   p.snapshot = {
     rulesVersion: charter.version,
     threshold: structuredClone(p.category === 'constitutional' ? charter.rules.constitutionalThreshold : charter.rules.ordinaryThreshold),
@@ -530,7 +525,6 @@ function openProposal(s: OrgState, p: Proposal, ctx: CommandContext, deadlineHou
   };
   p.status = 'OPEN';
   p.openedAt = ctx.now;
-  p.deadline = hours === null ? null : addHours(ctx.now, hours);
   p.sponsorId = ctx.actorId;
   audit(s, ctx, 'proposal_opened', 'proposal', p.id, `${label(p)} opened for voting${p.source === 'agent_manual' ? ' (sponsored)' : ''}: ${p.title}`);
 }
@@ -765,14 +759,6 @@ export function cleanFoundingValue(v: FoundingValue): FoundingValue {
 }
 
 function tick(s: OrgState, ctx: CommandContext) {
-  for (const b of s.ideaBallots ?? []) {
-    if (b.status === 'OPEN' && b.deadline !== null && b.deadline <= ctx.now) resolveIdeaBallot(s, b, ctx, true);
-  }
-  for (const p of s.proposals) {
-    if (p.status === 'OPEN' && p.deadline !== null && p.deadline <= ctx.now) {
-      resolve(s, p, evaluateAtDeadline(tally(p, s.votes)), ctx, 'system');
-    }
-  }
   for (const r of s.reservations) {
     if (r.state === 'active' && r.expiresAt !== null && r.expiresAt <= ctx.now) {
       releaseReservation(s, ctx, r.id, 'Reservation expired', 'expired');
@@ -1681,19 +1667,19 @@ function requestMoreIdeas(s: OrgState, ctx: CommandContext) {
   enqueueRun(s, ctx, 'discover', 'You asked for more ideas', null);
 }
 
-function newBallot(s: OrgState, ctx: CommandContext, round: 1 | 2, candidateIds: string[], budget: number, hours: number | null, runoffOf: string | null): IdeaBallot {
+function newBallot(s: OrgState, ctx: CommandContext, round: 1 | 2, candidateIds: string[], budget: number, runoffOf: string | null): IdeaBallot {
   const charter = currentCharter(s);
   const weights = s.members.map(m => ({ memberId: m.id, units: memberUnits(s, m.id) })).filter(w => w.units > 0);
   const b: IdeaBallot = {
     id: ctx.newId(), number: s.ideaBallots.length + 1, round, runoffOf, candidateIds, budget, status: 'OPEN',
     snapshot: { rulesVersion: charter.version, threshold: structuredClone(charter.rules.ordinaryThreshold), quorum: structuredClone(charter.rules.quorum), weights, eligibleUnits: weights.reduce((a, w) => a + w.units, 0) },
-    ballots: [], tally: null, winnerId: null, note: null, openedAt: ctx.now, deadline: hours === null ? null : addHours(ctx.now, hours), resolvedAt: null,
+    ballots: [], tally: null, winnerId: null, note: null, openedAt: ctx.now, resolvedAt: null,
   };
   s.ideaBallots.push(b);
   return b;
 }
 
-function openIdeaBallot(s: OrgState, budget: number, deadlineHours: number | null | undefined, ctx: CommandContext) {
+function openIdeaBallot(s: OrgState, budget: number, ctx: CommandContext) {
   if (!directionComplete(s)) fail('invalid_state', 'Decide the mission, where we look and the idea criteria first.');
   if (activeVenture(s)) fail('venture_already_active', 'A venture is already active.');
   if (s.ideaBallots.some(b => b.status === 'OPEN')) fail('invalid_state', 'An idea vote is already open.');
@@ -1701,9 +1687,7 @@ function openIdeaBallot(s: OrgState, budget: number, deadlineHours: number | nul
   if (!candidates.length) fail('invalid_state', 'Add at least one idea to the pool first.');
   int(budget, 'Starting budget', 0, 1_000_000);
   if (budget > creditSummary(s).available) fail('insufficient_credits', `The starting budget is ${budget} credits but only ${creditSummary(s).available} credits are available.`);
-  const hours = deadlineHours === undefined ? currentCharter(s).rules.defaultDeadlineHours : deadlineHours;
-  if (hours !== null) int(hours, 'Deadline (hours)', 1, 720);
-  const b = newBallot(s, ctx, 1, candidates, budget, hours, null);
+  const b = newBallot(s, ctx, 1, candidates, budget, null);
   audit(s, ctx, 'idea_vote_opened', 'idea_ballot', b.id, `Idea vote #${b.number} opened: ${candidates.length} candidate${candidates.length === 1 ? '' : 's'}, ${budget} credits starting budget for the winner`);
 }
 
@@ -1719,7 +1703,7 @@ function castIdeaBallot(s: OrgState, ballotId: string, ideaIds: string[], ctx: C
   if (existing) { existing.ideaIds = picks; existing.castAt = ctx.now; } else b.ballots.push({ memberId: ctx.actorId, ideaIds: picks, castAt: ctx.now });
   const ev = audit(s, ctx, 'idea_vote_cast', 'idea_ballot', b.id, `Voted on idea vote #${b.number}${b.round === 2 ? ' (runoff)' : ''}: ${picks.length} idea${picks.length === 1 ? '' : 's'} selected`);
   unlock(s, ctx, 'first_vote', ev);
-  if (b.ballots.length === b.snapshot.weights.length) resolveIdeaBallot(s, b, ctx, false);
+  if (b.ballots.length === b.snapshot.weights.length) resolveIdeaBallot(s, b, ctx);
 }
 
 function cancelIdeaBallot(s: OrgState, ballotId: string, reason: string, ctx: CommandContext) {
@@ -1742,14 +1726,14 @@ export function ideaTally(b: IdeaBallot) {
   return { units, participated };
 }
 
-function resolveIdeaBallot(s: OrgState, b: IdeaBallot, ctx: CommandContext, atDeadline: boolean) {
+function resolveIdeaBallot(s: OrgState, b: IdeaBallot, ctx: CommandContext) {
   const { units, participated } = ideaTally(b);
   b.tally = b.candidateIds.map(id => ({ ideaId: id, units: units.get(id) ?? 0 }));
   b.resolvedAt = ctx.now;
   const eligible = b.snapshot.eligibleUnits;
   const noDecision = (note: string) => {
     b.status = 'NO_DECISION'; b.note = note;
-    audit(s, ctx, 'idea_vote_resolved', 'idea_ballot', b.id, `Idea vote #${b.number}: no decision. ${note}`, atDeadline ? 'system' : 'human');
+    audit(s, ctx, 'idea_vote_resolved', 'idea_ballot', b.id, `Idea vote #${b.number}: no decision. ${note}`, 'human');
   };
   if (participated * b.snapshot.quorum.den < b.snapshot.quorum.num * eligible) return noDecision('Not enough owners voted.');
   const pool = b.round === 1 ? b.candidateIds.filter(id => thresholdMet(b.snapshot.threshold, units.get(id) ?? 0, eligible)) : [...b.candidateIds];
@@ -1760,8 +1744,7 @@ function resolveIdeaBallot(s: OrgState, b: IdeaBallot, ctx: CommandContext, atDe
   if (leaders.length > 1 && b.round === 1) {
     b.status = 'RUNOFF'; b.note = `${leaders.length} ideas tied; runoff opened.`;
     audit(s, ctx, 'idea_vote_resolved', 'idea_ballot', b.id, `Idea vote #${b.number}: ${leaders.length} ideas tied. Runoff opened.`, 'system');
-    const hours = b.deadline ? Math.max(1, Math.round((new Date(b.deadline).getTime() - new Date(b.openedAt).getTime()) / 3_600_000)) : null;
-    const r = newBallot(s, ctx, 2, leaders, b.budget, hours, b.id);
+    const r = newBallot(s, ctx, 2, leaders, b.budget, b.id);
     audit(s, ctx, 'idea_vote_opened', 'idea_ballot', r.id, `Runoff #${r.number}: pick one of ${leaders.length} tied ideas`, 'system');
     return;
   }

@@ -12,7 +12,7 @@ Numbers marked [ASSUMPTION] are proposed defaults that make the prototype testab
 
 Charter contents:
 - Name, mission (For-profit, fixed in v1), founder profile (editable directly; it's descriptive input, not a rule).
-- Governance rules: voting mode (share-weighted), thresholds, quorum, default deadline.
+- Governance rules: voting mode (share-weighted), thresholds, quorum.
 - Agent limits: run caps and CR action prices (see AI_WORKFORCE.md). **[ASSUMPTION]**
 - Founding allowance (see §4). **[CONFIRMED D30]**
 - Reward tiers and reserve.
@@ -49,14 +49,14 @@ The UI states plainly what an approval authorizes, what happens next and what do
 - Ordinary approval: approve weight **> 50% of eligible snapshotted weight**. Integer check: `2 × approve > eligible`.
 - Constitutional approval: **≥ 2/3 of eligible weight**. Integer check: `3 × approve ≥ 2 × eligible`.
 - Quorum: 50% of eligible weight explicitly participating (approve, reject or abstain). Note (G1): with an eligible-weight denominator, meeting the approval threshold already implies quorum. Quorum's only practical effect is labelling a failed deadline outcome EXPIRED vs REJECTED. It's kept for clarity and for future rule changes.
-- Default deadline: 48 hours, **wall-clock** (D3: no simulated clock). It can be configured or turned off. The server checks for expired deadlines on startup and periodically while running.
+- **[CONFIRMED D67]** No vote deadline. A vote stays open until it's decided (early close below) or an owner cancels it. Idea votes close once everyone has voted.
 
 **Semantics:**
 - Weights, rules and the charter version freeze into a **snapshot** when the proposal opens. Later share issuance never affects an open vote.
 - One vote per member per proposal, revisable only while OPEN. Votes lock at resolution.
 - Explicit abstention counts toward quorum, not approval. Non-voters count as neither.
 - Early close as APPROVED as soon as the threshold and quorum are met. Early close as REJECTED only when every eligible member has voted and the threshold isn't met. At the deadline: threshold met → APPROVED; quorum not met → EXPIRED; otherwise → REJECTED. With no deadline, the only exits are approval, all-voted rejection or cancellation with a recorded reason. Silence never passes a proposal.
-- **[CONFIRMED D15]** The solo UI shows the full panel: weights, percentage of eligible weight, quorum progress, threshold, deadline. A single approve resolves the proposal instantly.
+- **[CONFIRMED D15]** The solo UI shows the full panel: weights, percentage of eligible weight, quorum progress, threshold. A single approve resolves the proposal instantly.
 - **[ASSUMPTION, G8]** A vote that commits CR shows a confirmation step ("This reserves 300 CR for …").
 - **Reject with feedback:** a reject vote can carry written feedback, which goes to the agent as input (D18).
 - Idempotency keys and unique constraints prevent double votes, double resolution and double execution. A passed vote never executes anything that policy forbids.
