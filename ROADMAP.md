@@ -46,6 +46,38 @@ The founder uses it on a **real** opportunity for 1–2 weeks, then reviews:
 
 **Decide next:** add a stronger model or roles? Chat? Multiplayer? Simplify?
 
+## Phase 3 MVP: hosted app for several owners (planned 2027-01-01)
+
+Quick and simple, not production. Decisions made with the owner:
+
+| Question | Decision |
+|---|---|
+| Where it runs | One small **Fly.io** machine: the existing Node server serves the web app and the API, with SQLite on a Fly volume (`DATA_DIR=/data`). About $5 a month. |
+| Claude key | **One shared company key**, set once by the founder as a Fly secret (`ANTHROPIC_API_KEY`). It's never in the database, the repo or a browser. The "paste a key" box is hidden on the hosted app. |
+| Web search | The company Brave key is a Fly secret too (`BRAVE_API_KEY`), so today's search code works unchanged. Claude's built-in web search can replace it later. |
+| Cheap model | **Light (Claude Haiku 5.5)** replaces Local on the hosted app; the Team Lead starts on Light (about $0.003 a run). Local is hidden when hosted. A laptop "worker node" that brings Local back is a later, optional step. |
+| Getting in | **The company link is the key.** Opening `/join/<secret>` gives that browser access (a long-lived cookie). Then a **Who are you?** screen lists the owners: click your name to sign in, or choose **I'm new** to join. There are no passwords. Anyone with the link can join or act as any owner. That's accepted for now. |
+| Invites | Any owner can copy the company link from Settings, and can regenerate it to shut out old copies. The secret lives in its own database table, never in the shared state that is broadcast to browsers. |
+| Shares | **Equal split.** A new owner is issued the average current holding, so equal owners stay equal. It's logged in the share journal like any issue. |
+| Profiles | **Each owner has their own** founder profile, filled in when they join. The team reads all of them. The idea criteria stay one shared list. |
+| Votes | Unchanged: money, shares, the rules and stage changes (Start over included) go to a share-weighted vote. Everything else is any owner's call, as one CEO. |
+| Data | **Start fresh** on the hosted app. Local data stays on the founder's Mac. |
+
+Build order:
+1. **Who is acting.** Every request carries a session (cookie → member id), and the server passes it as `actorId` to `execute` instead of always using the founder. The web app's "me" comes from `/api/session`, not `founder()`. The last visit is tracked per owner.
+2. **Access and sign-in.** A `join_secret` table, `/join/<secret>`, a cookie check on every `/api/*` route (except health and join), `GET/POST /api/session` (pick an owner, or join as new), and a Who are you? page.
+3. **Joining.** A `JoinOrganization` command adds the member, issues equalizing shares, queues their profile task and writes to the audit log. Settings gets "Invite link" (copy, regenerate) and the owner list.
+4. **Per-owner profiles.** The single profile becomes profiles by member; worker prompts list every owner's profile; each owner edits their own in Settings; the idea criteria move to the organization.
+5. **Hosted mode** (`HOSTED=1`): listen on `0.0.0.0`; serve `apps/web/dist`; Claude counts as connected when the env key is set; hide the key box and the Local tier; default the Team Lead to Light; disable `/api/reset`.
+6. **Deploy.** A Dockerfile (build the web and server, run one process), `fly.toml` with a volume at `/data`, the secrets, and a short DEPLOY.md runbook.
+
+Later, not in this MVP:
+- removing an owner by vote;
+- passwords or real sign-in;
+- per-owner keys, and the laptop worker node for Local;
+- notifications;
+- backups beyond Fly volume snapshots.
+
 ## Phase 3: Private friend-group multiplayer
 
 Only after the solo tool proves useful:
