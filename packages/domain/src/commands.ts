@@ -899,8 +899,48 @@ function answerQuestion(s: OrgState, id: string, answer: string, ctx: CommandCon
   q.answer = text(answer, 'Answer', { required: true, max: 2000 });
   q.state = 'answered'; q.answeredAt = ctx.now;
   audit(s, ctx, 'question_answered', 'question', q.id, `Answered: ${q.prompt.slice(0, 80)}`);
+  const stuck = q.runId ? s.agentRuns.find(r => r.id === q.runId && STOPPED.includes(r.state)) : undefined;
+  if (stuck) {
+    // D66: a question about stuck work. Go again, skip it, or use the owner's words to decide what's next.
+    if (q.answer === STUCK_AGAIN || q.answer === STUCK_RESUME) {
+      if (!s.agentRuns.some(x => x.state === 'queued' && x.purpose === stuck.purpose)) {
+        // Same worker if they're still on the team; otherwise whoever suits the work now.
+        const still = stuck.workerId && s.workers.some(w => w.id === stuck.workerId && w.state === 'active') ? stuck.workerId : null;
+        enqueueRun(s, ctx, stuck.purpose, `Retry: ${stuck.trigger}`, stuck.triggerRef, stuck.id, still);
+      }
+    } else if (q.answer !== STUCK_SKIP) enqueueRun(s, ctx, 'incorporate_answer', 'Question answered', q.id);
+    return;
+  }
   if (q.runId) enqueueRun(s, ctx, 'incorporate_answer', 'Question answered', q.id);
 }
+
+// ---------------------------------------------------------------- stuck work becomes a question (D66)
+
+const STOPPED: AgentRun['state'][] = ['interrupted', 'failed', 'blocked'];
+const FOUNDING_GATE = 'Waiting for the founding decisions.';
+const STUCK_RESUME = 'Pick it back up';
+const STUCK_AGAIN = 'Try again';
+const STUCK_SKIP = 'Skip it';
+
+/** Work that stopped short asks the owners what to do, instead of leaving the team idle behind a Retry button. */
+function askAboutStuckRun(s: OrgState, r: AgentRun, ctx: CommandContext) {
+  if (!STOPPED.includes(r.state) || r.summary?.startsWith(SPEND_CAP_MESSAGE) || r.blocker === FOUNDING_GATE) return;
+  if (s.questions.some(q => q.runId === r.id)) return;
+  const w = r.workerId ? s.workers.find(x => x.id === r.workerId) : null;
+  const who = w ? `Your ${jobTitle(w.job)}` : 'The team';
+  const what = PURPOSE_TEXT[r.purpose].toLowerCase();
+  const why = clip(r.blocker || firstLine(r.summary) || 'No reason was given.', 400);
+  const [prompt, go] = r.state === 'interrupted'
+    ? [`${who} was in the middle of "${what}" when the app stopped. Pick it back up?`, STUCK_RESUME]
+    : r.state === 'blocked'
+      ? [`${who} is stuck on "${what}": ${why} How should the team go on?`, STUCK_AGAIN]
+      : [`The work on "${what}" (${who.replace('Your ', 'your ')}) failed: ${why} What should the team do?`, STUCK_AGAIN];
+  const id = ctx.newId();
+  s.questions.push({ id, ventureId: r.ventureId ?? activeVenture(s)?.id ?? null, prompt, options: [go, STUCK_SKIP], answer: null, runId: r.id, state: 'open', createdAt: ctx.now, answeredAt: null });
+  audit(s, ctx, 'question_asked', 'question', id, `Question added: ${prompt.slice(0, 80)}`, 'system');
+}
+
+const firstLine = (t: string | null | undefined) => (t ?? '').split('\n')[0].trim();
 
 function dismissQuestion(s: OrgState, id: string, ctx: CommandContext) {
   const q = s.questions.find(x => x.id === id) ?? fail('not_found', 'Question not found.');
@@ -1275,7 +1315,8 @@ export function autoHold(s: OrgState, now: string): string | null {
   const w = waitingOnOwners(s);
   if (w.votes || w.questions || w.tasks) return 'waiting';
   const last = [...s.agentRuns].reverse().find(r => r.state !== 'cancelled');
-  if (last && (last.state === 'failed' || last.state === 'blocked' || last.state === 'interrupted') && !last.summary?.startsWith(SPEND_CAP_MESSAGE)) return 'stuck';
+  // Stuck work with a question about it isn't stuck: the question is in Needs you, or was answered (D66).
+  if (last && (last.state === 'failed' || last.state === 'blocked' || last.state === 'interrupted') && !last.summary?.startsWith(SPEND_CAP_MESSAGE) && !s.questions.some(q => q.runId === last.id)) return 'stuck';
   const today = now.slice(0, 10);
   if (s.agentRuns.filter(r => r.auto && r.createdAt.startsWith(today)).length >= AUTO_RUNS_PER_DAY) return 'daily_limit';
   // D60: hosted workers pause at the spend cap or their automatic-run limit; Local workers keep going.
@@ -1370,7 +1411,7 @@ function startRun(s: OrgState, id: string, ctx: CommandContext) {
   if (r.state !== 'queued') fail('invalid_state', 'Only queued runs can start.');
   if (!OPERATIONS_PURPOSES.includes(r.purpose) && !foundingComplete(s)) {
     // Queued before the gate existed: close it out instead of leaving it stuck in the queue.
-    r.state = 'blocked'; r.outcome = 'blocked'; r.endedAt = ctx.now; r.blocker = 'Waiting for the founding decisions.'; r.summary = 'Not started: the founding decisions come first.';
+    r.state = 'blocked'; r.outcome = 'blocked'; r.endedAt = ctx.now; r.blocker = FOUNDING_GATE; r.summary = 'Not started: the founding decisions come first.';
     return;
   }
   if (s.organization!.agentPaused) fail('invalid_state', 'Workers are paused.');
@@ -1526,6 +1567,7 @@ function finishRun(s: OrgState, id: string, outcome: AgentOutcome, summary: stri
   r.summary = clip(String(summary ?? ''), 2000);
   r.endedAt = ctx.now;
   audit(s, ctx, 'agent_run_finished', 'agent_run', r.id, `${workerLabel(s, r.workerId)} ${r.state}: ${PURPOSE_TEXT[r.purpose]}${r.creditsUsed ? ` (${r.creditsUsed} credits)` : ''}`, 'agent');
+  askAboutStuckRun(s, r, ctx);
 }
 
 function cancelRun(s: OrgState, id: string, ctx: CommandContext) {
@@ -1549,8 +1591,18 @@ function markInterrupted(s: OrgState, ctx: CommandContext) {
       r.state = 'interrupted'; r.outcome = 'interrupted'; r.endedAt = ctx.now;
       r.summary = 'Interrupted (the app stopped while this work was in progress). You can retry it.';
       audit(s, ctx, 'agent_run_interrupted', 'agent_run', r.id, `Worker run interrupted: ${PURPOSE_TEXT[r.purpose]}`, 'system');
+      askAboutStuckRun(s, r, ctx);
     }
   }
+  // Work left stuck before D66 gets its question too.
+  const last = lastStopped(s);
+  if (last) askAboutStuckRun(s, last, ctx);
+}
+
+/** The most recent run that ended (cancelled ones aside), if it stopped short. */
+export function lastStopped(s: OrgState): AgentRun | null {
+  const last = [...s.agentRuns].reverse().find(r => r.state !== 'cancelled' && r.state !== 'queued' && r.state !== 'running');
+  return last && STOPPED.includes(last.state) ? last : null;
 }
 
 // ---------------------------------------------------------------- idea pool & idea ballot (D43)

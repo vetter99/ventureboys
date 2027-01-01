@@ -47,7 +47,7 @@ If the check fails, the agent revises the draft once. If it still fails, the age
 | Proposal REJECTED with written feedback | Optionally redraft, taking the feedback into account (a new proposal; the original stays REJECTED) |
 | Task evidence submitted and verified | Incorporate the evidence, update the venture's findings, propose the next step |
 | Founder clicks **"Next step"** on the active venture | Assess state and propose what to do next (paid from the venture's current reservation or the founding allowance) |
-| Run interrupted (app closed, crash, Ollama down) | Not automatic. Marked INTERRUPTED; the founder can **Retry** |
+| Run interrupted (app closed, crash, Ollama down) | Not automatic. Marked INTERRUPTED, and the team asks in *Needs you*: **Pick it back up** or **Skip it** (D66). Blocked and failed runs ask the same way, with **Try again** |
 
 **Briefing:** when the founder opens the app and something has happened since their last visit, a "Since your last visit" briefing is generated (see Briefing format). **[ASSUMPTION]** Briefings use no tools and cost 0 CR.
 

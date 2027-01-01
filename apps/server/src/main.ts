@@ -1,5 +1,5 @@
 import http from 'node:http';
-import { AGENT_ONLY_COMMANDS, Command, DomainError } from '@cw/domain';
+import { AGENT_ONLY_COMMANDS, Command, DomainError, lastStopped } from '@cw/domain';
 import { config } from './config';
 import { Store } from './store';
 import { ModelError } from './agent/model';
@@ -11,8 +11,8 @@ const hub = new ModelHub(store);
 const model = hub.local;
 const worker = new Worker(store, hub);
 
-// A run that was in progress when the server stopped is never silently resumed.
-if (store.state.agentRuns.some(r => r.state === 'running')) store.dispatch({ type: 'MarkInterruptedRuns' });
+// A run that was in progress when the server stopped is never silently resumed: it asks the owners (D66).
+if (store.state.agentRuns.some(r => r.state === 'running') || lastStopped(store.state)) store.dispatch({ type: 'MarkInterruptedRuns' });
 store.tickIfDue();
 // The poke also restarts hosted work paused by the daily cap once a new day begins (D60).
 setInterval(() => { try { store.tickIfDue(); worker.poke(); } catch (e) { console.error(e); } }, 30_000);
