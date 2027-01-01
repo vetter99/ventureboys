@@ -9,7 +9,7 @@ const unlocked: CanActivateFn = () => (inject(Store).gettingStarted() ? inject(R
 const requireNoOrg: CanActivateFn = () => (inject(Store).org() ? inject(Router).createUrlTree(['/']) : true);
 
 export const routes: Routes = [
-  { path: 'setup', canActivate: [requireNoOrg], title: 'Set up · VentureBoys', loadComponent: () => import('./pages/setup/setup').then(m => m.SetupPage) },
+  { path: 'setup', canActivate: [requireNoOrg], title: 'VentureBoys', loadComponent: () => import('./pages/setup/setup').then(m => m.SetupPage) },
   {
     path: '',
     component: Shell,
@@ -18,22 +18,22 @@ export const routes: Routes = [
     children: [
       // D64: four places: Home (status), Team, Records (history and paperwork), Settings.
       { path: '', canActivate: [unlocked], title: 'VentureBoys', loadComponent: () => import('./pages/home/home').then(m => m.HomePage) },
-      { path: 'founding', title: 'Getting started · VentureBoys', loadComponent: () => import('./pages/founding/founding').then(m => m.FoundingPage) },
-      { path: 'team', title: 'Your team · VentureBoys', loadComponent: () => import('./pages/agent/agent').then(m => m.AgentPage) },
+      { path: 'founding', title: 'VentureBoys', loadComponent: () => import('./pages/founding/founding').then(m => m.FoundingPage) },
+      { path: 'team', title: 'VentureBoys', loadComponent: () => import('./pages/agent/agent').then(m => m.AgentPage) },
       {
         path: 'records', canActivate: [unlocked], loadComponent: () => import('./pages/records/records').then(m => m.RecordsPage),
         children: [
           { path: '', pathMatch: 'full', redirectTo: 'decisions' },
-          { path: 'decisions', title: 'Decisions · VentureBoys', loadComponent: () => import('./pages/proposals/proposal-list').then(m => m.ProposalListPage) },
-          { path: 'decisions/new', title: 'New decision · VentureBoys', loadComponent: () => import('./pages/proposals/proposal-new').then(m => m.ProposalNewPage) },
-          { path: 'decisions/:id', title: 'Decision · VentureBoys', loadComponent: () => import('./pages/proposals/proposal-detail').then(m => m.ProposalDetailPage) },
-          { path: 'venture', title: 'Venture · VentureBoys', loadComponent: () => import('./pages/venture/venture').then(m => m.VenturePage) },
-          { path: 'shares', title: 'Shares & costs · VentureBoys', loadComponent: () => import('./pages/treasury/treasury').then(m => m.TreasuryPage) },
+          { path: 'decisions', title: 'VentureBoys', loadComponent: () => import('./pages/proposals/proposal-list').then(m => m.ProposalListPage) },
+          { path: 'decisions/new', title: 'VentureBoys', loadComponent: () => import('./pages/proposals/proposal-new').then(m => m.ProposalNewPage) },
+          { path: 'decisions/:id', title: 'VentureBoys', loadComponent: () => import('./pages/proposals/proposal-detail').then(m => m.ProposalDetailPage) },
+          { path: 'venture', title: 'VentureBoys', loadComponent: () => import('./pages/venture/venture').then(m => m.VenturePage) },
+          { path: 'shares', title: 'VentureBoys', loadComponent: () => import('./pages/treasury/treasury').then(m => m.TreasuryPage) },
         ],
       },
       // Reached from Home, not the menu.
-      { path: 'product', canActivate: [unlocked], title: 'Product · VentureBoys', loadComponent: () => import('./pages/product/product').then(m => m.ProductPage) },
-      { path: 'tasks', canActivate: [unlocked], title: 'Human tasks · VentureBoys', loadComponent: () => import('./pages/tasks/tasks').then(m => m.TasksPage) },
+      { path: 'product', canActivate: [unlocked], title: 'VentureBoys', loadComponent: () => import('./pages/product/product').then(m => m.ProductPage) },
+      { path: 'tasks', canActivate: [unlocked], title: 'VentureBoys', loadComponent: () => import('./pages/tasks/tasks').then(m => m.TasksPage) },
       // Old addresses keep working.
       { path: 'decisions', pathMatch: 'full', redirectTo: 'records/decisions' },
       { path: 'decisions/new', redirectTo: 'records/decisions/new' },
@@ -48,7 +48,7 @@ export const routes: Routes = [
       { path: 'treasury', redirectTo: 'records/shares' },
       { path: 'workers', redirectTo: 'team' },
       { path: 'agent', redirectTo: 'team' },
-      { path: 'settings', title: 'Settings · VentureBoys', loadComponent: () => import('./pages/settings/settings').then(m => m.SettingsPage) },
+      { path: 'settings', title: 'VentureBoys', loadComponent: () => import('./pages/settings/settings').then(m => m.SettingsPage) },
     ],
   },
   { path: '**', redirectTo: '' },
