@@ -1,4 +1,4 @@
-/* VentureBoys: plain, functional, trustworthy. One light look, one purple accent. */
+/* VentureBoys: plain, functional, trustworthy. One light look, one burnt-orange accent. */
 :root {
   --bg: #ffffff;
   --surface: #ffffff;
@@ -8,16 +8,16 @@
   --text: #15171a;
   --text-2: #50555c;
   --text-3: #6b7078;
-  --accent: #6a2bd4;
-  --accent-strong: #5320ad;
+  --accent: #c2410c;
+  --accent-strong: #9a3412;
   --accent-ink: #ffffff;
-  --accent-soft: rgba(106, 43, 212, 0.08);
+  --accent-soft: rgba(194, 65, 12, 0.08);
   --good: #1a7f37;
   --good-soft: rgba(26, 127, 55, 0.09);
-  --bad: #b42318;
-  --bad-soft: rgba(180, 35, 24, 0.08);
-  --warn: #9a6400;
-  --warn-soft: rgba(191, 135, 0, 0.12);
+  --bad: #be123c;
+  --bad-soft: rgba(190, 18, 60, 0.08);
+  --warn: #854d0e;
+  --warn-soft: rgba(202, 138, 4, 0.14);
   --info: #0b6bbf;
   --info-soft: rgba(11, 107, 191, 0.08);
   --radius: 8px;
@@ -37,7 +37,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-/* The one flourish: a thin purple bar across the top. */
+/* The one flourish: a thin accent bar across the top. */
 body::before { content: ""; position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 50; background: var(--accent); }
 h1, h2, h3, h4 { margin: 0; line-height: 1.2; font-weight: 600; }
 h1 { font-size: 1.45rem; font-weight: 650; letter-spacing: -0.015em; }
