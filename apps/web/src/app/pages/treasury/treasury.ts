@@ -38,7 +38,7 @@ import { CompanyCosts } from '../settings/costs';
                 <td class="num">{{ r.amount | cr }}</td><td class="num">{{ r.consumed | cr }}</td><td class="num">{{ r.released | cr }}</td>
                 <td class="num"><strong>{{ remaining(r) | cr }}</strong></td>
                 <td><span class="chip" [class.good]="r.state === 'active'" [class.muted]="r.state !== 'active'">{{ r.state }}</span></td>
-                <td>@if (r.proposalId) { <a [routerLink]="['/proposals', r.proposalId]">proposal</a> } @else { <span class="faint">setup</span> }</td>
+                <td>@if (r.proposalId) { <a [routerLink]="['/decisions', r.proposalId]">decision</a> } @else { <span class="faint">setup</span> }</td>
               </tr>
             }
           </tbody>
@@ -84,7 +84,7 @@ import { CompanyCosts } from '../settings/costs';
             <span class="approve" [style.width.%]="reservePct().issued"></span><span class="fill" [style.width.%]="reservePct().reserved"></span>
           </div>
           <div class="row small muted" style="margin-top:.5rem"><span><span class="label-founder">●</span> issued {{ reserve().issuedUnits | sh }}</span><span><span style="color:var(--accent)">●</span> set aside {{ reserve().reservedUnits | sh }}</span><span>remaining {{ store.reserveLeft() | sh }}</span></div>
-          <p class="faint small" style="margin-top:.75rem">Changing the cap needs a charter change proposal (two thirds of share weight). There is no unlimited issuance.</p>
+          <p class="faint small" style="margin-top:.75rem">Changing the cap needs a charter change decision (two thirds of share weight). There is no unlimited issuance.</p>
         </section>
       </div>
 

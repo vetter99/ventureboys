@@ -19,7 +19,7 @@ import { Working } from '../agent/working';
           <div class="row between">
             <span class="faint small">Venture · created {{ v.createdAt | ago: store.now() }}</span>
             <div class="row">
-              <a class="btn small" routerLink="/proposals/new" [queryParams]="{ kind: 'CHANGE_VENTURE_STAGE' }">Change stage / pivot</a>
+              <a class="btn small" routerLink="/decisions/new" [queryParams]="{ kind: 'CHANGE_VENTURE_STAGE' }">Change stage / pivot</a>
             </div>
           </div>
           <h1>{{ v.name }}</h1>
@@ -29,7 +29,7 @@ import { Working } from '../agent/working';
               <div class="step" [class.done]="i < stageIndex(v)" [class.current]="i === stageIndex(v)">{{ stageLabels[st] }}</div>
             }
           </div>
-          @if (v.stage === 'PAUSED') { <p class="notice warn">Paused. Resuming needs a stage-change proposal.</p> }
+          @if (v.stage === 'PAUSED') { <p class="notice warn">Paused. Resuming needs a stage-change decision.</p> }
           <app-working />
         </header>
 
@@ -94,8 +94,8 @@ import { Working } from '../agent/working';
               <section class="card">
                 <div class="card-head"><h2>Your feedback &amp; notes</h2></div>
                 <ul class="list small">
-                  @for (n of feedback(); track n.key) { <li><p class="pre">{{ n.text }}</p><a class="faint" [routerLink]="['/proposals', n.proposalId]">on {{ n.title }}</a></li> }
-                  @empty { <li class="muted">Feedback you give when voting, and comments on proposals, show up here.</li> }
+                  @for (n of feedback(); track n.key) { <li><p class="pre">{{ n.text }}</p><a class="faint" [routerLink]="['/decisions', n.proposalId]">on {{ n.title }}</a></li> }
+                  @empty { <li class="muted">Feedback you give when voting, and comments on decisions, show up here.</li> }
                 </ul>
               </section>
             </div>
@@ -140,10 +140,10 @@ import { Working } from '../agent/working';
                 </ul>
               </section>
               <section class="card">
-                <div class="card-head"><h2>Proposals</h2></div>
+                <div class="card-head"><h2>Decisions</h2></div>
                 <ul class="list small">
                   @for (p of related(); track p.id) {
-                    <li><a [routerLink]="['/proposals', p.id]" class="row between"><span>{{ p.number | pnum }} {{ p.title }}</span><span [class]="'chip ' + tone(p.status)">{{ p.status.toLowerCase() }}</span></a></li>
+                    <li><a [routerLink]="['/decisions', p.id]" class="row between"><span>{{ p.number | pnum }} {{ p.title }}</span><span [class]="'chip ' + tone(p.status)">{{ p.status.toLowerCase() }}</span></a></li>
                   }
                 </ul>
               </section>
@@ -281,7 +281,7 @@ export class VenturePage {
   protected feedback = computed(() => {
     const s = this.store.state();
     const ids = new Set(this.related().map(p => p.id));
-    const title = (id: string) => s.proposals.find(p => p.id === id)?.title ?? 'a proposal';
+    const title = (id: string) => s.proposals.find(p => p.id === id)?.title ?? 'a decision';
     const fromVotes = s.votes.filter(v => ids.has(v.proposalId) && v.feedback).map(v => ({ key: 'v' + v.proposalId, text: v.feedback!, proposalId: v.proposalId, title: title(v.proposalId) }));
     const fromComments = s.comments.filter(c => ids.has(c.proposalId)).map(c => ({ key: 'c' + c.id, text: c.body, proposalId: c.proposalId, title: title(c.proposalId) }));
     return [...fromVotes, ...fromComments];

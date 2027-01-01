@@ -49,7 +49,7 @@ import { RunLog } from './run-log';
           <p class="muted">{{ holdText() }}</p>
           @if (hold() === 'waiting') {
             <div class="row small" style="flex-wrap:wrap; gap:.4rem .9rem; margin-top:.5rem">
-              @if (waiting().votes) { <a routerLink="/proposals">{{ waiting().votes }} vote{{ waiting().votes === 1 ? '' : 's' }} →</a> }
+              @if (waiting().votes) { <a routerLink="/decisions">{{ waiting().votes }} vote{{ waiting().votes === 1 ? '' : 's' }} →</a> }
               @if (waiting().questions) { <a routerLink="/tasks">{{ waiting().questions }} question{{ waiting().questions === 1 ? '' : 's' }} →</a> }
               @if (waiting().tasks) { <a routerLink="/tasks">{{ waiting().tasks }} human task{{ waiting().tasks === 1 ? '' : 's' }} →</a> }
             </div>

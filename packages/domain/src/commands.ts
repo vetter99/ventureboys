@@ -407,7 +407,7 @@ function cleanAction(s: OrgState, a: ProposalAction): ProposalAction {
     case 'RECORD_DECISION':
       return { kind: a.kind };
     default:
-      return fail('invalid_input', 'Choose what this proposal does.');
+      return fail('invalid_input', 'Choose what this decision does.');
   }
 }
 
@@ -460,7 +460,7 @@ function checkCredits(s: OrgState, amount: number) {
 }
 
 function createProposal(s: OrgState, cmd: Extract<Command, { type: 'CreateProposal' }>, ctx: CommandContext) {
-  if (cmd.source !== 'human' && cmd.source !== 'agent_manual') fail('forbidden', 'Agent proposals come only through the agent runtime.');
+  if (cmd.source !== 'human' && cmd.source !== 'agent_manual') fail('forbidden', 'Agent decisions come only through the agent runtime.');
   const p = buildDraft(s, cmd.input, cmd.source, ctx);
   if (cmd.openNow && cmd.source === 'human') openProposal(s, p, ctx, cmd.deadlineHours);
 }
@@ -535,7 +535,7 @@ function dismissDraft(s: OrgState, id: string, ctx: CommandContext) {
 
 function cancelProposal(s: OrgState, id: string, reason: string, ctx: CommandContext) {
   const p = getProposal(s, id);
-  if (p.status !== 'DRAFT' && p.status !== 'OPEN') fail('invalid_state', 'Only drafts and open proposals can be cancelled.');
+  if (p.status !== 'DRAFT' && p.status !== 'OPEN') fail('invalid_state', 'Only drafts and open decisions can be cancelled.');
   const why = text(reason, 'Reason', { required: p.status === 'OPEN', max: 1000 });
   p.status = 'CANCELLED';
   p.resolvedAt = ctx.now;
@@ -551,8 +551,8 @@ function comment(s: OrgState, id: string, body: string, ctx: CommandContext) {
 
 function castVote(s: OrgState, cmd: Extract<Command, { type: 'CastVote' }>, ctx: CommandContext) {
   const p = getProposal(s, cmd.proposalId);
-  if (p.status !== 'OPEN') fail('invalid_state', 'Voting is closed on this proposal.');
-  if (!p.snapshot?.weights.some(w => w.memberId === ctx.actorId)) fail('not_eligible', 'You held no voting weight when this proposal opened.');
+  if (p.status !== 'OPEN') fail('invalid_state', 'Voting is closed on this decision.');
+  if (!p.snapshot?.weights.some(w => w.memberId === ctx.actorId)) fail('not_eligible', 'You held no voting weight when this decision opened.');
   if (!['approve', 'reject', 'abstain'].includes(cmd.choice)) fail('invalid_input', 'Choose approve, reject or abstain.');
   const feedback = text(cmd.feedback, 'Feedback', { max: 2000 }) || null;
   const existing = s.votes.find(v => v.proposalId === p.id && v.memberId === ctx.actorId);
@@ -782,7 +782,7 @@ function cleanTask(t: TaskDraft): TaskDraft {
 }
 
 function publishHumanTask(s: OrgState, draft: TaskDraft, tier: RewardTier, exception: { proposalId: string; units: number } | null, ctx: CommandContext) {
-  if (tier === 'exceptional' && !exception) fail('forbidden', 'Exceptional rewards need an approved Reward exception proposal.');
+  if (tier === 'exceptional' && !exception) fail('forbidden', 'Exceptional rewards need an approved Reward exception decision.');
   if (!['none', 'small', 'medium', 'large', 'exceptional'].includes(tier)) fail('invalid_input', 'Choose a reward tier.');
   const task = cleanTask(draft);
   const units = exception ? exception.units : tierUnits(currentCharter(s).rules, tier);
@@ -925,7 +925,7 @@ const PURPOSE_TEXT: Record<AgentPurpose, string> = {
   discover: 'Discover opportunities',
   validate_idea: 'Sharpen your idea',
   execute: 'Work on the approved scope',
-  redraft: 'Redraft a rejected proposal',
+  redraft: 'Redraft a rejected decision',
   incorporate_evidence: 'Use new evidence',
   incorporate_answer: 'Use your answer',
   next_step: 'Propose the next step',
@@ -1327,18 +1327,18 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
   const r = runningRun(s, id);
   switch (o?.type) {
     case 'draft_proposal': {
-      if (o.input?.action?.kind === 'CREATE_VENTURE') fail('forbidden', 'New ventures are chosen from the idea pool. Use suggest_idea instead of drafting a Create-venture proposal.');
+      if (o.input?.action?.kind === 'CREATE_VENTURE') fail('forbidden', 'New ventures are chosen from the idea pool. Use suggest_idea instead of drafting a Create-venture decision.');
       if (o.input?.action?.kind === 'FOUNDING_DECISION') fail('forbidden', 'Founding decisions are made by the founders on the Founding page.');
       const act = o.input?.action;
       // D51: votes are for decisions (money, stage, rules). Work goes in as a human task, judgment calls as a question.
       if (act?.kind === 'AUTHORIZE_BUDGET') fail('forbidden', 'Credits are switched off for now, so there is no budget to ask for. Propose a stage change, or record what you found.');
-      if (act?.kind === 'RECORD_DECISION') fail('forbidden', 'Proposals are for decisions that spend credits or change the venture\u2019s stage. For work a person should do, use request_human_task; for a judgment call, use ask_question.');
+      if (act?.kind === 'RECORD_DECISION') fail('forbidden', 'Owner votes are only for choices that spend credits or change the venture\u2019s stage. For work a person should do, use request_human_task; for a judgment call, use ask_question.');
       if (act?.kind === 'CHANGE_VENTURE_STAGE') {
         const v = s.ventures.find(x => x.id === act.ventureId);
         if (v) checkTransition(v.stage, act.toStage, !!act.pivotHypothesis, v.stageBeforePause);
       }
       const drafted = s.proposals.filter(p => p.source === 'agent' && p.createdAt >= (r.startedAt ?? '')).length;
-      if (drafted >= MAX_DRAFTS_PER_RUN) fail('forbidden', `A run may draft at most ${MAX_DRAFTS_PER_RUN} proposals.`);
+      if (drafted >= MAX_DRAFTS_PER_RUN) fail('forbidden', `A run may draft at most ${MAX_DRAFTS_PER_RUN} decisions.`);
       buildDraft(s, o.input, 'agent', ctx, o.selfReviewNotes || null).workerId = r.workerId ?? null;
       break;
     }
@@ -1377,7 +1377,7 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       break;
     }
     case 'suggest_idea': {
-      if (activeVenture(s)) fail('forbidden', 'A venture is already active. Suggest pivots through a proposal instead.');
+      if (activeVenture(s)) fail('forbidden', 'A venture is already active. Suggest pivots through a decision instead.');
       const mine = s.ideas.filter(i => i.source === 'agent' && i.createdAt >= (r.startedAt ?? '')).length;
       if (mine >= MAX_DRAFTS_PER_RUN) fail('forbidden', `A run may suggest at most ${MAX_DRAFTS_PER_RUN} ideas.`);
       const idea = addIdea(s, o.idea, 'agent', ctx);

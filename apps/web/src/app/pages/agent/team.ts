@@ -96,8 +96,8 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
         <p class="notice small"><span>You have {{ max }} workers, the most each owner can have during the beta. Let one go to hire someone else.</span></p>
       } @else {
         <div class="tabs" role="tablist" aria-label="How to hire">
-          <button role="tab" [attr.aria-selected]="mode() === 'ready'" (click)="mode.set('ready')">Ready-made</button>
           <button role="tab" [attr.aria-selected]="mode() === 'custom'" (click)="mode.set('custom')">Build your own</button>
+          <button role="tab" [attr.aria-selected]="mode() === 'ready'" (click)="mode.set('ready')">Ready-made</button>
         </div>
 
         @if (mode() === 'ready') {
@@ -190,7 +190,7 @@ export class WorkerTeam {
   protected readonly styles = WORKER_STYLES;
   protected readonly templates = WORKER_TEMPLATES;
   protected readonly initials = initials;
-  protected mode = signal<'ready' | 'custom'>('ready');
+  protected mode = signal<'ready' | 'custom'>('custom');
   protected editing = signal<string | null>(null);
   protected confirmLetGo = signal<string | null>(null);
   protected draft: WorkerInput = this.blank();
@@ -239,7 +239,6 @@ export class WorkerTeam {
     const name = this.draft.name.trim();
     if (await this.store.dispatch({ type: 'HireWorker', input: { ...this.draft, name } }, `${name} joined the team.`)) {
       this.draft = this.blank();
-      this.mode.set('ready');
     }
   }
 

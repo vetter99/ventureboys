@@ -12,7 +12,7 @@ import { ModelsSettings } from './models';
   imports: [FormsModule, RouterLink, ModelsSettings, ...SHARED_PIPES],
   template: `
     <div class="page" style="max-width:960px">
-      <div class="page-head"><div><h1>Settings & Charter</h1><p class="sub">Your profile is yours to edit. Charter rules change only by constitutional proposal.</p></div></div>
+      <div class="page-head"><div><h1>Settings & Charter</h1><p class="sub">Your profile is yours to edit. Charter rules change only by constitutional decision.</p></div></div>
 
       <div class="tabs" role="tablist" aria-label="Settings sections">
         <button role="tab" [attr.aria-selected]="tab() === 'profile'" (click)="tab.set('profile')">Founder profile</button>
@@ -44,7 +44,7 @@ import { ModelsSettings } from './models';
       } @else if (tab() === 'charter') {
       <section class="card" aria-labelledby="charter">
         <div class="card-head"><h2 id="charter">Charter v{{ charter().version }}</h2>
-          <a class="btn small" routerLink="/proposals/new" [queryParams]="{ kind: 'AMEND_CHARTER' }">Propose a change</a></div>
+          <a class="btn small" routerLink="/decisions/new" [queryParams]="{ kind: 'AMEND_CHARTER' }">Propose a change</a></div>
         <dl class="facts">
           <dt>Organization</dt><dd>{{ store.org()?.name }}</dd>
           @for (k of foundingKeys; track k) {
@@ -52,11 +52,11 @@ import { ModelsSettings } from './models';
           }
           <dt>Started with</dt><dd>{{ store.org()?.startPath === 'own_idea' ? 'Own idea: ' + store.org()?.idea : 'Opportunity discovery from the founder profile' }}</dd>
           <dt>Voting</dt><dd>Share-weighted</dd>
-          <dt>Ordinary proposals <app-tip label="ordinary proposals" [text]="terms.ordinary" /></dt><dd>{{ describe(r().ordinaryThreshold) }}</dd>
+          <dt>Ordinary decisions <app-tip label="ordinary decisions" [text]="terms.ordinary" /></dt><dd>{{ describe(r().ordinaryThreshold) }}</dd>
           <dt>Charter changes <app-tip label="charter changes" [text]="terms.constitutional" /></dt><dd>{{ describe(r().constitutionalThreshold) }}</dd>
           <dt>Quorum <app-tip label="quorum" [text]="terms.quorum" /></dt><dd>{{ r().quorum.num }}/{{ r().quorum.den }} of all share weight must vote</dd>
           <dt>Default deadline</dt><dd>{{ r().defaultDeadlineHours === null ? 'None' : r().defaultDeadlineHours + ' hours' }}</dd>
-          <dt>Human task rewards</dt><dd>Tasks the workers request: Small {{ sh(r().rewardTiersTenths.small) }} · Medium {{ sh(r().rewardTiersTenths.medium) }} · Large {{ sh(r().rewardTiersTenths.large) }} shares. Tasks owners create pay nothing unless the owners approve a Rewarded task proposal. With more than one owner, someone else verifies your work.</dd>
+          <dt>Human task rewards</dt><dd>Tasks the workers request: Small {{ sh(r().rewardTiersTenths.small) }} · Medium {{ sh(r().rewardTiersTenths.medium) }} · Large {{ sh(r().rewardTiersTenths.large) }} shares. Tasks owners create pay nothing unless the owners approve a Rewarded task decision. With more than one owner, someone else verifies your work.</dd>
           <dt>Reward reserve <app-tip label="reward reserve" [text]="terms.rewardReserve" /></dt><dd>{{ sh(r().rewardReserveCapTenths) }} shares</dd>
           
           <dt>Worker run caps</dt><dd>{{ r().runCaps.toolCalls }} tool calls · {{ r().runCaps.modelCalls }} model calls · {{ r().runCaps.minutes }} min · {{ r().dailySearchCap }} searches/day</dd>
@@ -65,8 +65,8 @@ import { ModelsSettings } from './models';
           <h3 class="small muted" style="margin:1rem 0 .4rem">Version history</h3>
           <ul class="list small">
             @for (c of versions(); track c.id) {
-              <li class="row between"><span>v{{ c.version }} · {{ c.sourceProposalId ? 'by proposal' : 'founding charter' }}
-                @if (c.sourceProposalId) { <a [routerLink]="['/proposals', c.sourceProposalId]">view</a> }</span><span class="faint">{{ c.effectiveAt | ago: store.now() }}</span></li>
+              <li class="row between"><span>v{{ c.version }} · {{ c.sourceProposalId ? 'by decision' : 'founding charter' }}
+                @if (c.sourceProposalId) { <a [routerLink]="['/decisions', c.sourceProposalId]">view</a> }</span><span class="faint">{{ c.effectiveAt | ago: store.now() }}</span></li>
             }
           </ul>
         }
@@ -75,7 +75,7 @@ import { ModelsSettings } from './models';
       } @else if (tab() === 'principles') {
       <section class="card">
         <div class="card-head"><h2>How we pursue ideas</h2></div>
-        <p class="muted small" style="margin-bottom:.8rem">Built-in guardrails. Every worker run includes these, and every drafted proposal is self-reviewed against them. Aimed at a simple, solid side business run online. Paraphrased from Paul Graham, The Mom Test and bootstrapping advice.</p>
+        <p class="muted small" style="margin-bottom:.8rem">Built-in guardrails. Every worker run includes these, and every drafted decision is self-reviewed against them. Aimed at a simple, solid side business run online. Paraphrased from Paul Graham, The Mom Test and bootstrapping advice.</p>
         <ul class="list">
           @for (pr of principles; track pr.title) { <li><strong>{{ pr.title }}</strong><p class="muted small">{{ pr.text }}</p><p class="faint small">{{ pr.source }}</p></li> }
         </ul>
@@ -95,7 +95,7 @@ import { ModelsSettings } from './models';
 
       <section class="card warn" aria-labelledby="reset">
         <div class="card-head"><h2 id="reset">Start over</h2></div>
-        <p>Permanently delete <strong>{{ store.org()?.name }}</strong> from this browser: proposals, ledgers, ventures, tasks, history. There's no undo, and nothing outside this browser is affected.</p>
+        <p>Permanently delete <strong>{{ store.org()?.name }}</strong> from this browser: decisions, ledgers, ventures, tasks, history. There's no undo, and nothing outside this browser is affected.</p>
         <label class="field" style="margin-top:.8rem; max-width:420px"><span class="small">Type the organization name to confirm</span><input type="text" [(ngModel)]="confirmName" name="confirm" autocomplete="off" /></label>
         <div class="row" style="margin-top:.8rem"><button class="danger solid" (click)="startOver()" [disabled]="confirmName.trim() !== store.org()?.name">Delete and start over</button></div>
       </section>

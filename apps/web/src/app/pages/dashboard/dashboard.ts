@@ -95,8 +95,8 @@ export class DashboardPage {
 
   protected waiting = computed<Item[]>(() => {
     const out: Item[] = [];
-    for (const p of this.store.openProposals()) out.push({ kind: 'Vote', title: p.title, link: `/proposals/${p.id}` });
-    for (const p of this.store.drafts()) out.push({ kind: 'Draft', title: p.title, link: `/proposals/${p.id}` });
+    for (const p of this.store.openProposals()) out.push({ kind: 'Vote', title: p.title, link: `/decisions/${p.id}` });
+    for (const p of this.store.drafts()) out.push({ kind: 'Draft', title: p.title, link: `/decisions/${p.id}` });
     for (const t of this.store.tasksToVerify()) out.push({ kind: 'Verify', title: t.title, link: '/tasks', query: { tab: 'progress' } });
     for (const q of this.store.openQuestions()) out.push({ kind: 'Question', title: q.prompt, link: '/tasks', query: { view: 'questions' } });
     return out;

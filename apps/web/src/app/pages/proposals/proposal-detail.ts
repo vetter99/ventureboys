@@ -17,7 +17,7 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
       <div class="page">
         <div class="page-head">
           <div class="stack tight">
-            <a routerLink="/proposals" class="small">← Proposals</a>
+            <a routerLink="/decisions" class="small">← Decisions</a>
             <h1><span class="faint mono" style="font-weight:500" [title]="terms.proposalNumber">{{ p.number | pnum }}</span> · {{ p.title }}</h1>
             <div class="row small">
               <span [class]="'chip ' + tone()">{{ statusText() }}</span>
@@ -98,7 +98,7 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
                   }
                 </ul>
               } @else {
-                <p class="notice" style="margin-top:1rem">No citations. Treat factual claims in this proposal as assumptions.</p>
+                <p class="notice" style="margin-top:1rem">No citations. Treat factual claims in this decision as assumptions.</p>
               }
               @if (p.selfReviewNotes) { <p class="notice info small" style="margin-top:.8rem"><span>Workers' self-review:</span><span>{{ p.selfReviewNotes }}</span></p> }
             </section>
@@ -132,7 +132,7 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
             @if (p.status === 'DRAFT') {
               <section class="card accent" aria-labelledby="draft">
                 <div class="card-head"><h2 id="draft">Draft</h2></div>
-                <p class="muted small">{{ p.source !== 'human' ? 'A drafted proposal needs a human sponsor before anyone can vote on it. Sponsoring is not a vote.' : 'Open this proposal when it is ready for a vote.' }}</p>
+                <p class="muted small">{{ p.source !== 'human' ? 'A drafted decision needs a human sponsor before anyone can vote on it. Sponsoring is not a vote.' : 'Open this decision when it is ready for a vote.' }}</p>
                 <label class="field" style="margin-top:.8rem"><span class="small">Voting deadline (hours) <span class="field-hint">blank = no deadline</span></span>
                   <input type="number" [(ngModel)]="openDeadline" name="odl" min="1" max="720" /></label>
                 <div class="stack tight" style="margin-top:.8rem">
@@ -180,7 +180,7 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
                     <div class="notice warn stack tight" style="margin-top:.8rem" role="alertdialog" aria-label="Confirm vote">
                       <strong>Confirm {{ choice }}</strong>
                       @if (choice === 'approve' && p.requestedCredits) { <span>Approving reserves <strong>{{ p.requestedCredits | cr }}</strong> from the treasury.</span> }
-                      @if (willResolve()) { <span>Your vote decides this proposal immediately. It can't be changed afterwards.</span> }
+                      @if (willResolve()) { <span>Your vote settles this immediately. It can't be changed afterwards.</span> }
                       <div class="row" style="margin-top:.4rem"><button class="primary small" (click)="confirmVote()" [disabled]="store.busy()">Confirm</button><button class="ghost small" (click)="pending.set(null)">Back</button></div>
                     </div>
                   } @else {
@@ -192,7 +192,7 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
                       <button (click)="pending.set('abstain')">– Abstain</button>
                     </div>
                   }
-                  <button class="ghost small" style="margin-top:.6rem" (click)="cancel()">Cancel proposal…</button>
+                  <button class="ghost small" style="margin-top:.6rem" (click)="cancel()">Cancel decision…</button>
                 } @else {
                   <div class="notice" style="margin-top:.8rem" [class.info]="p.status === 'APPROVED'">
                     <span><strong>{{ p.status }}</strong> {{ p.resolvedAt | ago: store.now() }}. Voting is closed.</span>
@@ -206,7 +206,7 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
                 <div class="card-head"><h2 id="exec">Execution</h2><span class="chip" [class.good]="p.executionStatus === 'COMPLETED'" [class.bad]="p.executionStatus === 'FAILED'">{{ p.executionStatus }}</span></div>
                 @if (p.executionStatus === 'FAILED') {
                   <p>The vote passed, but the action couldn't run: {{ executionMessage() }}</p>
-                  <p class="muted small" style="margin-top:.4rem">The approval stays on record. Nothing was reserved or changed. Create a new proposal once the problem is fixed.</p>
+                  <p class="muted small" style="margin-top:.4rem">The approval stays on record. Nothing was reserved or changed. Create a new decision once the problem is fixed.</p>
                 } @else {
                   <p class="muted small">The approved action ran once.</p>
                   @if (p.action.kind === 'CREATE_VENTURE' || p.action.kind === 'CHANGE_VENTURE_STAGE') { <a routerLink="/venture" class="small">Open venture →</a> }
@@ -223,14 +223,14 @@ const pct = (part: number, whole: number) => (whole ? (part / whole) * 100 : 0);
               <section class="card warn" role="dialog" aria-labelledby="cancelt">
                 <h3 id="cancelt">Cancel {{ p.number | pnum }}?</h3>
                 <label class="field" style="margin-top:.6rem"><span class="small">Reason {{ p.status === 'OPEN' ? '(required)' : '(optional)' }}</span><textarea [(ngModel)]="cancelReason" name="creason" rows="2"></textarea></label>
-                <div class="row" style="margin-top:.6rem"><button class="danger solid small" (click)="confirmCancel()" [disabled]="store.busy()">Cancel proposal</button><button class="ghost small" (click)="cancelling.set(false)">Keep it</button></div>
+                <div class="row" style="margin-top:.6rem"><button class="danger solid small" (click)="confirmCancel()" [disabled]="store.busy()">Cancel decision</button><button class="ghost small" (click)="cancelling.set(false)">Keep it</button></div>
               </section>
             }
           </aside>
         </div>
       </div>
     } @else {
-      <div class="page"><div class="empty"><h3>Proposal not found</h3><a routerLink="/proposals">Back to proposals</a></div></div>
+      <div class="page"><div class="empty"><h3>Decision not found</h3><a routerLink="/decisions">Back to decisions</a></div></div>
     }
   `,
   styles: `
@@ -314,7 +314,7 @@ export class ProposalDetailPage {
   }
 
   protected async confirmCancel() {
-    if (await this.store.dispatch({ type: 'CancelProposal', proposalId: this.id(), reason: this.cancelReason }, 'Proposal cancelled.')) this.cancelling.set(false);
+    if (await this.store.dispatch({ type: 'CancelProposal', proposalId: this.id(), reason: this.cancelReason }, 'Decision cancelled.')) this.cancelling.set(false);
   }
 
   protected async confirmVote() {

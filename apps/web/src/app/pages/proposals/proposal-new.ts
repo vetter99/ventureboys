@@ -25,8 +25,8 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
     <div class="page" style="max-width:900px">
       <div class="page-head">
         <div>
-          <a routerLink="/proposals" class="small">← Proposals</a>
-          <h1 style="margin-top:.3rem">New proposal</h1>
+          <a routerLink="/decisions" class="small">← Decisions</a>
+          <h1 style="margin-top:.3rem">New decision</h1>
           <p class="sub">Say exactly what you want authorized. Approval executes this action and nothing else.</p>
         </div>
       </div>
@@ -35,7 +35,7 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
         <legend>Who wrote this?</legend>
         <div class="grid cols-2">
           <label class="choice"><input type="radio" name="source" value="human" [(ngModel)]="source" />
-            <div><strong>I wrote it</strong><div class="faint small">Your own proposal. You can open it for a vote right away.</div></div></label>
+            <div><strong>I wrote it</strong><div class="faint small">Your own decision. You can open it for a vote right away.</div></div></label>
           <label class="choice"><input type="radio" name="source" value="agent_manual" [(ngModel)]="source" />
             <div><strong>AI draft, pasted in</strong><div class="faint small">Paste a draft from any AI assistant. It's saved as a draft for you to review, sponsor or dismiss.</div></div></label>
         </div>
@@ -144,7 +144,7 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
       </fieldset>
 
       <fieldset>
-        <legend>Proposal</legend>
+        <legend>Decision</legend>
         <div class="form-grid">
           <label class="field full"><span>Title</span><input type="text" [(ngModel)]="title" name="title" maxlength="140" /></label>
           <label class="field full"><span>Summary <span class="field-hint">One or two sentences</span></span><textarea [(ngModel)]="summary" name="summary" rows="2" maxlength="1000"></textarea></label>
@@ -169,7 +169,7 @@ const fkey = (f: { num: number; den: number; strict?: boolean }) => `${f.num}/${
       }
 
       <div class="row end">
-        <a class="btn ghost" routerLink="/proposals">Cancel</a>
+        <a class="btn ghost" routerLink="/decisions">Cancel</a>
         @if (source === 'human') {
           <button (click)="save(false)" [disabled]="store.busy()">Save as draft</button>
           <button class="primary" (click)="save(true)" [disabled]="store.busy()">Create and open vote</button>
@@ -303,7 +303,7 @@ export class ProposalNewPage implements OnInit {
         successCriteria: this.successCriteria, stopCriteria: this.stopCriteria,
         action: this.buildAction(),
       },
-    }, openNow ? 'Proposal created and opened for voting.' : this.source === 'agent_manual' ? 'AI draft saved. Review it, then sponsor or dismiss it.' : 'Draft saved.');
+    }, openNow ? 'Decision created and opened for voting.' : this.source === 'agent_manual' ? 'AI draft saved. Review it, then sponsor or dismiss it.' : 'Draft saved.');
     if (ok) {
       const p = this.store.state().proposals.find(x => x.number === before);
       await this.router.navigate(p ? ['/proposals', p.id] : ['/proposals']);

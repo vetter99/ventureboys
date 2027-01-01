@@ -11,7 +11,7 @@ export interface AchievementDef {
 export const ACHIEVEMENTS: AchievementDef[] = [
   { key: 'founder', name: 'Founder', description: 'Activated the charter.', locked: false },
   { key: 'first_vote', name: 'First Vote', description: 'Cast your first explicit vote.', locked: false },
-  { key: 'first_venture', name: 'First Venture', description: 'Created a venture through an approved proposal.', locked: false },
+  { key: 'first_venture', name: 'First Venture', description: 'Created a venture through an approved decision.', locked: false },
   { key: 'field_work', name: 'Field Work', description: 'Verified your first real-world human task.', locked: false },
   { key: 'evidence_based', name: 'Evidence-Based', description: 'Changed a venture stage backed by founder evidence.', locked: false },
   { key: 'pivot', name: 'Pivot', description: 'Authorized a pivot or a stop.', locked: false },

@@ -13,10 +13,10 @@ type Filter = 'action' | 'resolved' | 'all';
     <div class="page">
       <div class="page-head">
         <div>
-          <h1>Proposals</h1>
+          <h1>Decisions</h1>
           <p class="sub">Big decisions (building, pivoting or stopping a venture, charter changes) are voted on here, with the evidence for and against.</p>
         </div>
-        <a class="btn primary" routerLink="/proposals/new">New proposal</a>
+        <a class="btn primary" routerLink="/decisions/new">New decision</a>
       </div>
 
       <div class="tabs" role="tablist">
@@ -34,7 +34,7 @@ type Filter = 'action' | 'resolved' | 'all';
                 @for (p of rows(); track p.id) {
                   <tr class="link-row" (click)="open(p)">
                     <td class="mono faint">{{ p.number | pnum }}</td>
-                    <td><a [routerLink]="['/proposals', p.id]" (click)="$event.stopPropagation()">{{ p.title }}</a></td>
+                    <td><a [routerLink]="['/decisions', p.id]" (click)="$event.stopPropagation()">{{ p.title }}</a></td>
                     <td class="muted">{{ actionLabels[p.action.kind] }}</td>
                     <td>@if (p.source === 'agent') { <span class="chip accent">{{ store.workerName(p.workerId, false) }}</span> } @else if (p.source === 'agent_manual') { <span class="chip accent">AI draft</span> } @else { <span class="chip">You</span> }</td>
                     <td><span class="chip" [class]="'chip ' + tone(p)">{{ statusText(p) }}</span></td>
@@ -46,9 +46,9 @@ type Filter = 'action' | 'resolved' | 'all';
           </div>
         } @else {
           <div class="empty">
-            <h3>{{ filter() === 'action' ? 'Nothing waiting on you' : 'No proposals yet' }}</h3>
-            <p>Proposals are how the organization decides. Write one, or paste in an AI draft.</p>
-            <a class="btn primary" routerLink="/proposals/new">New proposal</a>
+            <h3>{{ filter() === 'action' ? 'Nothing waiting on you' : 'No decisions yet' }}</h3>
+            <p>Decisions are how the organization decides. Write one, or paste in an AI draft.</p>
+            <a class="btn primary" routerLink="/decisions/new">New decision</a>
           </div>
         }
       </section>

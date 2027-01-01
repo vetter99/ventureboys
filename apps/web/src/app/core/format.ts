@@ -74,10 +74,10 @@ export const TERMS = {
   quorum: 'The minimum part of all share weight that must vote (approve, reject or abstain) for a result to count.',
   ordinary: 'An everyday decision. Passes with a simple majority of share weight.',
   constitutional: 'A change to the charter or another big decision. Needs a larger majority (two thirds by default).',
-  threshold: 'How much of all share weight must approve for the proposal to pass.',
+  threshold: 'How much of all share weight must approve for the decision to pass.',
   eligible: 'All shares that were allowed to vote when the vote opened.',
   charter: 'The rule book for your organization: voting thresholds, rewards and worker limits.',
-  proposalNumber: 'Proposal number. Every proposal gets the next number in order.',
+  proposalNumber: 'Decision number. Every decision gets the next number in order.',
 } as const;
 
 export const SHARED_PIPES = [CrPipe, ShPipe, ProposalNumberPipe, AgoPipe, Tip];

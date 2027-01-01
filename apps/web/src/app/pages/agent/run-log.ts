@@ -3,7 +3,7 @@ import { AgentRun, AgentStep } from '@cw/domain';
 import { Store } from '../../core/store';
 
 const OUTPUT_TEXT: Record<string, string> = {
-  draft_proposal: 'Drafted a proposal for you to vote on',
+  draft_proposal: 'Drafted a decision for you to vote on',
   request_human_task: 'Asked for a human task',
   ask_question: 'Asked you a question',
   record_finding: 'Recorded a finding',
