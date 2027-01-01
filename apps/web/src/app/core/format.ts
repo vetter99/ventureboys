@@ -37,7 +37,7 @@ export function relativeTime(iso: string | null | undefined, nowIso: string): st
       return diff < 0 ? `${word} ago` : `in ${word}`;
     }
   }
-  return diff < 0 ? 'just now' : 'in under a minute';
+  return diff <= 0 ? 'just now' : 'in under a minute';
 }
 
 @Pipe({ name: 'ago' })

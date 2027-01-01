@@ -95,7 +95,7 @@ import { lockedDown } from '../product/product';
               </div>
               @if (latest(); as b) {
                 <iframe class="preview" title="Latest build of the product" sandbox="allow-scripts allow-forms allow-modals" [srcdoc]="doc()"></iframe>
-                <p class="small faint">Version {{ builds().length }} · {{ b.at | ago: store.now() }}@if (building()) { · a new version is being built }</p>
+                <p class="small faint">Version {{ builds().length }} · {{ b.at | ago: later(store.now(), b.at) }}@if (building()) { · a new version is being built }</p>
                 <div class="row" style="gap:.4rem; align-items:flex-end">
                   <textarea rows="2" [(ngModel)]="changes" name="changes" placeholder="Ask for changes, e.g. make the questions harder" aria-label="Ask for changes"></textarea>
                   <button class="small" [disabled]="store.busy() || !changes.trim()" (click)="ask()">Ask</button>
@@ -108,6 +108,35 @@ import { lockedDown } from '../product/product';
           </div>
 
           <div class="col">
+            @if (lead(); as l) {
+            <section class="card ask" aria-labelledby="ask-h">
+              <div class="card-head"><h2 id="ask-h">Ask team lead</h2></div>
+              <p class="small muted">{{ l.name }}, your Team Lead, answers here or hands it to the right teammate.</p>
+              <form class="row" style="gap:.4rem; align-items:flex-end" (ngSubmit)="askLead()">
+                <textarea rows="2" maxlength="600" [(ngModel)]="question" name="question" placeholder="e.g. Why did the last build fail? Or: make the quiz harder on bunker shots." aria-label="Ask team lead"></textarea>
+                <button type="submit" class="small primary" [disabled]="store.busy() || !question.trim()">Ask</button>
+              </form>
+              @if (thread().length) {
+                <ul class="list thread">
+                  @for (t of thread(); track t.run.id) {
+                    <li>
+                      <p class="small"><span class="faint">You · {{ t.run.createdAt | ago: later(store.now(), t.run.createdAt) }}</span><br />{{ t.run.instruction }}</p>
+                      <div class="reply small">
+                        <span class="faint">Team lead</span>
+                        @if (t.run.state === 'queued') { <p class="muted">Waiting its turn{{ t.ahead ? ' (after the current job)' : '' }}…</p> }
+                        @else if (t.run.state === 'running') { <p class="muted">Thinking…</p> }
+                        @else if (t.run.reply) { <p class="pre">{{ t.run.reply }}</p> }
+                        @else { <p class="muted">{{ t.run.blocker || firstLine(t.run.summary) || 'No answer this time. Try asking again.' }}</p> }
+                        @for (d of t.handed; track d.id) {
+                          <p class="handed">→ {{ store.workerName(d.workerId, false) }}: {{ d.instruction || purpose(d) }} <span class="faint">· {{ handedState(d) }}</span></p>
+                        }
+                      </div>
+                    </li>
+                  }
+                </ul>
+              }
+            </section>
+            }
             <section class="card" aria-labelledby="team-h">
               <div class="card-head"><h2 id="team-h">Team</h2><a class="small" routerLink="/team">Team →</a></div>
               <ul class="list small">
@@ -123,7 +152,7 @@ import { lockedDown } from '../product/product';
                 <h3 class="small muted" style="margin:.9rem 0 .3rem">Lately</h3>
                 <ul class="list small">
                   @for (r of recent(); track r.id) {
-                    <li><span class="faint">{{ r.endedAt | ago: store.now() }}</span> · <strong>{{ store.workerName(r.workerId, false) }}</strong> · {{ purpose(r) }}<span class="faint"> · {{ r.state === 'completed' ? 'done' : r.state }}</span></li>
+                    <li><span class="faint">{{ r.endedAt | ago: later(store.now(), r.endedAt!) }}</span> · <strong>{{ store.workerName(r.workerId, false) }}</strong> · {{ purpose(r) }}<span class="faint"> · {{ r.state === 'completed' ? 'done' : r.state }}</span></li>
                   }
                 </ul>
               }
@@ -162,6 +191,11 @@ import { lockedDown } from '../product/product';
     .bar { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin: .35rem 0; }
     .bar span { display: block; height: 100%; background: var(--accent); }
     .chip.good { color: var(--good); }
+    .thread > li { display: flex; flex-direction: column; gap: .35rem; }
+    .reply { border-left: 2px solid var(--accent); padding-left: .7rem; }
+    .reply p { margin: .15rem 0 0; }
+    .pre { white-space: pre-wrap; }
+    .handed { color: var(--text-2); }
     @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } .preview { height: 340px; } }
   `,
 })
@@ -171,6 +205,15 @@ export class HomePage {
   protected stageLabels = STAGE_LABELS;
   protected answers: Record<string, string> = {};
   protected changes = '';
+  protected question = '';
+
+  protected lead = computed(() => this.store.workers().find(w => w.job === 'team_lead') ?? null);
+  /** The last few things owners asked the team lead, newest first, with the work it handed out. */
+  protected thread = computed(() => {
+    const runs = this.store.runs();
+    return runs.filter(r => r.purpose === 'lead_request').slice(-3).reverse()
+      .map(run => ({ run, ahead: run.state === 'queued' && !!this.store.runningRun(), handed: runs.filter(x => x.delegatedFrom === run.id) }));
+  });
 
   protected hold = computed(() => autoHold(this.store.state(), this.store.now()));
   protected holdText = computed(() => holdMessage(this.hold()));
@@ -221,6 +264,15 @@ export class HomePage {
   protected async answer(questionId: string, text: string | undefined) {
     if (!text?.trim()) return;
     if (await this.store.dispatch({ type: 'AnswerQuestion', questionId, answer: text }, 'Answer sent to the team.')) delete this.answers[questionId];
+  }
+  protected async askLead() {
+    if (await this.store.dispatch({ type: 'AskTeamLead', message: this.question }, 'Sent to your team lead.')) this.question = '';
+  }
+  /** The clock ticks each minute, so a just-sent question can look newer than "now". */
+  protected later(a: string, b: string) { return a > b ? a : b; }
+  protected firstLine(t: string | null | undefined) { return (t ?? '').split('\n\nRecorded:')[0].split('\n')[0].slice(0, 240); }
+  protected handedState(r: AgentRun) {
+    return ({ queued: 'waiting', running: 'working on it', completed: 'done', blocked: 'stuck', failed: 'failed', interrupted: 'interrupted', cancelled: 'stopped' } as Record<string, string>)[r.state] ?? r.state;
   }
   protected resume() { void this.store.dispatch({ type: 'SetAgentPaused', paused: false }, 'The team is back at work.'); }
   protected build() { void this.store.dispatch({ type: 'RequestBuild' }, 'Your team is building the first version.'); }

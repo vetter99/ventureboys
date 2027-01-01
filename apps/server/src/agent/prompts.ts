@@ -1,6 +1,6 @@
 import {
   AgentOutput, AgentPurpose, AgentRun, OrgState, ProposalAction, STAGE_LABELS, VentureStage, activeVenture,
-  FOUNDING_TITLES, BUSINESS_PRINCIPLES, WORKER_JOBS, WORKER_STYLES, jobTitle, DEFAULT_CRITERIA, currentCharter, describeFoundingValue, purposeText,
+  FOUNDING_TITLES, BUSINESS_PRINCIPLES, WORKER_JOBS, WORKER_STYLES, jobTitle, DEFAULT_CRITERIA, currentCharter, describeFoundingValue, purposeText, tierDef, tierReady,
 } from '@cw/domain';
 import { ToolDef } from './model';
 
@@ -38,6 +38,7 @@ const PURPOSE_INSTRUCTIONS: Record<AgentPurpose, string> = {
   incorporate_evidence: 'The owners finished a human task (below). Use what it gave you, record any findings, then take the next useful step toward launch. Draft a proposal only for a real decision (build, pivot with a new hypothesis, stop), with the evidence for and against. Then finish.',
   incorporate_answer: 'The founder answered your question (below). Continue the work in light of the answer: findings, artifacts, human tasks or a proposal as appropriate. Then finish.',
   assignment: 'One of the owners gave you a specific assignment (below). Do it as well as you can within your job and the rules, save what you find with the right tools (findings, documents, ideas when there is no venture, a question if you need a decision), then finish with a short summary of what you did and found.',
+  lead_request: 'You are the team lead, and an owner just asked you something (under OWNER REQUEST). Decide the best way to handle it. (1) If you can answer from what is below (the venture, the team, recent work, findings, decisions), call reply_to_owner with a short, plain, direct answer. (2) If it asks for ANY change or work, you MUST first hand it to the best-suited teammate with assign_to_worker; a reply alone does not get anything done (use a name from THE TEAM; set build to true for changes to the product page, which go to the builder), then call reply_to_owner saying who is on it and why. (3) If it is a judgment call for the owners, say so in reply_to_owner. You may do a quick web search yourself when that is all it takes. Never claim work was done when it was only handed out. Always call reply_to_owner before you finish. Keep replies under 120 words. Then finish.',
   next_step: 'Look at the current state and take the single most useful next step in your job, toward launching and growing the product: research, a finding, a useful document, a question for a judgment call, a human task only for something a person must do (like creating an account), or a proposal with evidence for and against when a real decision is due (build, pivot, pause, stop). Do not repeat work that is already done or tasks that are already open. If there is no active venture, add ideas to the idea pool with suggest_idea instead. Then finish.',
 };
 
@@ -67,6 +68,28 @@ function foundingText(s: OrgState): string {
 
 
 /** Who this worker is (D53): name, job, working style and the standing direction from the owner who hired them. */
+/** D65: what the team lead sees: who is on the team, whether they can run, and what they are doing. */
+function teamRoster(s: OrgState): string {
+  const team = s.workers.filter(w => w.state === 'active');
+  const now = new Date().toISOString();
+  const runs = s.agentRuns ?? [];
+  const status = (id: string) => {
+    if (runs.some(r => r.state === 'running' && r.workerId === id)) return 'working now';
+    const q = runs.filter(r => r.state === 'queued' && r.workerId === id).length;
+    return q ? `${q} job${q === 1 ? '' : 's'} waiting` : 'free';
+  };
+  const recent = runs.filter(r => r.endedAt && r.purpose !== 'lead_request').slice(-6).reverse();
+  const v = activeVenture(s);
+  const builds = v ? (s.builds ?? []).filter(b => b.ventureId === v.id) : [];
+  return lines([
+    'THE TEAM:',
+    ...team.map(w => `- ${w.name}, ${jobTitle(w.job)} (${tierDef(w.tier).name} model${tierReady(s, w.tier, now) ? '' : ', CAN\u2019T RUN NOW'}): ${status(w.id)}`),
+    recent.length > 0 && '\nRECENT WORK:',
+    ...recent.map(r => `- ${r.endedAt?.slice(0, 16).replace('T', ' ')} ${r.workerId ? s.workers.find(w => w.id === r.workerId)?.name ?? 'Worker' : 'Worker'}: ${purposeText(r.purpose)} (${r.state}). ${(r.summary ?? '').split('\n\nRecorded:')[0].slice(0, 240)}`),
+    v && `\nPRODUCT: ${builds.length ? `version ${builds.length}, built ${builds.at(-1)!.at.slice(0, 10)}: ${builds.at(-1)!.summary}` : 'not built yet'}.`,
+  ]);
+}
+
 export function workerText(s: OrgState, run: AgentRun): string {
   const w = run.workerId ? s.workers.find(x => x.id === run.workerId) : null;
   if (!w) return '';
@@ -106,6 +129,7 @@ export function buildContext(s: OrgState, run: AgentRun): string {
     if (t) trigger = `New verified evidence from "${t.title}":\n${t.evidence}`;
   }
   if (run.purpose === 'assignment' && run.instruction) trigger = `ASSIGNMENT: ${run.instruction}`;
+  if (run.purpose === 'lead_request' && run.instruction) trigger = `OWNER REQUEST: ${run.instruction}\n\n${teamRoster(s)}`;
   if (run.purpose === 'incorporate_answer' && run.triggerRef) {
     const q = s.questions.find(x => x.id === run.triggerRef);
     if (q) trigger = `Your question: ${q.prompt}\nFounder's answer: ${q.answer}`;
@@ -165,8 +189,9 @@ function buildRunContext(s: OrgState, run: AgentRun): string {
 export function toolsFor(purpose: AgentRun['purpose']): ToolDef[] {
   const pick = (names: string[]) => TOOLS.filter(t => names.includes(t.function.name));
   if (purpose === 'build') return pick(['web_search', 'save_page', 'report_blocker', 'finish']);
+  if (purpose === 'lead_request') return pick(['reply_to_owner', 'assign_to_worker', 'web_search', 'read_page', 'record_finding', 'ask_question', 'report_blocker', 'finish']);
   if (purpose === 'validate_idea') return pick(['web_search', 'read_page', 'sharpen_idea', 'report_blocker', 'finish']);
-  return TOOLS.filter(t => !['save_page', 'sharpen_idea'].includes(t.function.name));
+  return TOOLS.filter(t => !['save_page', 'sharpen_idea', 'reply_to_owner', 'assign_to_worker'].includes(t.function.name));
 }
 
 const str = { type: 'string' };
@@ -239,6 +264,8 @@ export const TOOLS: ToolDef[] = [
     },
   },
   { type: 'function', function: { name: 'save_page', description: 'Save the page you just wrote in a ```html code block as the new version of the product.', parameters: { type: 'object', required: ['summary'], properties: { summary: { type: 'string', description: 'One or two sentences: what the page does or what changed' } } } } },
+  { type: 'function', function: { name: 'reply_to_owner', description: 'Team lead only: answer the owner who asked, in plain words.', parameters: { type: 'object', required: ['text'], properties: { text: { type: 'string', description: 'Your answer, under 120 words' } } } } },
+  { type: 'function', function: { name: 'assign_to_worker', description: 'Team lead only: hand a piece of work to one teammate. It goes to the front of the line.', parameters: { type: 'object', required: ['worker', 'instruction', 'reason'], properties: { worker: { type: 'string', description: 'Name from THE TEAM' }, instruction: { type: 'string', description: 'What they should do, in one or two sentences' }, reason: { type: 'string', description: 'Why them, in a few words' }, build: { type: 'boolean', description: 'true for changes to the product page' } } } } },
   { type: 'function', function: { name: 'report_blocker', description: 'Report something preventing progress that the founder must resolve.', parameters: { type: 'object', required: ['message'], properties: { message: str } } } },
   { type: 'function', function: { name: 'finish', description: 'End this run. Call exactly once, last.', parameters: { type: 'object', required: ['outcome', 'summary'], properties: { outcome: { type: 'string', enum: ['completed_scope', 'needs_decision', 'needs_input', 'blocked'] }, summary: { type: 'string', description: 'Short plain-language summary for the founder' } } } } },
 ];
@@ -276,6 +303,8 @@ export function toSimpleOutput(name: string, a: Args): AgentOutput | null {
     case 'record_finding': return { type: 'record_finding', label: s(a, 'label') === 'hypothesis' ? 'hypothesis' : 'web_sourced', statement: s(a, 'statement'), sourceUrl: s(a, 'source_url') || null };
     case 'create_artifact': return { type: 'create_artifact', title: s(a, 'title'), artifactType: s(a, 'type') || 'Notes', content: s(a, 'content') };
     case 'report_blocker': return { type: 'report_blocker', message: s(a, 'message') };
+    case 'reply_to_owner': return { type: 'lead_reply', text: s(a, 'text') || s(a, 'answer') || s(a, 'message') };
+    case 'assign_to_worker': return { type: 'delegate', worker: s(a, 'worker') || s(a, 'name') || s(a, 'worker_name'), instruction: s(a, 'instruction') || s(a, 'task'), reason: s(a, 'reason'), build: a['build'] === true || a['build'] === 'true' };
     case 'suggest_idea': {
       const cites = Array.isArray(a['citations']) ? (a['citations'] as unknown[]).map(String) : [];
       const v = s(a, 'verdict');

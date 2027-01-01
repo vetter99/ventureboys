@@ -33,8 +33,10 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
               @if (editing() === w.id) {
                 <form (ngSubmit)="saveEdit(w)" class="stack">
                   <label class="field"><span class="small">Name</span><input type="text" [(ngModel)]="edit.name" name="e-name" maxlength="40" required /></label>
+                  @if (w.job === 'team_lead') { <p class="small muted">Job: Team Lead. Every team keeps one.</p> } @else {
                   <label class="field"><span class="small">Job</span>
                     <select [(ngModel)]="edit.job" name="e-job">@for (j of jobs; track j.key) { <option [value]="j.key" [disabled]="locked(j.key) && j.key !== w.job">{{ j.title }} ({{ tierName(tierOf(j.key)) }}){{ locked(j.key) && j.key !== w.job ? ' · connect Claude' : '' }}</option> }</select></label>
+                  }
                   <label class="field"><span class="small">Working style</span>
                     <select [(ngModel)]="edit.style" name="e-style">@for (s of styles; track s.key) { <option [value]="s.key">{{ s.label }}</option> }</select></label>
                   <label class="field"><span class="small">Direction</span><textarea [(ngModel)]="edit.direction" name="e-dir" rows="3" maxlength="300"></textarea></label>
@@ -53,7 +55,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                   <span class="chip tier" [class.hosted]="w.tier !== 'local'" [attr.title]="tierInfo(w.tier)">{{ tierName(w.tier) }}</span>
                   @if (paused(w)) { <span class="chip warn" [title]="pauseWhy()">Paused</span> }
                   @if (store.runningRun()?.workerId === w.id) { <span class="chip good">Working now</span> }
-                  <span class="faint">Hired by {{ store.memberName(w.hiredBy) }}</span>
+                  <span class="faint">{{ w.job === 'team_lead' ? 'Comes with every team' : 'Hired by ' + store.memberName(w.hiredBy) }}</span>
                 </div>
                 @if (w.direction) { <p class="direction small">“{{ w.direction }}”</p> }
                 @if (current(w); as r) {
@@ -75,7 +77,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
                         <textarea [id]="'as-' + w.id" [(ngModel)]="asks[w.id]" [name]="'as-' + w.id" rows="2" maxlength="600" [placeholder]="'Give ' + first(w.name) + ' an assignment…'"></textarea>
                         <button type="submit" class="small" [disabled]="store.busy() || !(asks[w.id] || '').trim()">Assign</button>
                       </form>
-                      <span class="pair"><button class="ghost small" (click)="startEdit(w)">Edit</button><button class="ghost small" (click)="confirmLetGo.set(w.id)">Let go</button></span>
+                      <span class="pair"><button class="ghost small" (click)="startEdit(w)">Edit</button>@if (w.job !== 'team_lead') { <button class="ghost small" (click)="confirmLetGo.set(w.id)">Let go</button> }</span>
                     </div>
                   }
                 }
@@ -91,7 +93,7 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
     <section class="card" aria-labelledby="hire-h" style="margin-top:1rem">
       <div class="card-head"><h2 id="hire-h">Hire a worker</h2></div>
       @if (!store.activeVenture()) {
-        <p class="notice small"><span>Your team forms once you pick a venture: you'll choose who works on it right after the idea vote. Until then, {{ starter() }} does the groundwork, like sharpening ideas.</span></p>
+        <p class="notice small"><span>Your team forms once you pick a venture: you'll choose who works on it right after the idea vote. Until then, your team lead, {{ starter() }}, does the groundwork, like sharpening ideas.</span></p>
       } @else if (mine().length >= max) {
         <p class="notice small"><span>You have {{ max }} workers, the most each owner can have during the beta. Let one go to hire someone else.</span></p>
       } @else {
@@ -186,7 +188,8 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2)
 export class WorkerTeam {
   protected store = inject(Store);
   protected readonly max = MAX_WORKERS_PER_OWNER;
-  protected readonly jobs = WORKER_JOBS;
+  /** D65: the team lead comes with every team, so it isn't a job you can hire for. */
+  protected readonly jobs = WORKER_JOBS.filter(j => !j.lead);
   protected readonly styles = WORKER_STYLES;
   protected readonly templates = WORKER_TEMPLATES;
   protected readonly initials = initials;
@@ -196,7 +199,7 @@ export class WorkerTeam {
   protected draft: WorkerInput = this.blank();
   protected edit: WorkerInput = this.blank();
 
-  protected starter = computed(() => this.team().find(w => w.templateKey === 'starter')?.name ?? 'the team');
+  protected starter = computed(() => this.team().find(w => w.job === 'team_lead')?.name ?? 'the team');
   protected me = computed(() => this.store.founder()?.id ?? null);
   protected team = computed(() => this.store.workers());
   /** The starter worker (Alex Rivera) doesn't count toward the hiring limit (D60). */
@@ -264,6 +267,6 @@ export class WorkerTeam {
   }
 
   private blank(): WorkerInput {
-    return { name: '', job: this.store.state().modelSettings.connected ? 'market_research_analyst' : 'generalist', style: 'careful', direction: '', templateKey: null };
+    return { name: '', job: 'market_research_analyst', style: 'careful', direction: '', templateKey: null };
   }
 }

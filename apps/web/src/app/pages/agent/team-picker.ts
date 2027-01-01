@@ -49,7 +49,7 @@ interface Pick { job: WorkerJob; why: string; worker: WorkerInput; state: 'pick'
               </label>
             }
           </div>
-          @if (allLocked()) { <p class="small notice"><span>Without Claude, {{ localNames() }} can still start on the free local model. Connect Claude any time and hire the rest from Your team.</span></p> }
+          @if (allLocked()) { <p class="small notice"><span>Without Claude, {{ localNames() }} can still start on the free local model, with your team lead doing the groundwork. Connect Claude any time and hire the rest from Team.</span></p> }
           @if (full()) { <p class="faint small">Each owner can have up to {{ max }} workers during the beta.</p> }
         </div>
 

@@ -266,13 +266,15 @@ export interface WorkerJobDef {
   focus: string;
   /** Work that needs tools the workers do not have yet. */
   comingLater?: string;
+  /** D65: the team lead comes with every team; owners can't hire one. */
+  lead?: boolean;
 }
 
 export const WORKER_JOBS: WorkerJobDef[] = [
   {
-    key: 'generalist', title: 'Generalist',
-    summary: 'Does a bit of everything: research, checking ideas, plans and simple pages. Runs free on the local model.',
-    focus: 'You do a bit of everything the team needs: research, checking ideas, short plans and simple pages. Keep work small, concrete and honest.',
+    key: 'team_lead', title: 'Team Lead', lead: true,
+    summary: 'Every team has one. Takes your questions, decides who does what, and does the groundwork when nobody else can. Runs free on the local model.',
+    focus: 'You lead the team: you answer the owners, hand work to the teammate best suited for it, and do the groundwork yourself (research, checking ideas, short plans, simple pages) when nobody else on the team can. Keep work small, concrete and honest.',
   },
   {
     key: 'market_research_analyst', title: 'Market Research Analyst',
@@ -354,7 +356,7 @@ export const MODEL_TIERS: ModelTierDef[] = [
 export const tierDef = (t: ModelTier | null | undefined): ModelTierDef => MODEL_TIERS.find(x => x.key === t) ?? MODEL_TIERS[0];
 /** Which tier each job needs. Edit to change what connecting Claude unlocks. */
 export const JOB_TIER: Record<WorkerJob, ModelTier> = {
-  generalist: 'local',
+  team_lead: 'local',
   market_research_analyst: 'standard',
   seo_specialist: 'standard',
   growth_marketer: 'standard',
@@ -401,5 +403,6 @@ export const JOBS_FOR_PURPOSE: Record<AgentPurpose, WorkerJob[]> = {
   incorporate_evidence: ['data_analyst', 'product_manager', 'market_research_analyst'],
   incorporate_answer: ['product_manager', 'market_research_analyst'],
   assignment: [],
+  lead_request: ['team_lead'],
   build: ['software_engineer', 'product_manager'],
 };

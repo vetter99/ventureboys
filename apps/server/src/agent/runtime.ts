@@ -49,6 +49,7 @@ export async function runAgent(store: Store, hub: ModelHub, runId: string, signa
   const building = run().purpose === 'build';
   const runMinutes = () => (building ? Math.max(rules().runCaps.minutes, 25) : rules().runCaps.minutes);
   let finishNudged = false;
+  let leadChecked = false;
   const uncheckedAtStart = (store.state.ideas ?? []).filter(i => i.state === 'candidate' && !i.check).map(i => i.id);
   const checkedNow = (id: string) => !!store.state.ideas.find(i => i.id === id)?.check;
   let reportedSearchOutage = false;
@@ -233,6 +234,13 @@ export async function runAgent(store: Store, hub: ModelHub, runId: string, signa
         } else if (name === 'finish' && run().purpose === 'discover' && tally.ideas === 0 && !finishNudged) {
           finishNudged = true;
           result = 'Not finished yet: add at least one idea with suggest_idea (or report_blocker if you truly cannot), then call finish.';
+        } else if (name === 'finish' && run().purpose === 'lead_request' && !run().reply && !finishNudged) {
+          finishNudged = true;
+          result = 'Not finished yet: call reply_to_owner with your answer for the owner (say who you handed work to, if anyone), then finish.';
+        } else if (name === 'finish' && run().purpose === 'lead_request' && !leadChecked && !store.state.agentRuns.some(x => x.delegatedFrom === runId)) {
+          // D65: small models often promise work in the reply without handing it out. One check before finishing.
+          leadChecked = true;
+          result = 'Before you finish: you have not handed out any work. If the owner asked for ANY change or work (for example a change to the product), call assign_to_worker now (build: true for changes to the product page) and then reply_to_owner again with who is on it. If it was only a question, call finish again.';
         } else if (name === 'finish' && run().purpose === 'founding_advice' && missingAdvice().length) {
           result = `Not finished yet: still call recommend_founding for: ${missingAdvice().join(', ')}. Then call finish.`;
         } else if (name === 'finish' && revisionRequested) {

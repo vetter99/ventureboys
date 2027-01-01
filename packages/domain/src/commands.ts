@@ -44,6 +44,7 @@ export type Command =
   | { type: 'UpdateWorker'; workerId: string; input: WorkerInput }
   | { type: 'LetGoWorker'; workerId: string }
   | { type: 'AssignWork'; workerId: string; instruction: string }
+  | { type: 'AskTeamLead'; message: string }
   | { type: 'RequestFoundingAdvice' }
   | { type: 'AddIdea'; idea: IdeaDraft }
   | { type: 'WithdrawIdea'; ideaId: string; reason?: string | null }
@@ -130,9 +131,17 @@ export function upgradeState(saved: Partial<OrgState>, now: string = new Date().
   }
   s.modelUsage = s.modelUsage ?? [];
   s.modelSettings = { ...defaultModelSettings(), ...(s.modelSettings ?? {}) };
-  if (s.organization && !s.workers.length) {
+  // D65: the Generalist became the Team Lead. The starter takes the role; any other generalist becomes a researcher on the same model.
+  for (const w of s.workers) {
+    if ((w.job as string) !== 'generalist') continue;
+    w.job = w.templateKey === 'starter' ? 'team_lead' : 'market_research_analyst';
+  }
+  // Every team has exactly one active team lead: bring back the starter, or add one.
+  if (s.organization && !s.workers.some(w => w.state === 'active' && w.job === 'team_lead')) {
+    const old = s.workers.find(w => w.templateKey === 'starter');
     const owner = s.members.find(m => m.founder)?.id ?? s.members[0]?.id;
-    if (owner) s.workers.push(starterWorker('starter-worker', owner, s.organization.createdAt));
+    if (old) Object.assign(old, { job: 'team_lead', tier: 'local', state: 'active', letGoAt: null });
+    else if (owner) s.workers.push(starterWorker('starter-worker', owner, s.organization.createdAt));
   }
   if (s.profile) s.profile = { ...s.profile, inspiration: s.profile.inspiration ?? '' };
   const decided = (s.founding?.decided ?? {}) as Record<string, { value: { conversations?: number; confirmations?: number; commitments?: number } } | undefined>;
@@ -222,6 +231,7 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'UpdateWorker': updateWorker(s, cmd.workerId, cmd.input, ctx); break;
     case 'LetGoWorker': letGoWorker(s, cmd.workerId, ctx); break;
     case 'AssignWork': assignWork(s, cmd.workerId, cmd.instruction, ctx); break;
+    case 'AskTeamLead': askTeamLead(s, cmd.message, ctx); break;
     case 'RequestFoundingAdvice': requestFoundingAdvice(s, ctx); break;
     case 'AddIdea': addIdea(s, cmd.idea, 'human', ctx); break;
     case 'WithdrawIdea': withdrawIdea(s, cmd.ideaId, cmd.reason ?? null, ctx); break;
@@ -931,6 +941,7 @@ const PURPOSE_TEXT: Record<AgentPurpose, string> = {
   next_step: 'Propose the next step',
   assignment: 'Do an assignment',
   build: 'Build the product',
+  lead_request: 'Answer an owner',
 };
 export function purposeText(p: AgentPurpose) { return PURPOSE_TEXT[p]; }
 
@@ -959,22 +970,22 @@ function startVentureWork(s: OrgState, ctx: CommandContext, trigger: string, ref
   enqueueRun(s, ctx, built ? 'execute' : 'build', trigger, ref);
 }
 
-function enqueueRun(s: OrgState, ctx: CommandContext, purpose: AgentPurpose, trigger: string, triggerRef: string | null, retryOf: string | null = null, workerId: string | null = null) {
+function enqueueRun(s: OrgState, ctx: CommandContext, purpose: AgentPurpose, trigger: string, triggerRef: string | null, retryOf: string | null = null, workerId: string | null = null, onlyAuto = false) {
   // Founding gate (D40, reordered D49): founding advice can always run; finding and checking ideas
   // waits for the three direction decisions; venture work waits for all four.
   if (purpose !== 'founding_advice' && !directionComplete(s)) return;
-  if (!OPERATIONS_PURPOSES.includes(purpose) && purpose !== 'assignment' && !foundingComplete(s)) return;
+  if (!OPERATIONS_PURPOSES.includes(purpose) && purpose !== 'assignment' && purpose !== 'lead_request' && !foundingComplete(s)) return;
   // Venture work needs a venture (a stop or completion leaves none).
   if (VENTURE_PURPOSES.includes(purpose) && !activeVenture(s)) return;
   const ventureId = OPERATIONS_PURPOSES.includes(purpose) ? null : activeVenture(s)?.id ?? null;
   // One waiting run per kind of work; sharpening is per idea (D59), so each idea gets its own.
-  if (purpose !== 'assignment' && s.agentRuns.some(r => r.state === 'queued' && r.purpose === purpose && r.ventureId === ventureId && (purpose !== 'validate_idea' || r.triggerRef === triggerRef))) return;
+  if (purpose !== 'assignment' && purpose !== 'lead_request' && s.agentRuns.some(r => r.state === 'queued' && r.purpose === purpose && r.ventureId === ventureId && (purpose !== 'validate_idea' || r.triggerRef === triggerRef))) return;
   const run: AgentRun = {
     id: ctx.newId(), purpose, trigger, triggerRef, ventureId, reservationId: pickReservation(s, purpose),
     state: 'queued', outcome: null, summary: null, blocker: null, creditsUsed: 0, steps: [],
     createdAt: ctx.now, startedAt: null, endedAt: null, retryOf,
   };
-  assign(s, run, ctx.actorId, workerId);
+  assign(s, run, ctx.actorId, workerId, onlyAuto);
   s.agentRuns.push(run);
   audit(s, ctx, 'agent_run_queued', 'agent_run', run.id, `${workerLabel(s, run.workerId)} queued: ${PURPOSE_TEXT[purpose]} (${trigger})`, 'system');
 }
@@ -1012,14 +1023,16 @@ function activeWorker(s: OrgState, id: string): HiredWorker {
 }
 
 /** Best-suited active worker for a run: the right job first, the asking owner's own worker next, then whoever worked least recently. */
-function pickWorker(s: OrgState, purpose: AgentPurpose, actorId: string, now = new Date().toISOString()): string | null {
-  const all = s.workers.filter(w => w.state === 'active');
+function pickWorker(s: OrgState, purpose: AgentPurpose, actorId: string, now = new Date().toISOString(), onlyAuto = false): string | null {
+  // onlyAuto: work the team queues by itself goes only to workers who may take automatic turns (D60).
+  const all = s.workers.filter(w => w.state === 'active' && (!onlyAuto || autoEligible(s, w, now)));
   if (!all.length) return null;
   // D60: prefer workers whose model can run now (hosted ones pause when Claude isn't connected or the cap is hit).
   const ready = all.filter(w => tierReady(s, w.tier, now));
   const active = ready.length ? ready : all;
   const prefs = JOBS_FOR_PURPOSE[purpose] ?? [];
-  const jobRank = (w: HiredWorker) => { const i = prefs.indexOf(w.job); return i < 0 ? prefs.length : i; };
+  // D65: the team lead does other work only when nobody better suited is on the team.
+  const jobRank = (w: HiredWorker) => { const i = prefs.indexOf(w.job); return i >= 0 ? i : w.job === 'team_lead' ? prefs.length + 1 : prefs.length; };
   const lastRun = (w: HiredWorker) => s.agentRuns.filter(r => r.workerId === w.id).reduce((m, r) => (r.createdAt > m ? r.createdAt : m), '');
   const ranked = [...active].sort((a, b) =>
     jobRank(a) - jobRank(b)
@@ -1029,8 +1042,8 @@ function pickWorker(s: OrgState, purpose: AgentPurpose, actorId: string, now = n
 }
 
 /** Give a run to a worker and say why, so the owners can see the reasoning (D54). */
-function assign(s: OrgState, r: AgentRun, actorId: string, chosen: string | null = null) {
-  r.workerId = chosen ?? pickWorker(s, r.purpose, actorId, r.createdAt);
+function assign(s: OrgState, r: AgentRun, actorId: string, chosen: string | null = null, onlyAuto = false) {
+  r.workerId = chosen ?? pickWorker(s, r.purpose, actorId, r.createdAt, onlyAuto);
   const w = r.workerId ? s.workers.find(x => x.id === r.workerId) : null;
   if (!w) { r.assignedBecause = null; return; }
   const task = `“${PURPOSE_TEXT[r.purpose]}”`;
@@ -1056,6 +1069,69 @@ function assignWork(s: OrgState, workerId: string, instruction: string, ctx: Com
   s.agentRuns.splice(before, 1);
   const firstQueued = s.agentRuns.findIndex(r => r.state === 'queued');
   s.agentRuns.splice(firstQueued < 0 ? s.agentRuns.length : firstQueued, 0, run);
+}
+
+/** D65: the team lead, who takes the owners' questions and hands work out. */
+export function teamLead(s: OrgState): HiredWorker | null {
+  return s.workers.find(w => w.state === 'active' && w.job === 'team_lead') ?? null;
+}
+
+const MAX_LEAD_WAITING = 3;
+const MAX_DELEGATIONS_PER_RUN = 2;
+
+/** Move a just-queued run to the front of the line. */
+function jumpLine(s: OrgState, run: AgentRun) {
+  s.agentRuns.splice(s.agentRuns.indexOf(run), 1);
+  const firstQueued = s.agentRuns.findIndex(r => r.state === 'queued');
+  s.agentRuns.splice(firstQueued < 0 ? s.agentRuns.length : firstQueued, 0, run);
+}
+
+/** D65: an owner asks the team lead something. The lead answers, or hands it to the right teammate. */
+function askTeamLead(s: OrgState, message: string, ctx: CommandContext) {
+  const lead = teamLead(s) ?? fail('invalid_state', 'Your team has no team lead.');
+  if (!directionComplete(s)) fail('invalid_state', 'Set your direction first. The team starts once the mission, where you look and the criteria are decided.');
+  const words = text(message, 'Message', { required: true, max: 600 });
+  const waiting = s.agentRuns.filter(r => r.state === 'queued' && r.purpose === 'lead_request').length;
+  if (waiting >= MAX_LEAD_WAITING) fail('invalid_state', `${lead.name} already has ${MAX_LEAD_WAITING} questions waiting. Give them a moment.`);
+  const before = s.agentRuns.length;
+  enqueueRun(s, ctx, 'lead_request', `${ownerName(s, ctx.actorId)}: \u201c${clip(words, 80)}\u201d`, null, null, lead.id);
+  const run = s.agentRuns[before] ?? fail('invalid_state', 'Could not send the question.');
+  run.instruction = words;
+  run.reply = null;
+  run.assignedBecause = `${ownerName(s, ctx.actorId)} asked the team lead.`;
+  jumpLine(s, run);
+}
+
+/** The team lead hands work to a teammate: a build for product changes, an assignment for anything else. */
+function delegate(s: OrgState, r: AgentRun, o: Extract<AgentOutput, { type: 'delegate' }>, ctx: CommandContext) {
+  if (r.purpose !== 'lead_request') fail('forbidden', 'Only the team lead hands out work, while answering an owner.');
+  if (s.agentRuns.filter(x => x.delegatedFrom === r.id).length >= MAX_DELEGATIONS_PER_RUN) fail('forbidden', `Hand out at most ${MAX_DELEGATIONS_PER_RUN} pieces of work per request.`);
+  const key = String(o.worker ?? '').trim().toLowerCase();
+  const active = s.workers.filter(w => w.state === 'active');
+  const w = active.find(x => x.id.toLowerCase() === key) ?? active.find(x => x.name.toLowerCase() === key)
+    ?? active.find(x => x.name.toLowerCase().split(' ')[0] === key.split(' ')[0])
+    ?? fail('not_found', `Nobody on the team matches "${o.worker}". Use a name from the team list.`);
+  if (!tierReady(s, w.tier, ctx.now)) fail('invalid_state', `${w.name} can't run right now (${tierDef(w.tier).name} model not available). Pick someone else or do it yourself.`);
+  const lead = s.workers.find(x => x.id === r.workerId);
+  const words = text(o.instruction, 'Instruction', { required: true, max: 600 });
+  const why = text(o.reason, 'Reason', { max: 200 });
+  const because = `${lead?.name ?? 'The team lead'}, the team lead, gave this to ${w.name}${why ? `: ${why}` : '.'}`;
+  let run: AgentRun | undefined;
+  if (o.build) {
+    requestBuild(s, words, ctx);
+    run = s.agentRuns.filter(x => x.state === 'queued' && x.purpose === 'build').at(-1);
+  } else {
+    if (s.agentRuns.some(x => x.state === 'queued' && x.workerId === w.id && x.purpose === 'assignment')) fail('invalid_state', `${w.name} already has an assignment waiting. Pick someone else or answer yourself.`);
+    const before = s.agentRuns.length;
+    enqueueRun(s, ctx, 'assignment', `${lead?.name ?? 'Team lead'}: \u201c${clip(words, 80)}\u201d`, null, null, w.id);
+    run = s.agentRuns[before];
+    if (run) { run.instruction = words; jumpLine(s, run); }
+  }
+  if (!run) fail('invalid_state', 'Could not hand out the work.');
+  run.workerId = w.id;
+  run.assignedBecause = because;
+  run.delegatedFrom = r.id;
+  audit(s, ctx, 'work_delegated', 'agent_run', run.id, because, 'agent');
 }
 
 export const AUTO_RUNS_PER_DAY = 12;
@@ -1086,8 +1162,8 @@ export function defaultModelSettings(): ModelSettings {
 
 function starterWorker(id: string, ownerId: string, at: string): HiredWorker {
   return {
-    id, name: STARTER_WORKER_NAME, job: 'generalist', style: 'careful', templateKey: 'starter',
-    direction: 'Pitch in wherever the team needs it, and keep things simple.',
+    id, name: STARTER_WORKER_NAME, job: 'team_lead', style: 'careful', templateKey: 'starter',
+    direction: 'Keep the team focused on the one next thing that matters, and keep things simple.',
     tier: 'local', hiredBy: ownerId, state: 'active', hiredAt: at, letGoAt: null,
   };
 }
@@ -1217,7 +1293,7 @@ function autoContinue(s: OrgState, ctx: CommandContext) {
     // D60: only if someone can take it automatically (Local, or hosted under the cap and the hosted auto-run limit).
     if (!s.workers.some(w => w.state === 'active' && autoEligible(s, w, ctx.now))) return;
     const at = s.agentRuns.length;
-    enqueueRun(s, ctx, 'build', 'A new venture starts with a first version', v.id);
+    enqueueRun(s, ctx, 'build', 'A new venture starts with a first version', v.id, null, null, true);
     if (s.agentRuns[at]) s.agentRuns[at].auto = true;
     return;
   }
@@ -1237,6 +1313,7 @@ const article = (title: string) => `${/^([AEIOU]|SEO)/i.test(title) ? 'an' : 'a'
 function cleanWorker(i: WorkerInput): WorkerInput {
   const name = text(i?.name, 'Name', { required: true, max: 40 });
   if (!WORKER_JOBS.some(j => j.key === i?.job)) fail('invalid_input', 'Choose a job.');
+  if (WORKER_JOBS.find(j => j.key === i.job)?.lead) fail('invalid_input', 'Every team already has a team lead. Choose another job.');
   if (!WORKER_STYLES.some(x => x.key === i?.style)) fail('invalid_input', 'Choose a working style.');
   const direction = text(i?.direction, 'Direction', { max: 300 });
   return { name, job: i.job, style: i.style, direction, templateKey: i.templateKey ? text(i.templateKey, 'Template', { max: 40 }) : null };
@@ -1244,7 +1321,7 @@ function cleanWorker(i: WorkerInput): WorkerInput {
 
 function hireWorker(s: OrgState, input: WorkerInput, ctx: CommandContext) {
   // D62: the team forms for a venture. Before one is chosen, the starter worker does the groundwork.
-  if (!activeVenture(s)) fail('invalid_state', `Your team forms once you pick a venture. Until then, ${starterName(s)} does the groundwork.`);
+  if (!activeVenture(s)) fail('invalid_state', `Your team forms once you pick a venture. Until then, your team lead, ${starterName(s)}, does the groundwork.`);
   const w = cleanWorker(input);
   const mine = s.workers.filter(x => x.state === 'active' && x.hiredBy === ctx.actorId && x.templateKey !== 'starter');
   if (mine.length >= MAX_WORKERS_PER_OWNER) fail('invalid_state', `Each owner can have up to ${MAX_WORKERS_PER_OWNER} workers during the beta. Let one go to hire another.`);
@@ -1261,7 +1338,8 @@ function hireWorker(s: OrgState, input: WorkerInput, ctx: CommandContext) {
 function updateWorker(s: OrgState, id: string, input: WorkerInput, ctx: CommandContext) {
   const w = activeWorker(s, id);
   if (w.hiredBy !== ctx.actorId) fail('forbidden', 'Only the owner who hired this worker can change them.');
-  const c = cleanWorker({ ...input, templateKey: w.templateKey });
+  // D65: the team lead keeps its job; only the name, style and direction change.
+  const c = w.job === 'team_lead' ? { ...cleanWorker({ ...input, job: 'market_research_analyst', templateKey: w.templateKey }), job: w.job } : cleanWorker({ ...input, templateKey: w.templateKey });
   if (s.workers.some(x => x.id !== id && x.state === 'active' && x.name.toLowerCase() === c.name.toLowerCase())) fail('invalid_input', `Someone named ${c.name} already works here. Pick another name.`);
   // D60: a new job brings its tier; moving onto a hosted tier needs the connection.
   const tier = c.job === w.job ? w.tier : JOB_TIER[c.job];
@@ -1272,6 +1350,7 @@ function updateWorker(s: OrgState, id: string, input: WorkerInput, ctx: CommandC
 
 function letGoWorker(s: OrgState, id: string, ctx: CommandContext) {
   const w = activeWorker(s, id);
+  if (w.job === 'team_lead') fail('invalid_state', `${w.name} is your team lead. Every team keeps one.`);
   if (s.workers.filter(x => x.state === 'active').length <= 1) fail('invalid_state', `${w.name} is your only worker. Hire someone else before letting ${w.name} go.`);
   if (w.hiredBy !== ctx.actorId) fail('forbidden', 'Only the owner who hired this worker can let them go.');
   if (s.agentRuns.some(r => r.state === 'running' && r.workerId === id)) fail('invalid_state', `${w.name} is working right now. Wait for the run to finish or cancel it first.`);
@@ -1403,6 +1482,13 @@ function persistOutput(s: OrgState, id: string, o: AgentOutput, ctx: CommandCont
       audit(s, ctx, 'idea_sharpened', 'idea', idea.id, `${workerLabel(s, r.workerId)} sharpened “${idea.name}” (${idea.check.verdict})`, 'agent');
       break;
     }
+    case 'lead_reply': {
+      if (r.purpose !== 'lead_request') fail('forbidden', 'Replies to the owners go through the team lead.');
+      const t = text(o.text, 'Reply', { required: true, max: 3000 });
+      r.reply = clip([r.reply, t].filter(Boolean).join('\n\n'), 4000);
+      break;
+    }
+    case 'delegate': delegate(s, r, o, ctx); break;
     case 'build_page': {
       if (r.purpose !== 'build') fail('forbidden', 'Pages are only built in a build run.');
       const v = activeVenture(s) ?? fail('no_active_venture', 'There is no active venture.');

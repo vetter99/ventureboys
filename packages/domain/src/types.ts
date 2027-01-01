@@ -426,7 +426,7 @@ export interface ProposalInput {
 
 // ---------- hired workers (D53) ----------
 
-export type WorkerJob = 'generalist' | 'market_research_analyst' | 'product_manager' | 'seo_specialist' | 'software_engineer' | 'growth_marketer' | 'data_analyst';
+export type WorkerJob = 'team_lead' | 'market_research_analyst' | 'product_manager' | 'seo_specialist' | 'software_engineer' | 'growth_marketer' | 'data_analyst';
 export type WorkerStyle = 'careful' | 'bold' | 'thorough' | 'fast';
 
 export interface WorkerInput {
@@ -482,7 +482,7 @@ export interface ModelSettings {
 
 // ---------- agent ----------
 
-export type AgentPurpose = 'founding_advice' | 'check_ideas' | 'discover' | 'validate_idea' | 'execute' | 'redraft' | 'incorporate_evidence' | 'incorporate_answer' | 'next_step' | 'assignment' | 'build';
+export type AgentPurpose = 'founding_advice' | 'check_ideas' | 'discover' | 'validate_idea' | 'execute' | 'redraft' | 'incorporate_evidence' | 'incorporate_answer' | 'next_step' | 'assignment' | 'build' | 'lead_request';
 export type AgentRunState = 'queued' | 'running' | 'completed' | 'blocked' | 'failed' | 'interrupted' | 'cancelled';
 export type AgentOutcome =
   | 'completed_scope' | 'needs_decision' | 'needs_input'
@@ -527,6 +527,10 @@ export interface AgentRun {
   auto?: boolean;
   /** Hosted model spend for this run, in US dollars (D60). */
   costUsd?: number;
+  /** D65: the team lead's answer to an owner's request. */
+  reply?: string | null;
+  /** D65: the team lead's request run that handed this work out. */
+  delegatedFrom?: string | null;
 }
 
 /** The only ways the agent can affect state. Every one passes the policy gate. */
@@ -542,6 +546,8 @@ export type AgentOutput =
   | { type: 'check_idea'; ideaId: string; verdict: IdeaVerdict; notes: string; citations: string[] }
   | { type: 'sharpen_idea'; ideaId: string; idea: IdeaDraft; cut: string; verdict: IdeaVerdict; notes: string; citations: string[] }
   | { type: 'build_page'; html: string; summary: string }
+  | { type: 'lead_reply'; text: string }
+  | { type: 'delegate'; worker: string; instruction: string; reason: string; build?: boolean }
   | { type: 'report_blocker'; message: string };
 
 export interface AuditEvent {
