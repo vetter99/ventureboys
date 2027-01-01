@@ -85,8 +85,8 @@ import { ModelsSettings } from './models';
         <dl class="facts small">
           <dt>Phase</dt><dd>1b: local workers</dd>
           <dt>Storage</dt><dd>A SQLite file on this computer (<code>data/ventureboys.db</code> in the project folder).</dd>
-          <dt>Model</dt><dd>Local workers run through Ollama on this computer, and their data isn't sent to an AI company. Standard and Advanced workers use Claude (see Models).</dd>
-          <dt>Network</dt><dd>The workers' web searches (to Brave), the public pages they read and, for Standard and Advanced workers only, Claude (Anthropic).</dd>
+          <dt>Model</dt><dd>Local workers run through Ollama on this computer, and their data isn't sent to an AI company. Claude workers (Light, Standard, Advanced and Frontier) use Claude (see Models).</dd>
+          <dt>Network</dt><dd>The workers' web searches (to Brave), the public pages they read and, for Claude workers (Light, Standard, Advanced and Frontier) only, Claude (Anthropic).</dd>
         </dl>
       </section>
 

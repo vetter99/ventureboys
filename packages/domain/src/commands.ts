@@ -1277,7 +1277,10 @@ export function runModelPlan(s: OrgState, runId: string, now: string):
 /** Cost in US dollars of one call on a tier. */
 export function usageCost(tier: ModelTier, u: { inputTokens: number; outputTokens: number; cacheReadTokens: number; cacheWriteTokens: number }): number {
   const p = tierDef(tier);
-  return (u.inputTokens * p.inputPerM + u.outputTokens * p.outputPerM + u.cacheReadTokens * p.cacheReadPerM + u.cacheWriteTokens * p.cacheWritePerM) / 1_000_000;
+  // D77: some models charge more for long prompts (Claude Haiku 5.5 above 100K input tokens).
+  const prompt = u.inputTokens + u.cacheReadTokens + u.cacheWriteTokens;
+  const m = p.longAbove && prompt > p.longAbove ? p.longMultiplier ?? 1 : 1;
+  return (m * (u.inputTokens * p.inputPerM + u.outputTokens * p.outputPerM + u.cacheReadTokens * p.cacheReadPerM + u.cacheWriteTokens * p.cacheWritePerM)) / 1_000_000;
 }
 
 function updateModelSettings(s: OrgState, cap: number, fallbackToLocal: boolean, ctx: CommandContext) {

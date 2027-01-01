@@ -351,11 +351,16 @@ export interface ModelTierDef {
   summary: string;
   /** Rough cost of one run, for owners choosing a team. */
   runCostHint: string;
+  /** D77: prompts over this many input tokens cost `longMultiplier` times as much (Claude Haiku 5.5 above 100K). */
+  longAbove?: number;
+  longMultiplier?: number;
 }
 export const MODEL_TIERS: ModelTierDef[] = [
   { key: 'local', name: 'Local', provider: 'ollama', model: 'qwen3:14b', modelLabel: 'qwen3:14b on this computer', effort: null, inputPerM: 0, outputPerM: 0, cacheReadPerM: 0, cacheWritePerM: 0, summary: 'Free, private, slower and less reliable.', runCostHint: 'Free' },
+  { key: 'light', name: 'Light', provider: 'anthropic', model: 'claude-haiku-5-5', modelLabel: 'Claude Haiku 5.5', effort: 'medium', inputPerM: 0.1, outputPerM: 0.5, cacheReadPerM: 0.01, cacheWritePerM: 0.125, summary: 'Fast and very cheap. Good for quick research, checking ideas and simple answers.', runCostHint: 'About $0.01 a run', longAbove: 100_000, longMultiplier: 5 },
   { key: 'standard', name: 'Standard', provider: 'anthropic', model: 'claude-sonnet-5-5', modelLabel: 'Claude Sonnet 5.5', effort: 'medium', inputPerM: 2, outputPerM: 10, cacheReadPerM: 0.1, cacheWritePerM: 2.5, summary: 'Strong research and writing at a moderate cost.', runCostHint: 'About $0.05 to $0.25 a run' },
-  { key: 'advanced', name: 'Advanced', provider: 'anthropic', model: 'claude-opus-5-5', modelLabel: 'Claude Opus 5.5', effort: 'high', inputPerM: 4, outputPerM: 20, cacheReadPerM: 0.2, cacheWritePerM: 5, summary: 'The strongest model, best for building pages.', runCostHint: 'About $0.30 to $0.60 a build' },
+  { key: 'advanced', name: 'Advanced', provider: 'anthropic', model: 'claude-opus-5-5', modelLabel: 'Claude Opus 5.5', effort: 'high', inputPerM: 4, outputPerM: 20, cacheReadPerM: 0.2, cacheWritePerM: 5, summary: 'Strong at building pages and careful research.', runCostHint: 'About $0.30 to $0.60 a build' },
+  { key: 'frontier', name: 'Frontier', provider: 'anthropic', model: 'claude-fable-5-2', modelLabel: 'Claude Fable 5.2', effort: 'high', inputPerM: 8, outputPerM: 40, cacheReadPerM: 0.2, cacheWritePerM: 10, summary: 'Anthropic\u2019s most capable model, for the hardest builds and plans. Slower, and twice the price of Advanced.', runCostHint: 'About $0.60 to $1.50 a build' },
 ];
 export const tierDef = (t: ModelTier | null | undefined): ModelTierDef => MODEL_TIERS.find(x => x.key === t) ?? MODEL_TIERS[0];
 /** D75: the model each job is recommended to run on. Owners can pick any tier when hiring or editing. */

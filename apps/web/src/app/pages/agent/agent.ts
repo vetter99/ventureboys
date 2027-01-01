@@ -16,7 +16,7 @@ import { RunLog } from './run-log';
       <div class="page-head">
         <div>
           <h1>Your team</h1>
-          <p class="sub">The company's AI team, shared by every owner. Local workers run free on this computer; Standard and Advanced workers use Claude once you connect it. They work on the venture by themselves, taking turns, and stop when something needs you. They have no authority of their own.</p>
+          <p class="sub">The company's AI team, shared by every owner. Local workers run free on this computer; Claude workers (Light, Standard, Advanced and Frontier) use Claude once you connect it. They work on the venture by themselves, taking turns, and stop when something needs you. They have no authority of their own.</p>
         </div>
         <div class="row">
           <button (click)="togglePause()" [disabled]="store.busy()">{{ store.org()?.agentPaused ? 'Resume the team' : 'Pause the team' }}</button>
