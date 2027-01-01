@@ -126,6 +126,8 @@ export function upgradeState(saved: Partial<OrgState>, now: string = new Date().
   // D60: every worker has a model tier; saved workers run Local. An organization with no team gets the starter worker.
   for (const w of s.workers) {
     w.tier = w.tier ?? 'local';
+    // D78: the Frontier tier was removed; its workers move to Advanced.
+    if ((w.tier as string) === 'frontier') w.tier = 'advanced';
     // The starter was first called Rook; give it the current name unless there's a clash.
     if (w.templateKey === 'starter' && w.name === 'Rook' && !s.workers.some(x => x.name === STARTER_WORKER_NAME)) w.name = STARTER_WORKER_NAME;
   }

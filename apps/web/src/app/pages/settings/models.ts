@@ -14,7 +14,7 @@ import { CompanyCosts, usd } from './costs';
         <h2 id="models-h">Models</h2>
         @if (settings().connected) { <span class="chip good">Claude connected</span> } @else { <span class="chip">Claude not connected</span> }
       </div>
-      <p class="muted small">Every worker runs on a tier. Local is free and runs on this computer. Light, Standard, Advanced and Frontier use Claude, which you pay Anthropic for by usage. Connect Claude to choose these models for any worker.</p>
+      <p class="muted small">Every worker runs on a tier. Local is free and runs on this computer. Light, Standard and Advanced use Claude, which you pay Anthropic for by usage. Connect Claude to choose these models for any worker.</p>
       <div class="tiers">
         @for (t of tiers; track t.key) {
           <div class="tier">

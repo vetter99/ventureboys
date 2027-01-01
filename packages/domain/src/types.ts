@@ -451,8 +451,8 @@ export interface WorkerInput {
 }
 
 /** D60: which model a worker runs on. Local is free; Standard and Advanced are hosted (Claude) and cost money. */
-/** D77: light = Claude Haiku, standard = Sonnet, advanced = Opus, frontier = Fable. */
-export type ModelTier = 'local' | 'light' | 'standard' | 'advanced' | 'frontier';
+/** D77/D78: light = Claude Haiku, standard = Sonnet, advanced = Opus. */
+export type ModelTier = 'local' | 'light' | 'standard' | 'advanced';
 
 export interface HiredWorker extends WorkerInput {
   id: string;
