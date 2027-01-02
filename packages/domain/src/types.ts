@@ -304,7 +304,7 @@ export interface ShareEntry {
   id: string;
   memberId: string;
   unitsDelta: number;
-  sourceType: 'founding' | 'human_task' | 'joined';
+  sourceType: 'founding' | 'human_task' | 'joined' | 'action';
   sourceId: string | null;
   reason: string;
   reviewerId: string | null;
@@ -632,4 +632,6 @@ export interface CommandContext {
   newId: () => string;
   /** The acting human member. In solo, the founder. */
   actorId: string;
+  /** D83: true when an owner did this in the app (a command from the browser), not the team or the server. */
+  manual?: boolean;
 }

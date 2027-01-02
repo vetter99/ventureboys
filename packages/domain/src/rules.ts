@@ -7,6 +7,8 @@ export const INITIAL_CREDITS = 10_000;
 export const INITIAL_SHARE_UNITS = 10_000; // 1,000 SH in tenths
 export const FOUNDING_ALLOWANCE = 500;
 export const UNITS_PER_SHARE = 10;
+/** D83: share mining. Every action an owner takes in the app earns 0.1 share (one unit). */
+export const ACTION_REWARD_UNITS = 1;
 
 export const DEFAULT_RULES: CharterRules = {
   ordinaryThreshold: { num: 1, den: 2, strict: true },

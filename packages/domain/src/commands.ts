@@ -79,7 +79,7 @@ export const AGENT_ONLY_COMMANDS: Command['type'][] = ['StartAgentRun', 'RecordA
 import { FOUNDING_TITLES, JOBS_FOR_PURPOSE, MAX_TEAM_SIZE, WORKER_JOBS, WORKER_STYLES, describeFoundingValue, describeProofGoal, jobTitle,
   JOB_TIER, MODEL_TIERS, STARTER_WORKER_NAME, tierDef, DEFAULT_DAILY_CAP_USD, MAX_DAILY_CAP_USD, HOSTED_AUTO_RUNS_PER_DAY, SPEND_CAP_MESSAGE, AUTO_CAP_MESSAGE, AUTO_SPEND_SHARE, isSpendCapStop, DEFAULT_PROFILE_CRITERIA } from './catalog';
 import { SHORT, LONG, text, int, addHours, audit, unlock, getProposal, getTask, label, reserveCredits, releaseReservation } from './helpers';
-import { outstanding, outstandingUnits } from './rules';
+import { ACTION_REWARD_UNITS, outstanding, outstandingUnits } from './rules';
 
 // ---------------------------------------------------------------- entry points
 
@@ -269,9 +269,25 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'MarkInterruptedRuns': markInterrupted(s, ctx); break;
     default: fail('invalid_input', 'Unknown command.');
   }
+  if (ctx.manual && cmd.type !== 'CompleteSetup') rewardAction(s, ctx);
   // D55: after anything except the worker's own bookkeeping, the team moves on by itself when nothing waits on the owners.
   if (!['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'CancelAgentRun', 'MarkInterruptedRuns', 'CompleteSetup', 'RecordModelUsage', 'SetHosting'].includes(cmd.type) && s.organization) autoContinue(s, ctx);
   return s;
+}
+
+/**
+ * D83: share mining. An owner earns ACTION_REWARD_UNITS (0.1 share) for each thing they do in the app.
+ * One ledger line per owner per day, topped up with each action, so the ledger stays readable.
+ */
+function rewardAction(s: OrgState, ctx: CommandContext) {
+  if (!s.members.some(m => m.id === ctx.actorId)) return;
+  const key = `action:${ctx.actorId}:${ctx.now.slice(0, 10)}`;
+  const e = s.shareJournal.find(x => x.key === key);
+  const units = (e?.unitsDelta ?? 0) + ACTION_REWARD_UNITS;
+  const n = Math.round(units / ACTION_REWARD_UNITS);
+  const reason = `${n} ${n === 1 ? 'thing' : 'things'} done in the app today`;
+  if (e) { e.unitsDelta = units; e.reason = reason; e.at = ctx.now; }
+  else s.shareJournal.push({ id: ctx.newId(), memberId: ctx.actorId, unitsDelta: units, sourceType: 'action', sourceId: null, reason, reviewerId: null, key, at: ctx.now });
 }
 
 /** True when Tick would change anything (avoids needless writes). */
@@ -396,7 +412,7 @@ function joinOrganization(s: OrgState, rawName: string, profile: FounderProfile,
   s.ownerProfiles = { ...(s.ownerProfiles ?? {}), [ctx.actorId]: { ...p, ideaCriteria: [] } };
   s.shareJournal.push({ id: ctx.newId(), memberId: ctx.actorId, unitsDelta: units, sourceType: 'joined', sourceId: null, reason: 'Joined as an owner (equal share)', reviewerId: null, key: `issue:join:${ctx.actorId}`, at: ctx.now });
   const pct = ((units / outstandingUnits(s)) * 100).toFixed(1).replace(/\.0$/, '');
-  audit(s, ctx, 'member_joined', 'member', ctx.actorId, `${name} joined as an owner with ${units.toLocaleString('en-US')} shares (${pct}%)`);
+  audit(s, ctx, 'member_joined', 'member', ctx.actorId, `${name} joined as an owner with ${formatShares(units)} shares (${pct}%)`);
 }
 
 function setHosting(s: OrgState, hosted: boolean, ctx: CommandContext) {

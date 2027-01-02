@@ -177,7 +177,8 @@ const server = http.createServer(async (req, res) => {
       if (!me && !setup) return send(res, 401, { code: 'who', message: 'Pick who you are first.' });
       const actor = setup ? randomUUID() : me!;
       try {
-        store.dispatch(cmd, actor);
+        // D83: anything an owner does here earns them 0.1 share.
+        store.dispatch(cmd, actor, true);
         if (cmd.type === 'CancelAgentRun') worker.abortCurrent();
         worker.poke();
         // Reply with the newest state: the worker may already have moved on (e.g. started the run).

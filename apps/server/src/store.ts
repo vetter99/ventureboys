@@ -32,11 +32,12 @@ export class Store {
    * Throws DomainError on any rule violation; state is unchanged in that case.
    * D80: actorId is the signed-in owner. The agent runtime and system commands act as the founder.
    */
-  dispatch(cmd: Command, actorId?: string): OrgState {
+  dispatch(cmd: Command, actorId?: string, manual = false): OrgState {
     const next = execute(this.state, cmd, {
       now: new Date().toISOString(),
       newId: () => randomUUID(),
       actorId: actorId ?? this.founderId() ?? randomUUID(),
+      manual,
     });
     this.db.saveState(next);
     this.state = next;
