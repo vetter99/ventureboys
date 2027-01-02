@@ -115,10 +115,22 @@ import { Working } from '../agent/working';
       @if (pool().length) {
         <section class="card stack">
           <h2>Ready to choose?</h2>
-          <p class="muted small">Opening the vote freezes this list. Every owner approves one or more ideas.</p>
+          <p class="muted small">{{ store.state().members.length > 1 ? 'The vote opens when every owner is ready. Until then anyone can still add ideas. Once it opens, this list is frozen and every owner approves one or more ideas.' : 'Starting the vote freezes this list. You approve one or more ideas.' }}</p>
+          @if (store.state().members.length > 1) {
+            <div class="row small ready">
+              @for (m of store.state().members; track m.id) {
+                <span [class]="'chip ' + (isReady(m.id) ? 'good' : 'muted')">{{ isReady(m.id) ? '✓' : '…' }} {{ m.displayName }}</span>
+              }
+            </div>
+          }
           <div class="row">
             <span class="grow"></span>
-            <button class="primary" (click)="openBallot_()" [disabled]="store.busy()">Open the idea vote</button>
+            @if (imReady()) {
+              <span class="faint small">Waiting for {{ waitingFor() }}</span>
+              <button class="ghost" (click)="setReady(false)" [disabled]="store.busy()">Not ready yet</button>
+            } @else {
+              <button class="primary" (click)="setReady(true)" [disabled]="store.busy()">{{ store.state().members.length > 1 ? 'I’m ready to vote' : 'Start the idea vote' }}</button>
+            }
           </div>
         </section>
       }
@@ -153,8 +165,6 @@ export class IdeaPool {
   protected workersBusy = computed(() => this.store.busy() || !!this.store.runningRun() || this.store.queuedRuns().length > 0);
   protected adding = signal(false);
   protected draft: IdeaDraft = { name: '', customer: '', problem: '', hypothesis: '', founderFit: '', howToTest: '' };
-  /** The winner's research budget is a fixed default, not a choice owners make here. */
-  private readonly ballotBudget = 300;
   protected picks = signal<string[]>([]);
   protected pool = computed(() => (this.store.state().ideas ?? []).filter(i => i.state === 'candidate').reverse());
   protected openBallot = computed(() => (this.store.state().ideaBallots ?? []).find(b => b.status === 'OPEN') ?? null);
@@ -184,7 +194,15 @@ export class IdeaPool {
     if (await this.store.dispatch({ type: 'WithdrawIdea', ideaId: i.id, reason }, reason ? 'Idea withdrawn. The workers will take your reason into account.' : 'Idea withdrawn.')) this.withdrawing.set(null);
   }
   protected moreIdeas() { void this.store.dispatch({ type: 'RequestMoreIdeas' }, 'Workers are looking for more ideas.'); }
-  protected openBallot_() { void this.store.dispatch({ type: 'OpenIdeaBallot', budget: Number(this.ballotBudget) }, 'Idea vote opened.'); }
+  // D84: every owner readies up; the vote opens by itself when the last one does.
+  private ready = computed(() => this.store.state().ideaVoteReady ?? []);
+  protected isReady = (id: string) => this.ready().includes(id);
+  protected imReady = computed(() => this.isReady(this.store.me()?.id ?? ''));
+  protected waitingFor = computed(() => this.store.state().members.filter(m => !this.isReady(m.id)).map(m => m.displayName).join(', '));
+  protected setReady(ready: boolean) {
+    const last = ready && this.store.state().members.filter(m => !this.isReady(m.id) && m.id !== this.store.me()?.id).length === 0;
+    void this.store.dispatch({ type: 'SetIdeaVoteReady', ready }, last ? 'Everyone is ready. The idea vote is open.' : ready ? 'You’re ready. The vote opens when everyone is.' : 'Marked not ready.');
+  }
   protected async castBallot(id: string) {
     if (await this.store.dispatch({ type: 'CastIdeaBallot', ballotId: id, ideaIds: this.picks() }, 'Vote cast.')) this.picks.set([]);
   }

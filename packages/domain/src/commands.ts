@@ -62,6 +62,7 @@ export type Command =
   | { type: 'LogConversation'; who: string; notes: string; confirmed: boolean; committed: boolean; taskId?: string | null }
   | { type: 'RemoveConversation'; conversationId: string }
   | { type: 'OpenIdeaBallot'; budget: number }
+  | { type: 'SetIdeaVoteReady'; ready: boolean }
   | { type: 'CastIdeaBallot'; ballotId: string; ideaIds: string[] }
   | { type: 'CancelIdeaBallot'; ballotId: string; reason: string }
   | { type: 'StartAgentRun'; runId: string }
@@ -90,6 +91,7 @@ export function emptyState(): OrgState {
     members: [],
     profile: null,
     ownerProfiles: {},
+    ideaVoteReady: [],
     charters: [],
     proposals: [],
     votes: [],
@@ -125,6 +127,7 @@ export function upgradeState(saved: Partial<OrgState>, now: string = new Date().
   const s = { ...emptyState(), ...saved } as OrgState;
   s.conversations = s.conversations ?? [];
   s.ownerProfiles = s.ownerProfiles ?? {};
+  s.ideaVoteReady = s.ideaVoteReady ?? [];
   // D76: the Discussion page is gone; drop any saved threads.
   delete (s as Partial<OrgState> & { discussions?: unknown }).discussions;
   s.workers = s.workers ?? [];
@@ -258,6 +261,7 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     case 'LogConversation': logConversation(s, cmd, ctx); break;
     case 'RemoveConversation': removeConversation(s, cmd.conversationId, ctx); break;
     case 'OpenIdeaBallot': openIdeaBallot(s, cmd.budget, ctx); break;
+    case 'SetIdeaVoteReady': setIdeaVoteReady(s, cmd.ready, ctx); break;
     case 'CastIdeaBallot': castIdeaBallot(s, cmd.ballotId, cmd.ideaIds, ctx); break;
     case 'CancelIdeaBallot': cancelIdeaBallot(s, cmd.ballotId, cmd.reason, ctx); break;
     case 'StartAgentRun': startRun(s, cmd.runId, ctx); break;
@@ -1822,6 +1826,29 @@ function newBallot(s: OrgState, ctx: CommandContext, round: 1 | 2, candidateIds:
   };
   s.ideaBallots.push(b);
   return b;
+}
+
+/** The winning idea's starting budget, in credits. */
+export const IDEA_BALLOT_BUDGET = 300;
+
+/**
+ * D84: "ready up". Each owner says they're ready to vote; the idea vote opens by itself once every owner is ready.
+ * Until then the pool stays open for new ideas. With one owner, ready opens the vote at once.
+ */
+function setIdeaVoteReady(s: OrgState, ready: boolean, ctx: CommandContext) {
+  if (activeVenture(s)) fail('venture_already_active', 'A venture is already active.');
+  if (s.ideaBallots.some(b => b.status === 'OPEN')) fail('invalid_state', 'An idea vote is already open.');
+  const others = s.ideaVoteReady.filter(id => id !== ctx.actorId);
+  if (!ready) { s.ideaVoteReady = others; return; }
+  if (!s.ideas.some(i => i.state === 'candidate')) fail('invalid_state', 'Add at least one idea to the pool first.');
+  s.ideaVoteReady = [...others, ctx.actorId];
+  const name = s.members.find(m => m.id === ctx.actorId)?.displayName ?? 'An owner';
+  if (s.members.every(m => s.ideaVoteReady.includes(m.id))) {
+    s.ideaVoteReady = [];
+    openIdeaBallot(s, IDEA_BALLOT_BUDGET, ctx);
+  } else {
+    audit(s, ctx, 'idea_vote_ready', 'member', ctx.actorId, `${name} is ready to vote on ideas (${s.ideaVoteReady.length} of ${s.members.length} owners ready)`);
+  }
 }
 
 function openIdeaBallot(s: OrgState, budget: number, ctx: CommandContext) {

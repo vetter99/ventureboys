@@ -599,6 +599,8 @@ export interface OrgState {
   profile: FounderProfile | null;
   /** D80: the other owners' profiles, by member id. Their ideaCriteria field is unused: see profile. */
   ownerProfiles: Record<string, FounderProfile>;
+  /** D84: owners who clicked "I'm ready to vote". The idea vote opens when every owner is in here. */
+  ideaVoteReady: string[];
   charters: CharterVersion[];
   proposals: Proposal[];
   votes: Vote[];
