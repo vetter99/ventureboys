@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { DEFAULT_PROFILE_CRITERIA, FounderProfile, memberUnits, outstandingUnits } from '@cw/domain';
+import { DEFAULT_PROFILE_CRITERIA, FounderProfile, activeVenture, memberUnits, outstandingUnits } from '@cw/domain';
 import { PROFILE_FIELDS } from '../../core/founder-defaults';
 import { Store } from '../../core/store';
 
@@ -16,8 +16,18 @@ const BLANK: FounderProfile = { skills: '', experience: '', problems: '', custom
   imports: [FormsModule],
   template: `
     <main class="who">
-      <h1>{{ store.org()?.name }}</h1>
+      <h1>Welcome to {{ store.org()?.name }}</h1>
       @if (!joining()) {
+        <section class="card welcome">
+          <p class="lead">This is a tiny company run by a few friends and a team of AI workers. We try small ideas, and the AI does most of the work.</p>
+          <ul class="how">
+            <li><span aria-hidden="true">💡</span><span><strong>Pick an idea together.</strong> Small stuff: one web page that does one job, built in a weekend.</span></li>
+            <li><span aria-hidden="true">🤖</span><span><strong>The AI team does the work.</strong> Research, building, testing. A Team Lead keeps them organized.</span></li>
+            <li><span aria-hidden="true">🧑‍💼</span><span><strong>You're the boss.</strong> Ask the Team Lead for anything, answer its questions, and vote on the big calls.</span></li>
+            <li><span aria-hidden="true">📈</span><span><strong>You own a piece.</strong> Every owner gets an equal share, and each thing you do in the app earns a little more.</span></li>
+          </ul>
+          <p class="now"><strong>Right now:</strong> {{ happening() }}</p>
+        </section>
         <p class="muted">Who are you?</p>
         <ul class="people">
           @for (m of owners(); track m.id) {
@@ -61,6 +71,11 @@ const BLANK: FounderProfile = { skills: '', experience: '', problems: '', custom
     .person > span:last-child { display: flex; flex-direction: column; }
     .avatar { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft, #fde7dc); color: var(--accent, #c2410c); font-weight: 600; }
     .h3 { font-size: .95rem; margin: 1rem 0 .3rem; }
+    .welcome { margin: 1rem 0 1.5rem; }
+    .lead { margin: 0 0 .8rem; }
+    .how { list-style: none; padding: 0; margin: 0 0 .8rem; display: flex; flex-direction: column; gap: .55rem; }
+    .how li { display: flex; gap: .6rem; align-items: flex-start; }
+    .now { margin: 0; padding-top: .7rem; border-top: 1px solid var(--border, #eee); }
   `,
 })
 export class WhoPage {
@@ -76,6 +91,17 @@ export class WhoPage {
     const s = this.store.state();
     const total = outstandingUnits(s) || 1;
     return s.members.map(m => ({ id: m.id, name: m.displayName, pct: `${((memberUnits(s, m.id) / total) * 100).toFixed(1).replace(/\.0$/, '')}%` }));
+  });
+
+  /** One plain sentence on where the company is, for someone who just opened the invite link. */
+  protected happening = computed(() => {
+    const s = this.store.state();
+    const v = activeVenture(s);
+    if (v) return `The team is building ${v.name}. Hop in and see how it's going.`;
+    const ballot = (s.ideaBallots ?? []).find(b => b.status === 'OPEN');
+    if (ballot) return `We're voting on which idea to build (${ballot.candidateIds.length} on the ballot). Your vote counts.`;
+    const n = (s.ideas ?? []).filter(i => i.state === 'candidate').length;
+    return n ? `We're collecting ideas: ${n} so far. Add yours, then click "I'm ready to vote".` : 'We\u2019re just getting started and looking for the first ideas. Bring one!';
   });
 
   protected async pick(id: string) {
