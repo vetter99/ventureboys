@@ -19,22 +19,16 @@ const BLANK: FounderProfile = { skills: '', experience: '', problems: '', custom
       <h1>Welcome to {{ store.org()?.name }}</h1>
       @if (!joining()) {
         <section class="card welcome">
-          <p class="tagline">Own a company with friends. Hire an AI team, lead them, earn shares, unlock achievements, and make money.</p>
-          <ul class="how">
-            <li><span aria-hidden="true">🏢</span><span><strong>Own a company with friends.</strong> Every owner starts with an equal share.</span></li>
-            <li><span aria-hidden="true">🤖</span><span><strong>Hire a team.</strong> AI workers (researchers, builders, testers) led by a Team Lead. They do the actual work.</span></li>
-            <li><span aria-hidden="true">🧑‍💼</span><span><strong>Direct them.</strong> Pick the idea, ask the Team Lead for anything, answer its questions, vote on the big calls.</span></li>
-            <li><span aria-hidden="true">📈</span><span><strong>Earn more shares.</strong> Every bit of work you get done in the app adds to your stake: voting, bringing ideas, answering the team's questions.</span></li>
-            <li><span aria-hidden="true">🏆</span><span><strong>Unlock achievements.</strong> From your first vote all the way to a $1,000 month.</span></li>
-            <li><span aria-hidden="true">💵</span><span><strong>Make money.</strong> Small one-page products that earn from ads, affiliates or sales.</span></li>
-          </ul>
+          <p>A few of us own this company together, and we have a team of AI workers doing most of the actual work. We pick small ideas (think one web page that does one thing), the team researches and builds them, and we call the shots: what to build, answering their questions, and voting when we don't agree.</p>
+          <p>Everyone starts with the same share. You earn more by getting stuff done in here, like voting, adding ideas or answering the team's questions.</p>
+          <p>There are achievements too, from your first vote all the way up to a $1,000 month. We haven't made any money yet, but that's the goal.</p>
           <div class="path" aria-label="Achievements">
             @for (a of path(); track a.key) {
-              <span [class]="'step' + (a.done ? ' done' : '')" [title]="a.description">{{ a.done ? '✓' : '🔒' }} {{ a.name }}</span>
+              <span [class]="'step' + (a.done ? ' done' : '')" [title]="a.description">{{ a.name }}</span>
             }
           </div>
-          <p class="faint small">{{ unlocked() }} of {{ total }} achievements unlocked so far.</p>
-          <p class="now"><strong>Right now:</strong> {{ happening() }}</p>
+          <p class="faint small">{{ unlocked() }} of {{ total }} unlocked so far.</p>
+          <p class="now"><strong>Where we're at:</strong> {{ happening() }}</p>
         </section>
         <p class="muted">Who are you?</p>
         <ul class="people">
@@ -80,12 +74,11 @@ const BLANK: FounderProfile = { skills: '', experience: '', problems: '', custom
     .avatar { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft, #fde7dc); color: var(--accent, #c2410c); font-weight: 600; }
     .h3 { font-size: .95rem; margin: 1rem 0 .3rem; }
     .welcome { margin: 1rem 0 1.5rem; }
-    .tagline { margin: 0 0 .9rem; font-size: 1.1rem; font-weight: 600; }
+    .welcome p { margin: 0 0 .7rem; }
+    .welcome .now { margin: 0; }
     .path { display: flex; flex-wrap: wrap; gap: .35rem; margin: .2rem 0 .4rem; }
     .step { font-size: .8rem; padding: .2rem .55rem; border-radius: 999px; background: var(--surface-2, #f4f4f5); color: var(--muted, #71717a); white-space: nowrap; }
     .step.done { background: var(--accent-soft, #fde7dc); color: var(--accent, #c2410c); font-weight: 600; }
-    .how { list-style: none; padding: 0; margin: 0 0 .8rem; display: flex; flex-direction: column; gap: .55rem; }
-    .how li { display: flex; gap: .6rem; align-items: flex-start; }
     .now { margin: 0; padding-top: .7rem; border-top: 1px solid var(--border, #eee); }
   `,
 })
@@ -115,11 +108,11 @@ export class WhoPage {
   protected happening = computed(() => {
     const s = this.store.state();
     const v = activeVenture(s);
-    if (v) return `The team is building ${v.name}. Hop in and see how it's going.`;
+    if (v) return `the team is building ${v.name}.`;
     const ballot = (s.ideaBallots ?? []).find(b => b.status === 'OPEN');
-    if (ballot) return `We're voting on which idea to build (${ballot.candidateIds.length} on the ballot). Your vote counts.`;
+    if (ballot) return `we're voting on which idea to build. There are ${ballot.candidateIds.length} on the ballot.`;
     const n = (s.ideas ?? []).filter(i => i.state === 'candidate').length;
-    return n ? `We're collecting ideas: ${n} so far. Add yours, then click "I'm ready to vote".` : 'We\u2019re just getting started and looking for the first ideas. Bring one!';
+    return n ? `still collecting ideas, ${n} so far. Throw yours in, then hit "I'm ready to vote" when you're done.` : 'just getting started, no ideas yet. Bring one.';
   });
 
   protected async pick(id: string) {
