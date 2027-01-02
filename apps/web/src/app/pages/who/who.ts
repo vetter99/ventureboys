@@ -19,11 +19,12 @@ const BLANK: FounderProfile = { skills: '', experience: '', problems: '', custom
       <h1>Welcome to {{ store.org()?.name }}</h1>
       @if (!joining()) {
         <section class="card welcome">
-          <p class="tagline">Own a company with friends. Hire an AI team, boss them around, unlock achievements, and make money.</p>
+          <p class="tagline">Own a company with friends. Hire an AI team, lead them, earn shares, unlock achievements, and make money.</p>
           <ul class="how">
-            <li><span aria-hidden="true">🏢</span><span><strong>Own a company with friends.</strong> Every owner gets an equal share, and each thing you do in the app earns you a little more.</span></li>
+            <li><span aria-hidden="true">🏢</span><span><strong>Own a company with friends.</strong> Every owner starts with an equal share.</span></li>
             <li><span aria-hidden="true">🤖</span><span><strong>Hire a team.</strong> AI workers (researchers, builders, testers) led by a Team Lead. They do the actual work.</span></li>
             <li><span aria-hidden="true">🧑‍💼</span><span><strong>Direct them.</strong> Pick the idea, ask the Team Lead for anything, answer its questions, vote on the big calls.</span></li>
+            <li><span aria-hidden="true">📈</span><span><strong>Earn more shares.</strong> Every bit of work you get done in the app adds to your stake: voting, bringing ideas, answering the team's questions.</span></li>
             <li><span aria-hidden="true">🏆</span><span><strong>Unlock achievements.</strong> From your first vote all the way to a $1,000 month.</span></li>
             <li><span aria-hidden="true">💵</span><span><strong>Make money.</strong> Small one-page products that earn from ads, affiliates or sales.</span></li>
           </ul>
