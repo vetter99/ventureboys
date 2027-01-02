@@ -40,15 +40,21 @@ export function profileFormFrom(saved: FounderProfile | null | undefined): Found
 }
 const TEXT_KEYS = ['skills', 'experience', 'problems', 'customerAccess', 'assets', 'interests', 'inspiration', 'constraints'] as const;
 
-/** The founder profile form, shared by setup and the getting-started page. */
-export const PROFILE_FIELDS: { key: Exclude<keyof FounderProfile, 'ideaCriteria'>; label: string; hint: string; full?: boolean }[] = [
-  { key: 'skills', label: 'Skills', hint: 'What can you do well?' },
-  { key: 'experience', label: 'Work experience', hint: 'Jobs, industries, communities' },
+type ProfileField = { key: Exclude<keyof FounderProfile, 'ideaCriteria'>; label: string; hint: string; full?: boolean };
+
+/** The founder profile form, shared by setup, joining and the getting-started page. Kept short on purpose: three questions. */
+export const PROFILE_FIELDS: ProfileField[] = [
+  { key: 'skills', label: 'Skills and experience', hint: 'What you can do well, and where you have worked' },
+  { key: 'interests', label: 'Interests', hint: 'What you would enjoy working on' },
   { key: 'problems', label: 'Problems you have run into', hint: 'Recurring pains you have seen firsthand. This matters most.', full: true },
+];
+
+/** Older questions, no longer asked. Settings still shows one when it has an answer, so nothing saved disappears. */
+export const MORE_PROFILE_FIELDS: ProfileField[] = [
+  { key: 'experience', label: 'Work experience', hint: 'Jobs, industries, communities' },
   { key: 'customerAccess', label: 'People you can reach', hint: 'Who could you message or call this week?' },
   { key: 'assets', label: 'Tools and resources', hint: 'Software, audience, savings' },
-  { key: 'interests', label: 'Interests', hint: 'What you would enjoy working on' },
-  { key: 'inspiration', label: 'Ideas you wish you had thought of', hint: 'Products you admire and why. Workers use them as inspiration, not to copy.', full: true },
+  { key: 'inspiration', label: 'Ideas you wish you had thought of', hint: 'Products you admire and why.', full: true },
   { key: 'constraints', label: 'Constraints', hint: 'Time per week, budget, anything off-limits' },
 ];
 

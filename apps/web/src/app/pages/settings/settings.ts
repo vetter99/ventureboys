@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { BUSINESS_PRINCIPLES, FounderProfile, describeFraction, formatShares, memberUnits, outstandingUnits } from '@cw/domain';
 import { CriteriaPicker } from '../../core/criteria-picker';
+import { MORE_PROFILE_FIELDS, PROFILE_FIELDS } from '../../core/founder-defaults';
 import { Store } from '../../core/store';
 import { Toasts } from '../../core/toasts';
 import { SHARED_PIPES, TERMS } from '../../core/format';
@@ -30,7 +31,7 @@ import { ModelsSettings } from './models';
           @if (!editing()) { <button class="small" (click)="startEdit()">Edit</button> }</div>
         @if (editing()) {
           <div class="form-grid">
-            @for (f of fields; track f.key) {
+            @for (f of fields(); track f.key) {
               <label class="field" [class.full]="f.full"><span>{{ f.label }}</span><textarea [(ngModel)]="draft[f.key]" [name]="f.key" rows="3" maxlength="2000"></textarea></label>
             }
           </div>
@@ -38,7 +39,7 @@ import { ModelsSettings } from './models';
           <div class="row end" style="margin-top:.8rem"><button class="ghost" (click)="editing.set(false)">Cancel</button><button class="primary" (click)="saveProfile()" [disabled]="store.busy()">Save profile</button></div>
         } @else {
           <dl class="facts">
-            @for (f of fields; track f.key) { <dt>{{ f.label }}</dt><dd>{{ store.myProfile()?.[f.key] || '—' }}</dd> }
+            @for (f of fields(); track f.key) { <dt>{{ f.label }}</dt><dd>{{ store.myProfile()?.[f.key] || '—' }}</dd> }
             <dt>Idea criteria</dt><dd>@for (c of store.myProfile()?.ideaCriteria ?? []; track c) { <span class="crit">{{ c }}</span> } @empty { — }</dd>
           </dl>
         }
@@ -156,13 +157,11 @@ export class SettingsPage {
   protected editing = signal(false);
   protected confirmName = '';
   protected draft: FounderProfile = { skills: '', experience: '', problems: '', customerAccess: '', assets: '', interests: '', inspiration: '', constraints: '', ideaCriteria: [] };
-  protected fields: { key: Exclude<keyof FounderProfile, 'ideaCriteria'>; label: string; full?: boolean }[] = [
-    { key: 'skills', label: 'Skills' }, { key: 'experience', label: 'Domain experience' },
-    { key: 'problems', label: 'Problems you have run into', full: true },
-    { key: 'customerAccess', label: 'Customer access' }, { key: 'assets', label: 'Assets and resources' },
-    { key: 'interests', label: 'Interests' }, { key: 'constraints', label: 'Constraints' },
-    { key: 'inspiration', label: 'Ideas you wish you had thought of', full: true },
-  ];
+  /** The three questions, plus any older question this owner already answered (D82). */
+  protected fields = computed(() => {
+    const p = this.store.myProfile();
+    return [...PROFILE_FIELDS, ...MORE_PROFILE_FIELDS.filter(f => !!p?.[f.key]?.trim())];
+  });
 
   protected charter = computed(() => this.store.charter()!);
   protected r = computed(() => this.charter().rules);
