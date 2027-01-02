@@ -46,7 +46,7 @@ The founder uses it on a **real** opportunity for 1–2 weeks, then reviews:
 
 **Decide next:** add a stronger model or roles? Chat? Multiplayer? Simplify?
 
-## Phase 3 MVP: hosted app for several owners (built 2027-01-01, D79–D80; not yet deployed, see DEPLOY.md)
+## Phase 3 MVP: hosted app for several owners (built 2027-01-01, D79–D81; not yet deployed, see DEPLOY.md)
 
 Quick and simple, not production. Decisions made with the owner:
 

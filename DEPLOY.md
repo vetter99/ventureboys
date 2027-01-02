@@ -1,6 +1,6 @@
 # Deploying the shared app (Fly.io)
 
-This is the hosted copy of VentureBoys for several owners (REVIEW.md D80). It runs on one small Fly.io machine that never sleeps, so the team keeps working while nobody is signed in. Data is a SQLite file on a Fly volume. Claude runs on one company key.
+This is the hosted copy of VentureBoys for several owners (REVIEW.md D80). It runs on one small Fly.io machine that sleeps a few minutes after the last browser tab closes and wakes on the next visit (the first page takes a few seconds). The team only works while someone has the app open; asleep, nothing runs and nothing is spent. Data is a SQLite file on a Fly volume. Claude runs on one company key.
 
 The founder does this once. The other owners only need the invite link.
 
@@ -39,7 +39,7 @@ Every push to `main` deploys (`.github/workflows/deploy.yml`). It needs one repo
 fly tokens create deploy -x 8760h | gh secret set FLY_API_TOKEN
 ```
 
-A deploy restarts the server. Work in progress at that moment stops and shows up in Needs you as a question ("Pick it back up / Skip it"). It's never retried silently. Push while the team is idle to avoid that.
+A deploy restarts the server. Work in progress at that moment stops and shows up in Needs you as a question ("Pick it back up / Skip it"). It's never retried silently. Push while the team is idle to avoid that. The same happens if everyone closes the app while a worker is mid-task and the machine goes to sleep.
 
 ## Day to day
 
