@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { DEFAULT_PROFILE_CRITERIA, FounderProfile, activeVenture, memberUnits, outstandingUnits } from '@cw/domain';
+import { ACHIEVEMENTS, DEFAULT_PROFILE_CRITERIA, FounderProfile, activeVenture, memberUnits, outstandingUnits } from '@cw/domain';
 import { PROFILE_FIELDS } from '../../core/founder-defaults';
 import { Store } from '../../core/store';
 
@@ -19,13 +19,20 @@ const BLANK: FounderProfile = { skills: '', experience: '', problems: '', custom
       <h1>Welcome to {{ store.org()?.name }}</h1>
       @if (!joining()) {
         <section class="card welcome">
-          <p class="lead">This is a tiny company run by a few friends and a team of AI workers. We try small ideas, and the AI does most of the work.</p>
+          <p class="tagline">Own a company with friends. Hire an AI team, boss them around, unlock achievements, and make money.</p>
           <ul class="how">
-            <li><span aria-hidden="true">💡</span><span><strong>Pick an idea together.</strong> Small stuff: one web page that does one job, built in a weekend.</span></li>
-            <li><span aria-hidden="true">🤖</span><span><strong>The AI team does the work.</strong> Research, building, testing. A Team Lead keeps them organized.</span></li>
-            <li><span aria-hidden="true">🧑‍💼</span><span><strong>You're the boss.</strong> Ask the Team Lead for anything, answer its questions, and vote on the big calls.</span></li>
-            <li><span aria-hidden="true">📈</span><span><strong>You own a piece.</strong> Every owner gets an equal share, and each thing you do in the app earns a little more.</span></li>
+            <li><span aria-hidden="true">🏢</span><span><strong>Own a company with friends.</strong> Every owner gets an equal share, and each thing you do in the app earns you a little more.</span></li>
+            <li><span aria-hidden="true">🤖</span><span><strong>Hire a team.</strong> AI workers (researchers, builders, testers) led by a Team Lead. They do the actual work.</span></li>
+            <li><span aria-hidden="true">🧑‍💼</span><span><strong>Direct them.</strong> Pick the idea, ask the Team Lead for anything, answer its questions, vote on the big calls.</span></li>
+            <li><span aria-hidden="true">🏆</span><span><strong>Unlock achievements.</strong> From your first vote all the way to a $1,000 month.</span></li>
+            <li><span aria-hidden="true">💵</span><span><strong>Make money.</strong> Small one-page products that earn from ads, affiliates or sales.</span></li>
           </ul>
+          <div class="path" aria-label="Achievements">
+            @for (a of path(); track a.key) {
+              <span [class]="'step' + (a.done ? ' done' : '')" [title]="a.description">{{ a.done ? '✓' : '🔒' }} {{ a.name }}</span>
+            }
+          </div>
+          <p class="faint small">{{ unlocked() }} of {{ total }} achievements unlocked so far.</p>
           <p class="now"><strong>Right now:</strong> {{ happening() }}</p>
         </section>
         <p class="muted">Who are you?</p>
@@ -72,7 +79,10 @@ const BLANK: FounderProfile = { skills: '', experience: '', problems: '', custom
     .avatar { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft, #fde7dc); color: var(--accent, #c2410c); font-weight: 600; }
     .h3 { font-size: .95rem; margin: 1rem 0 .3rem; }
     .welcome { margin: 1rem 0 1.5rem; }
-    .lead { margin: 0 0 .8rem; }
+    .tagline { margin: 0 0 .9rem; font-size: 1.1rem; font-weight: 600; }
+    .path { display: flex; flex-wrap: wrap; gap: .35rem; margin: .2rem 0 .4rem; }
+    .step { font-size: .8rem; padding: .2rem .55rem; border-radius: 999px; background: var(--surface-2, #f4f4f5); color: var(--muted, #71717a); white-space: nowrap; }
+    .step.done { background: var(--accent-soft, #fde7dc); color: var(--accent, #c2410c); font-weight: 600; }
     .how { list-style: none; padding: 0; margin: 0 0 .8rem; display: flex; flex-direction: column; gap: .55rem; }
     .how li { display: flex; gap: .6rem; align-items: flex-start; }
     .now { margin: 0; padding-top: .7rem; border-top: 1px solid var(--border, #eee); }
@@ -92,6 +102,13 @@ export class WhoPage {
     const total = outstandingUnits(s) || 1;
     return s.members.map(m => ({ id: m.id, name: m.displayName, pct: `${((memberUnits(s, m.id) / total) * 100).toFixed(1).replace(/\.0$/, '')}%` }));
   });
+
+  /** The road from first vote to a $1,000 month, lit where anyone in the company has unlocked it. */
+  private readonly pathKeys = ['first_vote', 'team_assembled', 'first_build', 'launched', 'first_user', 'users_100', 'first_dollar', 'month_100', 'month_1000'];
+  protected total = ACHIEVEMENTS.length;
+  private done = computed(() => new Set((this.store.state().achievements ?? []).map(a => a.key)));
+  protected unlocked = computed(() => ACHIEVEMENTS.filter(a => this.done().has(a.key)).length);
+  protected path = computed(() => this.pathKeys.map(k => ACHIEVEMENTS.find(a => a.key === k)!).filter(Boolean).map(a => ({ ...a, done: this.done().has(a.key) })));
 
   /** One plain sentence on where the company is, for someone who just opened the invite link. */
   protected happening = computed(() => {
