@@ -58,7 +58,8 @@ import { Working } from '../agent/working';
 
       @for (i of pool(); track i.id) {
         <article class="card stack idea">
-          <h3>{{ i.name }}</h3>
+          <div><h3>{{ i.name }}</h3>
+            <div class="faint small">{{ i.source === 'agent' ? 'Found by ' + store.workerName(i.workerId, false) : 'Added by ' + store.memberName(i.authorId) }} · {{ i.createdAt | ago: store.now() }}</div></div>
           <dl class="facts small">
             @if (i.customer) { <dt>Customer</dt><dd>{{ i.customer }}</dd> }
             @if (i.problem) { <dt>Problem</dt><dd>{{ i.problem }}</dd> }
@@ -86,7 +87,7 @@ import { Working } from '../agent/working';
             <p class="faint small">A worker is sharpening this idea.</p>
           }
           @if (i.check) {
-            <div class="check small"><strong>Workers' check:</strong> {{ i.check.notes }}
+            <div class="check small"><strong>Team Lead Input:</strong> {{ i.check.notes }}
               @for (c of i.check.citations; track c) { @if (link(c); as url) { <a [href]="url" target="_blank" rel="noopener noreferrer" class="cite">{{ c }}</a> } }</div>
           }
           @if (withdrawing() === i.id) {
