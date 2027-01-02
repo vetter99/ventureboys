@@ -16,12 +16,13 @@ const BLANK: FounderProfile = { skills: '', experience: '', problems: '', custom
   imports: [FormsModule],
   template: `
     <main class="who">
-      <h1>Welcome to {{ store.org()?.name }}</h1>
+      <h1>You're in. Welcome to {{ store.org()?.name }}.</h1>
       @if (!joining()) {
         <section class="card welcome">
-          <p>A few of us own this company together, and we have a team of AI workers doing most of the actual work. We pick small ideas (think one web page that does one thing), the team researches and builds them, and we call the shots: what to build, answering their questions, and voting when we don't agree.</p>
-          <p>Everyone starts with the same share. You earn more by getting stuff done in here, like voting, adding ideas or answering the team's questions.</p>
-          <p>There are achievements too, from your first vote all the way up to a $1,000 month. We haven't made any money yet, but that's the goal.</p>
+          <p>Okay, so here's the idea. A few of us own a company together, and instead of hiring people we've got a crew of AI workers. They research, they build, they test. We just point them in the right direction and make the calls.</p>
+          <p>We go after small stuff: one web page that does one thing really well. Cheap to build, quick to try, and if one takes off, we all win.</p>
+          <p>The second you join you own the same share as everyone else, and you earn more just by pitching in. Vote, throw in ideas, help the team out when they're stuck.</p>
+          <p>And yes, there are achievements. Your first vote is easy. Your first dollar is where it gets good. A $1,000 month is the dream.</p>
           <div class="path" aria-label="Achievements">
             @for (a of path(); track a.key) {
               <span [class]="'step' + (a.done ? ' done' : '')" [title]="a.description">{{ a.name }}</span>
@@ -39,7 +40,7 @@ const BLANK: FounderProfile = { skills: '', experience: '', problems: '', custom
             </button></li>
           }
         </ul>
-        <button class="primary" (click)="joining.set(true)">I'm new here</button>
+        <button class="primary" (click)="joining.set(true)">I'm new, let me in</button>
         <p class="faint small" style="margin-top:1.2rem">Anyone with the invite link can sign in as any owner. Only pick your own name.</p>
       } @else {
         <section class="card">
