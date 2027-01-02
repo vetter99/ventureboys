@@ -22,7 +22,7 @@ import { Working } from '../agent/working';
             <label class="choice">
               @if (b.round === 2) { <input type="radio" name="pick" [checked]="picks().includes(id)" (change)="picks.set([id])" /> }
               @else { <input type="checkbox" [checked]="picks().includes(id)" (change)="togglePick(id)" /> }
-              <div class="grow"><strong>{{ i.name }}</strong> @if (i.check) { <span [class]="'chip ' + verdictTone(i.check.verdict)">{{ i.check.verdict }}</span> }
+              <div class="grow"><strong>{{ i.name }}</strong>
                 <div class="faint small">{{ i.customer }} · {{ i.problem }}</div></div>
             </label>
           }
@@ -58,11 +58,7 @@ import { Working } from '../agent/working';
 
       @for (i of pool(); track i.id) {
         <article class="card stack idea">
-          <div class="row between">
-            <h3>{{ i.name }}</h3>
-            <div class="row small"><span class="chip">{{ i.source === 'agent' ? store.workerName(i.workerId) : 'Founders' }}</span>
-              @if (i.check) { <span [class]="'chip ' + verdictTone(i.check.verdict)">{{ i.check.verdict }}</span> } @else { <span class="chip muted">checking…</span> }</div>
-          </div>
+          <h3>{{ i.name }}</h3>
           <dl class="facts small">
             @if (i.customer) { <dt>Customer</dt><dd>{{ i.customer }}</dd> }
             @if (i.problem) { <dt>Problem</dt><dd>{{ i.problem }}</dd> }
@@ -165,7 +161,6 @@ export class IdeaPool {
   protected ideaById = (id: string) => (this.store.state().ideas ?? []).find(i => i.id === id) ?? null;
   protected ideaName = (id: string) => this.ideaById(id)?.name ?? 'an idea';
   protected myBallot = (b: IdeaBallot) => b.ballots.find(x => x.memberId === this.store.me()?.id) ?? null;
-  protected verdictTone = (v: string) => (v === 'strong' ? 'good' : v === 'weak' ? 'bad' : 'warn');
   protected togglePick(id: string) { this.picks.update(p => (p.includes(id) ? p.filter(x => x !== id) : [...p, id])); }
   protected async addIdea() {
     if (await this.store.dispatch({ type: 'AddIdea', idea: this.draft }, 'Idea added. A worker will sharpen it.')) {
