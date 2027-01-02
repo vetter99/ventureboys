@@ -1,4 +1,5 @@
-# D80: every push to main deploys the shared app to Fly.io. Needs the FLY_API_TOKEN repository secret (see DEPLOY.md).
+# D80: every push to main deploys the shared apps to Fly.io (see DEPLOY.md).
+# Each app has its own deploy token: FLY_API_TOKEN for ventureboys, FLY_API_TOKEN_2 for ventureboys-2.
 name: Deploy
 on:
   push:
@@ -13,6 +14,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: superfly/flyctl-actions/setup-flyctl@master
-      - run: flyctl deploy --remote-only
+      - run: flyctl deploy --remote-only -a ventureboys
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+  deploy-2:
+    runs-on: ubuntu-latest
+    env:
+      FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN_2 }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.FLY_API_TOKEN != ''
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: env.FLY_API_TOKEN != ''
+      - run: flyctl deploy --remote-only -a ventureboys-2
+        if: env.FLY_API_TOKEN != ''

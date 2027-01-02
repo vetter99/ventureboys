@@ -20,9 +20,8 @@ const BLANK: FounderProfile = { skills: '', experience: '', problems: '', custom
       @if (!joining()) {
         <section class="card welcome">
           <p>Okay, so here's the idea. A few of us own a company together, and instead of hiring people we've got a crew of AI workers. They research, they build, they test. We just point them in the right direction and make the calls.</p>
-          <p>We go after small stuff: one web page that does one thing really well. Cheap to build, quick to try, and if one takes off, we all win.</p>
           <p>The second you join you own the same share as everyone else, and you earn more just by pitching in. Vote, throw in ideas, help the team out when they're stuck.</p>
-          <p>And yes, there are achievements. Your first vote is easy. Your first dollar is where it gets good. A $1,000 month is the dream.</p>
+          <p>And yes, there are achievements. Your first vote is easy. Your first dollar is where things get exciting. A $1,000 month is the dream.</p>
           <div class="path" aria-label="Achievements">
             @for (a of path(); track a.key) {
               <span [class]="'step' + (a.done ? ' done' : '')" [title]="a.description">{{ a.name }}</span>

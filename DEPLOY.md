@@ -41,6 +41,10 @@ fly tokens create deploy -x 8760h | gh secret set FLY_API_TOKEN
 
 A deploy restarts the server. Work in progress at that moment stops and shows up in Needs you as a question ("Pick it back up / Skip it"). It's never retried silently. Push while the team is idle to avoid that. The same happens if everyone closes the app while a worker is mid-task and the machine goes to sleep.
 
+## A second company
+
+`ventureboys-2` (https://ventureboys-2.fly.dev) is a second, separate copy: its own data, owners, invite link and $5 daily cap, on the same Claude key. It was set up with the same steps, using `-a ventureboys-2` on each `fly` command (the volume is also named `ventureboys_data`). GitHub deploys it too once the `FLY_API_TOKEN_2` repository secret holds a deploy token for it (`fly tokens create deploy -a ventureboys-2 -x 8760h`). Without that secret, its deploy job skips. Its invite link is printed in `fly logs -a ventureboys-2`.
+
 ## Day to day
 
 - **Logs:** `fly logs`
