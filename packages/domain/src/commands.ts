@@ -211,7 +211,7 @@ export function upgradeState(saved: Partial<OrgState>, now: string = new Date().
  */
 export function execute(state: OrgState, cmd: Command, ctx: CommandContext): OrgState {
   const s: OrgState = structuredClone(state);
-  if (cmd.type !== 'CompleteSetup' && cmd.type !== 'SetHosting' && !s.organization) fail('not_set_up', 'Set up your organization first.');
+  if (cmd.type !== 'CompleteSetup' && cmd.type !== 'SetHosting' && cmd.type !== 'SetModelConnection' && !s.organization) fail('not_set_up', 'Set up your organization first.');
   switch (cmd.type) {
     case 'CompleteSetup': completeSetup(s, cmd, ctx); break;
     case 'UpdateProfile': updateProfile(s, cmd.profile, ctx); break;
@@ -270,7 +270,7 @@ export function execute(state: OrgState, cmd: Command, ctx: CommandContext): Org
     default: fail('invalid_input', 'Unknown command.');
   }
   // D55: after anything except the worker's own bookkeeping, the team moves on by itself when nothing waits on the owners.
-  if (!['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'CancelAgentRun', 'MarkInterruptedRuns', 'CompleteSetup', 'RecordModelUsage', 'SetHosting'].includes(cmd.type)) autoContinue(s, ctx);
+  if (!['StartAgentRun', 'RecordAgentStep', 'PersistAgentOutput', 'CancelAgentRun', 'MarkInterruptedRuns', 'CompleteSetup', 'RecordModelUsage', 'SetHosting'].includes(cmd.type) && s.organization) autoContinue(s, ctx);
   return s;
 }
 
